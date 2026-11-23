@@ -1,0 +1,8 @@
+{
+  "stdout": "true true false false\ntrue true true\n  a\n  b\nx\n  y\n[]2 a\nb\n\na\n  b\nc\n[x\ny][\n  a\n  b\n][][x\n]\n3 4 3 128512 1\n5-x 3 ab! x\n5 6 104 [-61, -87] [97, 63, 98] 3\n3 128512 A\nxababab--AA\n16 19 5 [] 97\n34\n70\n200\n47 47\n44\n90\n200 200\n70 70\n34 3.14159truec12345678901\nString index out of range: -1\nNegativeArraySizeException -1\n",
+  "stderr": "",
+  "exitCode": 0,
+  "exception": null,
+  "compileError": null,
+  "sourceSha256": "bd924add9264ca9c8941ff730d8252a6c7b57a53fdc8c75a7b8e62ede1595cb9"
+}

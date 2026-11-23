@@ -58,6 +58,12 @@ ${appendOverloads(cls)}
   public String substring(int start, int end);
   public CharSequence subSequence(int start, int end);
   public int compareTo(${cls} other);
+  public ${cls} appendCodePoint(int codePoint);
+  public ${cls} repeat(int codePoint, int count);
+  public ${cls} repeat(CharSequence s, int count);
+  public void ensureCapacity(int minimumCapacity);
+  public void trimToSize();
+  public int codePointAt(int index);
 }`;
 
 /** An integral wrapper: Integer, Long, Short, Byte. */
@@ -80,7 +86,29 @@ ${p === 'int' || p === 'long' ? `  public static String toBinaryString(${p} x);
   public static ${p} min(${p} a, ${p} b);
   public static ${p} sum(${p} a, ${p} b);
   public static int signum(${p} x);
-  public static int bitCount(${p} x);` : ''}
+  public static int bitCount(${p} x);
+  public static final int SIZE;
+  public static final int BYTES;
+  public static ${p} reverse(${p} x);
+  public static ${p} reverseBytes(${p} x);
+  public static ${p} highestOneBit(${p} x);
+  public static ${p} lowestOneBit(${p} x);
+  public static int numberOfLeadingZeros(${p} x);
+  public static int numberOfTrailingZeros(${p} x);
+  public static ${p} rotateLeft(${p} x, int distance);
+  public static ${p} rotateRight(${p} x, int distance);
+  public static ${cls} decode(String s);
+  public static String toUnsignedString(${p} x);
+  public static String toUnsignedString(${p} x, int radix);
+  public static ${p} ${p === 'int' ? 'parseUnsignedInt' : 'parseUnsignedLong'}(String s);
+  public static ${p} ${p === 'int' ? 'parseUnsignedInt' : 'parseUnsignedLong'}(String s, int radix);
+  public static int compareUnsigned(${p} a, ${p} b);
+  public static ${p} divideUnsigned(${p} a, ${p} b);
+  public static ${p} remainderUnsigned(${p} a, ${p} b);${p === 'int' ? `
+  public static long toUnsignedLong(int x);` : ''}` : `
+  public static int toUnsignedInt(${p} x);
+  public static long toUnsignedLong(${p} x);
+  public static int compareUnsigned(${p} a, ${p} b);`}
   public int compareTo(${cls} other);
 }`;
 
@@ -102,6 +130,15 @@ const floatingWrapper = (cls: string, p: string, parse: string) => `public final
   public static ${p} max(${p} a, ${p} b);
   public static ${p} min(${p} a, ${p} b);
   public static ${p} sum(${p} a, ${p} b);
+  public static String toHexString(${p} x);
+  public static final ${p} MIN_NORMAL;
+  public static final int MAX_EXPONENT;
+  public static final int MIN_EXPONENT;
+${p === 'double' ? `  public static long doubleToLongBits(double x);
+  public static long doubleToRawLongBits(double x);
+  public static double longBitsToDouble(long bits);` : `  public static int floatToIntBits(float x);
+  public static int floatToRawIntBits(float x);
+  public static float intBitsToFloat(int bits);`}
   public boolean isNaN();
   public boolean isInfinite();
   public int compareTo(${cls} other);
@@ -133,6 +170,33 @@ ${dd}
   public static int floorMod(int a, int b);
   public static long floorMod(long a, long b);
   public static int floorMod(long a, int b);
+${['add', 'subtract', 'multiply', 'divide', 'floorDiv', 'ceilDiv'].map(n => `  public static int ${n}Exact(int a, int b);\n  public static long ${n}Exact(long a, long b);`).join('\n')}
+  public static long multiplyExact(long a, int b);
+${['increment', 'decrement', 'negate', 'abs'].map(n => `  public static int ${n}Exact(int a);\n  public static long ${n}Exact(long a);`).join('\n')}
+  public static int toIntExact(long a);
+  public static long multiplyFull(int a, int b);
+  public static long multiplyHigh(long a, long b);
+  public static int ceilDiv(int a, int b);
+  public static long ceilDiv(long a, int b);
+  public static long ceilDiv(long a, long b);
+  public static int ceilMod(int a, int b);
+  public static int ceilMod(long a, int b);
+  public static long ceilMod(long a, long b);
+  public static int clamp(long value, int min, int max);
+  public static long clamp(long value, long min, long max);
+  public static double clamp(double value, double min, double max);
+  public static float clamp(float value, float min, float max);
+${['sinh', 'cosh', 'tanh', 'log1p', 'expm1'].map(n => `  public static double ${n}(double a);`).join('\n')}
+  public static double IEEEremainder(double a, double b);
+${['ulp', 'nextUp', 'nextDown'].map(n => `  public static double ${n}(double a);\n  public static float ${n}(float a);`).join('\n')}
+  public static double nextAfter(double start, double direction);
+  public static float nextAfter(float start, double direction);
+  public static double copySign(double magnitude, double sign);
+  public static float copySign(float magnitude, float sign);
+  public static int getExponent(double a);
+  public static int getExponent(float a);
+  public static double scalb(double a, int scale);
+  public static float scalb(float a, int scale);
 }`;
 };
 
@@ -153,10 +217,18 @@ public final class Class<T> {
 public abstract class Enum<E extends Enum<E>> implements Comparable<E> {
   public final String name();
   public final int ordinal();
+  public final Class<E> getDeclaringClass();
   public String toString();
   public final int compareTo(E o);
   public final boolean equals(Object o);
   public final int hashCode();
+}
+public final class StackTraceElement implements java.io.Serializable {
+  public String getClassName();
+  public String getMethodName();
+  public String getFileName();
+  public int getLineNumber();
+  public String toString();
 }
 public abstract class Record {
   public boolean equals(Object o);
@@ -229,6 +301,16 @@ public final class String implements CharSequence, Comparable<String> {
   public char[] toCharArray();
   public String intern();
   public String formatted(Object... args);
+  public boolean regionMatches(int offset, String other, int otherOffset, int length);
+  public boolean regionMatches(boolean ignoreCase, int offset, String other, int otherOffset, int length);
+  public String indent(int n);
+  public String stripIndent();
+  public int codePointCount(int begin, int end);
+  public int codePointBefore(int index);
+  public int offsetByCodePoints(int index, int codePointOffset);
+  public <R> R transform(java.util.function.Function<? super String, ? extends R> f);
+  public java.util.Optional<String> describeConstable();
+  public byte[] getBytes();
 ${['Object', 'char[]', ...PRIMS].map(t => `  public static String valueOf(${t} x);`).join('\n')}
   public static String valueOf(char[] chars, int offset, int count);
   public static String copyValueOf(char[] chars);
@@ -287,6 +369,23 @@ ${['isDigit', 'isLetter', 'isLetterOrDigit', 'isWhitespace', 'isSpaceChar', 'isU
   public static Character valueOf(char c);
   public static int hashCode(char c);
   public static int compare(char a, char b);
+  public static final int MIN_RADIX;
+  public static final int MAX_RADIX;
+  public static int digit(char c, int radix);
+  public static int digit(int codePoint, int radix);
+  public static char forDigit(int digit, int radix);
+  public static char[] toChars(int codePoint);
+  public static int charCount(int codePoint);
+  public static boolean isValidCodePoint(int codePoint);
+  public static boolean isBmpCodePoint(int codePoint);
+  public static boolean isSupplementaryCodePoint(int codePoint);
+  public static boolean isSurrogate(char c);
+  public static boolean isHighSurrogate(char c);
+  public static boolean isLowSurrogate(char c);
+  public static boolean isSurrogatePair(char high, char low);
+  public static int toCodePoint(char high, char low);
+  public static char highSurrogate(int codePoint);
+  public static char lowSurrogate(int codePoint);
   public char charValue();
   public int compareTo(Character other);
 }
@@ -356,6 +455,10 @@ public final class Optional<T> {
   public void ifPresent(Consumer<? super T> action);
   public <U> Optional<U> map(Function<? super T, ? extends U> f);
   public Optional<T> filter(Predicate<? super T> p);
+  public void ifPresentOrElse(Consumer<? super T> action, Runnable emptyAction);
+  public Optional<T> or(Supplier<? extends Optional<? extends T>> supplier);
+  public <U> Optional<U> flatMap(Function<? super T, ? extends Optional<? extends U>> f);
+  public java.util.stream.Stream<T> stream();
 }
 public final class OptionalInt {
   public static OptionalInt of(int value);
@@ -366,6 +469,7 @@ public final class OptionalInt {
   public int orElse(int other);
   public int orElseThrow();
   public void ifPresent(IntConsumer action);
+  public void ifPresentOrElse(IntConsumer action, Runnable emptyAction);
 }
 public final class OptionalDouble {
   public static OptionalDouble of(double value);
@@ -375,6 +479,8 @@ public final class OptionalDouble {
   public boolean isEmpty();
   public double orElse(double other);
   public double orElseThrow();
+  public void ifPresent(DoubleConsumer action);
+  public void ifPresentOrElse(DoubleConsumer action, Runnable emptyAction);
 }
 public interface Collection<E> extends Iterable<E> {
   int size();
@@ -411,6 +517,7 @@ public interface List<E> extends Collection<E> {
   E removeLast();
   void addFirst(E e);
   void addLast(E e);
+  default List<E> reversed() {}
   static <E> List<E> of(E... elements);
   static <E> List<E> copyOf(Collection<? extends E> c);
 }
@@ -468,10 +575,12 @@ public interface Deque<E> extends Queue<E> {
   boolean removeFirstOccurrence(Object o);
   boolean removeLastOccurrence(Object o);
   Iterator<E> descendingIterator();
+  default Deque<E> reversed() {}
 }
 public class LinkedList<E> implements List<E>, Deque<E> {
   public LinkedList() {}
   public LinkedList(Collection<? extends E> c) {}
+  public LinkedList<E> reversed();
 }
 public class ArrayDeque<E> implements Deque<E> {
   public ArrayDeque() {}
@@ -497,6 +606,13 @@ public interface SortedSet<E> extends Set<E> {
   SortedSet<E> tailSet(E from);
   SortedSet<E> subSet(E from, E to);
   Comparator<? super E> comparator();
+  default E getFirst() {}
+  default E getLast() {}
+  default E removeFirst() {}
+  default E removeLast() {}
+  default void addFirst(E e) {}
+  default void addLast(E e) {}
+  default SortedSet<E> reversed() {}
 }
 public interface NavigableSet<E> extends SortedSet<E> {
   E floor(E e);
@@ -510,6 +626,7 @@ public interface NavigableSet<E> extends SortedSet<E> {
   NavigableSet<E> subSet(E from, boolean fromInclusive, E to, boolean toInclusive);
   NavigableSet<E> descendingSet();
   Iterator<E> descendingIterator();
+  default NavigableSet<E> reversed() {}
 }
 public class HashSet<E> implements Set<E> {
   public HashSet() {}
@@ -522,6 +639,13 @@ public class LinkedHashSet<E> extends HashSet<E> {
   public LinkedHashSet(int capacity) {}
   public LinkedHashSet(int capacity, float loadFactor) {}
   public LinkedHashSet(Collection<? extends E> c) {}
+  public E getFirst();
+  public E getLast();
+  public E removeFirst();
+  public E removeLast();
+  public void addFirst(E e);
+  public void addLast(E e);
+  public LinkedHashSet<E> reversed();
 }
 public class TreeSet<E> implements NavigableSet<E> {
   public TreeSet() {}
@@ -592,6 +716,7 @@ public interface NavigableMap<K, V> extends SortedMap<K, V> {
   NavigableMap<K, V> descendingMap();
   NavigableSet<K> descendingKeySet();
   NavigableSet<K> navigableKeySet();
+  default NavigableMap<K, V> reversed() {}
 }
 public class HashMap<K, V> implements Map<K, V> {
   public HashMap() {}
@@ -605,6 +730,13 @@ public class LinkedHashMap<K, V> extends HashMap<K, V> {
   public LinkedHashMap(int capacity, float loadFactor) {}
   public LinkedHashMap(int capacity, float loadFactor, boolean accessOrder) {}
   public LinkedHashMap(Map<? extends K, ? extends V> m) {}
+  public Map.Entry<K, V> firstEntry();
+  public Map.Entry<K, V> lastEntry();
+  public Map.Entry<K, V> pollFirstEntry();
+  public Map.Entry<K, V> pollLastEntry();
+  public V putFirst(K key, V value);
+  public V putLast(K key, V value);
+  public LinkedHashMap<K, V> reversed();
 }
 public class TreeMap<K, V> implements NavigableMap<K, V> {
   public TreeMap() {}
@@ -680,6 +812,12 @@ public final class Objects {
   public static <T> T requireNonNull(T o, String message);
   public static String toString(Object o);
   public static String toString(Object o, String nullDefault);
+  public static <T> T requireNonNull(T o, Supplier<String> messageSupplier);
+  public static <T> T requireNonNullElse(T o, T defaultObj);
+  public static <T> T requireNonNullElseGet(T o, Supplier<? extends T> supplier);
+  public static int checkIndex(int index, int length);
+  public static long checkIndex(long index, long length);
+  public static <T> int compare(T a, T b, Comparator<? super T> c);
 }
 public final class Scanner implements Iterator<String>, java.io.Closeable {
   public Scanner(java.io.InputStream in) {}
@@ -699,6 +837,9 @@ public final class Scanner implements Iterator<String>, java.io.Closeable {
   public boolean hasNextLong();
   public boolean hasNextDouble();
   public boolean hasNextFloat();
+  public Scanner useDelimiter(String pattern);
+  public boolean hasNext(String pattern);
+  public String next(String pattern);
   public void close();
 }
 public class StringTokenizer {
@@ -730,6 +871,7 @@ public class Random {
   public boolean nextBoolean();
   public double nextDouble();
   public float nextFloat();
+  public double nextGaussian();
   public void setSeed(long seed);
 }
 `;
@@ -818,6 +960,10 @@ public interface Stream<T> {
   static <T> Stream<T> iterate(T seed, UnaryOperator<T> f);
   static <T> Stream<T> iterate(T seed, Predicate<? super T> hasNext, UnaryOperator<T> next);
   static <T> Stream<T> generate(Supplier<? extends T> s);
+  Stream<T> takeWhile(Predicate<? super T> p);
+  Stream<T> dropWhile(Predicate<? super T> p);
+  static <T> Stream<T> concat(Stream<? extends T> a, Stream<? extends T> b);
+  static <T> Stream<T> ofNullable(T t);
 }
 public interface IntStream {
   IntStream filter(IntPredicate p);
@@ -847,6 +993,9 @@ public interface IntStream {
   static IntStream rangeClosed(int from, int to);
   static IntStream of(int... values);
   static IntStream iterate(int seed, IntUnaryOperator f);
+  IntStream takeWhile(IntPredicate p);
+  IntStream dropWhile(IntPredicate p);
+  static IntStream concat(IntStream a, IntStream b);
 }
 public interface DoubleStream {
   DoubleStream filter(DoublePredicate p);
@@ -863,6 +1012,9 @@ public interface DoubleStream {
   double reduce(double identity, DoubleBinaryOperator op);
   double[] toArray();
   static DoubleStream of(double... values);
+  DoubleStream takeWhile(DoublePredicate p);
+  DoubleStream dropWhile(DoublePredicate p);
+  static DoubleStream concat(DoubleStream a, DoubleStream b);
 }
 public interface Collector<T, A, R> {}
 public final class Collectors {
@@ -880,6 +1032,22 @@ public final class Collectors {
   public static <T, K, U> Collector<T, ?, Map<K, U>> toMap(Function<? super T, ? extends K> keyMapper, Function<? super T, ? extends U> valueMapper);
   public static <T, K, U> Collector<T, ?, Map<K, U>> toMap(Function<? super T, ? extends K> keyMapper, Function<? super T, ? extends U> valueMapper, BinaryOperator<U> mergeFunction);
   public static <T, K, U, M extends Map<K, U>> Collector<T, ?, M> toMap(Function<? super T, ? extends K> keyMapper, Function<? super T, ? extends U> valueMapper, BinaryOperator<U> mergeFunction, Supplier<M> mapFactory);
+  public static <T> Collector<T, ?, Map<Boolean, List<T>>> partitioningBy(Predicate<? super T> predicate);
+  public static <T, D, A> Collector<T, ?, Map<Boolean, D>> partitioningBy(Predicate<? super T> predicate, Collector<? super T, A, D> downstream);
+  public static <T> Collector<T, ?, Double> averagingDouble(ToDoubleFunction<? super T> f);
+  public static <T> Collector<T, ?, Double> summingDouble(ToDoubleFunction<? super T> f);
+  public static <T> Collector<T, ?, Double> averagingLong(ToLongFunction<? super T> f);
+  public static <T> Collector<T, ?, Long> summingLong(ToLongFunction<? super T> f);
+  public static <T> Collector<T, ?, List<T>> toUnmodifiableList();
+  public static <T> Collector<T, ?, Set<T>> toUnmodifiableSet();
+  public static <T, K, U> Collector<T, ?, Map<K, U>> toUnmodifiableMap(Function<? super T, ? extends K> keyMapper, Function<? super T, ? extends U> valueMapper);
+  public static <T, K, U> Collector<T, ?, Map<K, U>> toUnmodifiableMap(Function<? super T, ? extends K> keyMapper, Function<? super T, ? extends U> valueMapper, BinaryOperator<U> mergeFunction);
+  public static <T, U, A, R> Collector<T, ?, R> mapping(Function<? super T, ? extends U> mapper, Collector<? super U, A, R> downstream);
+  public static <T, A, R> Collector<T, ?, R> filtering(Predicate<? super T> predicate, Collector<? super T, A, R> downstream);
+  public static <T> Collector<T, ?, Optional<T>> minBy(Comparator<? super T> c);
+  public static <T> Collector<T, ?, Optional<T>> maxBy(Comparator<? super T> c);
+  public static <T, A, R, RR> Collector<T, A, RR> collectingAndThen(Collector<T, A, R> downstream, Function<R, RR> finisher);
+  public static <T, C extends Collection<T>> Collector<T, ?, C> toCollection(Supplier<C> collectionFactory);
 }
 `;
 
@@ -899,7 +1067,8 @@ function exceptions(pkg: string): string {
   public Throwable initCause(Throwable cause);
   public void printStackTrace();
   public void addSuppressed(Throwable t);
-  public Throwable[] getSuppressed();`;
+  public Throwable[] getSuppressed();
+  public StackTraceElement[] getStackTrace();`;
       return `${head} {\n${ctors}${methods}\n}`;
     })
     .join('\n');

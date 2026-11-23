@@ -1,11 +1,16 @@
 /** java.util.Random: Java's 48-bit LCG, so seeded sequences match real java.util.Random. */
 
-import { type JavaValue, type JavaObject, isJavaObject, javaValueToNumber, javaInt, javaDouble, javaLong, javaFloat, javaBool, javaNull } from '../types';
+import { type JavaValue, type JavaObject, isJavaObject, javaValueToBoolean, javaValueToNumber, javaInt, javaDouble, javaLong, javaFloat, javaBool, javaNull } from '../types';
 import { type StdlibContext, StdlibError } from './context';
+
+/** A long argument exactly (#75: a seed above 2^53 lost its low bits as a number). */
+function longArg(v: JavaValue): bigint {
+  return v.kind === 'primitive' && typeof v.value === 'bigint' ? v.value : BigInt(Math.trunc(javaValueToNumber(v)));
+}
 
 /** new Random() or new Random(seed). */
 export function newRandom(args: JavaValue[], ctx: StdlibContext): JavaValue {
-  const seed = args.length > 0 ? BigInt(Math.trunc(javaValueToNumber(args[0]))) : BigInt(Math.trunc(ctx.random() * 2 ** 48));
+  const seed = args.length > 0 ? longArg(args[0]) : BigInt(Math.trunc(ctx.random() * 2 ** 48));
   const heapId = ctx.allocObject('Random', new Map<string, JavaValue>([['seed', scrambledSeed(seed)]]));
   return { kind: 'objectRef', heapId, className: 'Random' };
 }
@@ -68,7 +73,26 @@ export function randomMethod(ref: JavaValue, method: string, args: JavaValue[], 
     case 'nextLong': {
       const hi = BigInt(rngNext(rng, 32));
       const lo = BigInt(rngNext(rng, 32));
-      return javaLong((hi << 32n) + lo);
+      // ((long) next(32) << 32) + next(32), in long arithmetic.
+      return javaLong(BigInt.asIntN(64, (hi << 32n) + lo));
+    }
+    case 'nextGaussian': {
+      // Random's own (#75): the polar method, two values a time, the second kept for the next call (hidden fields).
+      if (rng.fields.get('__haveNextNextGaussian__')?.kind === 'primitive' && javaValueToBoolean(rng.fields.get('__haveNextNextGaussian__')!)) {
+        rng.fields.set('__haveNextNextGaussian__', javaBool(false));
+        return rng.fields.get('__nextNextGaussian__')!;
+      }
+      const nextDouble = () => (rngNext(rng, 26) * 2 ** 27 + rngNext(rng, 27)) / 2 ** 53;
+      let v1: number, v2: number, s: number;
+      do {
+        v1 = 2 * nextDouble() - 1;
+        v2 = 2 * nextDouble() - 1;
+        s = v1 * v1 + v2 * v2;
+      } while (s >= 1 || s === 0);
+      const multiplier = Math.sqrt(-2 * Math.log(s) / s);
+      rng.fields.set('__nextNextGaussian__', javaDouble(v2 * multiplier));
+      rng.fields.set('__haveNextNextGaussian__', javaBool(true));
+      return javaDouble(v1 * multiplier);
     }
     case 'nextBoolean': return javaBool(rngNext(rng, 1) !== 0);
     case 'nextDouble': {
@@ -78,7 +102,8 @@ export function randomMethod(ref: JavaValue, method: string, args: JavaValue[], 
     }
     case 'nextFloat': return javaFloat(rngNext(rng, 24) / 2 ** 24);
     case 'setSeed':
-      rng.fields.set('seed', scrambledSeed(BigInt(Math.trunc(javaValueToNumber(args[0])))));
+      rng.fields.set('seed', scrambledSeed(longArg(args[0])));
+      rng.fields.set('__haveNextNextGaussian__', javaBool(false));
       return javaNull();
   }
   return undefined;

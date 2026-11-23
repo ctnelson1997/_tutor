@@ -3,9 +3,10 @@
  * System, String statics, and Collections.
  *
  * `callStaticMethod` returns `undefined` when the class/method pair is not
- * recognized, so the interpreter can fall through to its normal
- * "Unknown method" handling. `getStaticField` resolves constants like
- * `Math.PI` / `Integer.MAX_VALUE`.
+ * recognized, so the interpreter can say the method isn't supported (#75).
+ * `getStaticField` resolves constants like `Math.PI` / `Integer.MAX_VALUE`.
+ * The methods that work on a number's bits or need exact integer arithmetic
+ * are in numbers.ts.
  */
 
 import {
@@ -57,9 +58,38 @@ import {
 } from './util';
 import { javaFormat } from './format';
 import { boxedHashCode, charRange } from './strings';
-import { CHARACTER_TESTS, toUpperCaseChar, toLowerCaseChar, numericValue as characterValue } from './characters';
+import { CHARACTER_TESTS, toUpperCaseChar, toLowerCaseChar, numericValue as characterValue, digitValue } from './characters';
 import { hashCodeOf } from './hashing';
-import { comparing, functionStatic, optionalStatic } from './functional';
+import { applyFunction, comparing, functionStatic, optionalStatic } from './functional';
+import {
+  type Width,
+  hypot,
+  strictSinh,
+  strictCosh,
+  strictTanh,
+  strictCbrt,
+  ieeeRemainder,
+  getExponent,
+  ulp,
+  nextAfter,
+  copySign,
+  scalb,
+  hexString,
+  doubleBits,
+  bitsToDouble,
+  floatBits,
+  bitsToFloat,
+  exact,
+  absExact,
+  ceilDivision,
+  clamp,
+  bitMethod,
+  radixString,
+  unsignedString,
+  unsignedOp,
+  parseUnsigned,
+  decode,
+} from './numbers';
 import { streamStatic } from './streams';
 import { timSort } from './timsort';
 import {
@@ -102,10 +132,14 @@ export function getStaticField(className: string, field: string, ctx?: StdlibCon
     case 'Integer':
       if (field === 'MAX_VALUE') return javaInt(INT_MAX);
       if (field === 'MIN_VALUE') return javaInt(INT_MIN);
+      if (field === 'SIZE') return javaInt(32);
+      if (field === 'BYTES') return javaInt(4);
       break;
     case 'Long':
       if (field === 'MAX_VALUE') return javaLong(LONG_MAX);
       if (field === 'MIN_VALUE') return javaLong(LONG_MIN);
+      if (field === 'SIZE') return javaInt(64);
+      if (field === 'BYTES') return javaInt(8);
       break;
     case 'Short':
       if (field === 'MAX_VALUE') return numericValue('short', 32767);
@@ -121,6 +155,9 @@ export function getStaticField(className: string, field: string, ctx?: StdlibCon
       if (field === 'POSITIVE_INFINITY') return javaDouble(Number.POSITIVE_INFINITY);
       if (field === 'NEGATIVE_INFINITY') return javaDouble(Number.NEGATIVE_INFINITY);
       if (field === 'NaN') return javaDouble(Number.NaN);
+      if (field === 'MIN_NORMAL') return javaDouble(2 ** -1022);
+      if (field === 'MAX_EXPONENT') return javaInt(1023);
+      if (field === 'MIN_EXPONENT') return javaInt(-1022);
       break;
     case 'Float':
       if (field === 'MAX_VALUE') return javaFloat(3.4028235e38);
@@ -128,10 +165,15 @@ export function getStaticField(className: string, field: string, ctx?: StdlibCon
       if (field === 'POSITIVE_INFINITY') return javaFloat(Number.POSITIVE_INFINITY);
       if (field === 'NEGATIVE_INFINITY') return javaFloat(Number.NEGATIVE_INFINITY);
       if (field === 'NaN') return javaFloat(Number.NaN);
+      if (field === 'MIN_NORMAL') return javaFloat(2 ** -126);
+      if (field === 'MAX_EXPONENT') return javaInt(127);
+      if (field === 'MIN_EXPONENT') return javaInt(-126);
       break;
     case 'Character':
       if (field === 'MAX_VALUE') return javaChar(65535);
       if (field === 'MIN_VALUE') return javaChar(0);
+      if (field === 'MIN_RADIX') return javaInt(2);
+      if (field === 'MAX_RADIX') return javaInt(36);
       break;
     case 'Boolean':
       if (field === 'TRUE') return javaBool(true);
@@ -154,7 +196,7 @@ export function callStaticMethod(
     case 'Double': case 'Float':
       return floatWrapper(className, method, args, ctx);
     case 'Boolean': return booleanWrapper(method, args, ctx);
-    case 'Character': return characterWrapper(method, args);
+    case 'Character': return characterWrapper(method, args, ctx);
     case 'String': return stringStatic(method, args, ctx);
     case 'System': return systemMethod(method, args, ctx);
     case 'Arrays': return arraysMethod(method, args, ctx);
@@ -200,8 +242,48 @@ function mathMethod(method: string, args: JavaValue[]): JavaValue | undefined {
     }
     case 'pow': return javaDouble(Math.pow(a, b));
     case 'sqrt': return javaDouble(Math.sqrt(a));
-    case 'cbrt': return javaDouble(Math.cbrt(a));
-    case 'hypot': return javaDouble(Math.hypot(a, b));
+    case 'cbrt': return javaDouble(strictCbrt(a));
+    // fdlibm's, as StrictMath has it (V8's Math.hypot rounds otherwise, #75).
+    case 'hypot': return javaDouble(hypot(a, b));
+    // StrictMath's fdlibm (V8's log1p and expm1 are ports of it; its exp, under sinh, cosh and tanh, rounds otherwise).
+    case 'sinh': return javaDouble(strictSinh(a));
+    case 'cosh': return javaDouble(strictCosh(a));
+    case 'tanh': return javaDouble(strictTanh(a));
+    case 'log1p': case 'expm1': return javaDouble(Math[method](a));
+    case 'IEEEremainder': return javaDouble(ieeeRemainder(a, b));
+    case 'ulp': case 'nextUp': case 'nextDown': case 'nextAfter': case 'copySign': case 'getExponent': case 'scalb': {
+      // A float's own versions for a float (nextAfter(float, double) too).
+      const float = numericTypeOf(args[0]) === 'float';
+      const result = (v: number) => (float ? javaFloat(v) : javaDouble(v));
+      switch (method) {
+        case 'ulp': return result(ulp(a, float));
+        case 'nextUp': return result(nextAfter(a, Infinity, float));
+        case 'nextDown': return result(nextAfter(a, -Infinity, float));
+        case 'nextAfter': return result(nextAfter(a, b, float));
+        case 'copySign': return result(copySign(a, b, float));
+        case 'getExponent': return javaInt(getExponent(a, float));
+        default: return result(scalb(a, b | 0, float));
+      }
+    }
+    case 'addExact': case 'subtractExact': case 'multiplyExact': case 'incrementExact': case 'decrementExact': case 'negateExact':
+    case 'toIntExact': case 'absExact': case 'divideExact': case 'floorDivExact': case 'ceilDivExact':
+      return exactMethod(method, args);
+    case 'ceilDiv': case 'ceilMod': {
+      // ceilMod(long, int) is an int: the remainder has the divisor's type.
+      const width: Width = method === 'ceilMod' ? (numericTypeOf(args[1]) === 'long' ? 'long' : 'int') : args.some(v => numericTypeOf(v) === 'long') ? 'long' : 'int';
+      const r = ceilDivision(numberAs(args[0], 'long') as bigint, numberAs(args[1], 'long') as bigint, method === 'ceilMod');
+      return width === 'long' ? javaLong(BigInt.asIntN(64, r)) : javaInt(Number(BigInt.asIntN(32, r)));
+    }
+    case 'clamp': {
+      // clamp(long, int, int) is an int, clamp(long, long, long) a long, and the floating ones their type.
+      const first = numericTypeOf(args[0]);
+      const type = first === 'double' || first === 'float' ? first : numericTypeOf(args[1]) === 'int' ? 'int' : 'long';
+      const work = type === 'int' ? 'long' : type;
+      const r = clamp(numberAs(args[0], work), numberAs(args[1], work), numberAs(args[2], work), type);
+      return numericValue(type, convertNumber(r, type));
+    }
+    case 'multiplyFull': return javaLong(BigInt(numberAs(args[0], 'int')) * BigInt(numberAs(args[1], 'int')));
+    case 'multiplyHigh': return javaLong(BigInt.asIntN(64, ((numberAs(args[0], 'long') as bigint) * (numberAs(args[1], 'long') as bigint)) >> 64n));
     case 'exp': return javaDouble(Math.exp(a));
     case 'log': return javaDouble(Math.log(a));
     case 'log10': return javaDouble(Math.log10(a));
@@ -221,8 +303,9 @@ function mathMethod(method: string, args: JavaValue[]): JavaValue | undefined {
     case 'acos': return javaDouble(Math.acos(a));
     case 'atan': return javaDouble(Math.atan(a));
     case 'atan2': return javaDouble(Math.atan2(a, b));
-    case 'toRadians': return javaDouble(a * Math.PI / 180);
-    case 'toDegrees': return javaDouble(a * 180 / Math.PI);
+    // The JDK multiplies by these constants (#75): a * Math.PI / 180 is off in the last digit for some angles.
+    case 'toRadians': return javaDouble(a * 0.017453292519943295);
+    case 'toDegrees': return javaDouble(a * 57.29577951308232);
     case 'floorDiv': case 'floorMod': return floorDivision(method, args);
     case 'PI': return javaDouble(Math.PI);
     case 'E': return javaDouble(Math.E);
@@ -230,7 +313,36 @@ function mathMethod(method: string, args: JavaValue[]): JavaValue | undefined {
   return undefined;
 }
 
-/** Math.floorDiv and Math.floorMod on ints or longs: division rounding toward negative infinity, and its remainder. */
+/**
+ * The *Exact methods (#75): the exact result if it fits the type (a long if
+ * either operand is one, toIntExact's an int), else Java's
+ * ArithmeticException, `integer overflow` or `long overflow`.
+ */
+function exactMethod(method: string, args: JavaValue[]): JavaValue {
+  const width: Width = method !== 'toIntExact' && args.some(v => numericTypeOf(v) === 'long') ? 'long' : 'int';
+  const x = numberAs(args[0], 'long') as bigint, y = args.length > 1 ? numberAs(args[1], 'long') as bigint : 0n;
+  const result = (v: bigint) => numericValue(width, exact(v, width));
+  switch (method) {
+    case 'addExact': return result(x + y);
+    case 'subtractExact': return result(x - y);
+    case 'multiplyExact': return result(x * y);
+    case 'incrementExact': return result(x + 1n);
+    case 'decrementExact': return result(x - 1n);
+    case 'negateExact': return result(-x);
+    case 'toIntExact': return result(x);
+    case 'absExact': return numericValue(width, absExact(x, width));
+    default: {
+      // divideExact truncates, floorDivExact rounds down, ceilDivExact up; only MIN_VALUE / -1 overflows.
+      if (y === 0n) throw new StdlibError('ArithmeticException: / by zero');
+      const q = x / y, inexact = q * y !== x, sameSign = (x < 0n) === (y < 0n);
+      if (method === 'floorDivExact') return result(inexact && !sameSign ? q - 1n : q);
+      if (method === 'ceilDivExact') return result(inexact && sameSign ? q + 1n : q);
+      return result(q);
+    }
+  }
+}
+
+/** Math.floorDiv and Math.floorMod on ints or longs: division rounding toward negative infinity, and its remainder (floorMod(long, int) an int). */
 function floorDivision(method: 'floorDiv' | 'floorMod', args: JavaValue[]): JavaValue {
   const type = binaryPromotion(numericTypeOf(args[0]), numericTypeOf(args[1])) === 'long' ? 'long' : 'int';
   const x = numberAs(args[0], type), y = numberAs(args[1], type);
@@ -238,6 +350,7 @@ function floorDivision(method: 'floorDiv' | 'floorMod', args: JavaValue[]): Java
   if (type === 'long') {
     const a = x as bigint, b = y as bigint, remainder = a % b;
     const adjust = remainder !== 0n && (remainder < 0n) !== (b < 0n);
+    if (method === 'floorMod' && numericTypeOf(args[1]) !== 'long') return javaInt(Number(adjust ? remainder + b : remainder));
     return javaLong(method === 'floorDiv' ? a / b - (adjust ? 1n : 0n) : adjust ? remainder + b : remainder);
   }
   const a = x as number, b = y as number;
@@ -256,15 +369,39 @@ function integerWrapper(cls: string, method: string, args: JavaValue[], ctx: Std
   const result = (v: NumericValue) => numericValue(work, v);
   const radix = args.length > 1 ? javaValueToNumber(args[1]) | 0 : 10;
   const unsigned = (r: number) => javaString(typeof x === 'bigint' ? BigInt.asUintN(64, x).toString(r) : ((x as number) >>> 0).toString(r));
+  // Integer's and Long's own bit and unsigned methods (#75); Short's and Byte's are only toUnsignedInt/Long and compareUnsigned.
+  const wide = type === 'int' || type === 'long';
   switch (method) {
     case 'parseInt': case 'parseLong': case 'parseShort': case 'parseByte':
-      if (args[0]?.kind === 'null') throw new JavaRuntimeError('NumberFormatException', 'Cannot parse null string: null', 0);
+      if (args[0]?.kind === 'null') throw new JavaRuntimeError('NumberFormatException', 'Cannot parse null string', 0);
       return numericValue(type, parseIntegerText(str, radix, type));
     case 'valueOf':
+      if (args[0]?.kind === 'null') throw new JavaRuntimeError('NumberFormatException', 'Cannot parse null string', 0);
       if (args[0]?.kind === 'string') return numericValue(type, parseIntegerText(str, radix, type));
       return numericValue(type, numberAs(args[0], type));
     case 'toString':
-      return javaString(args.length > 1 ? x.toString(radix) : String(x));
+      // A radix outside 2 to 36 is 10 (#75).
+      return javaString(args.length > 1 ? radixString(x, radix) : String(x));
+    case 'reverse': case 'reverseBytes': case 'highestOneBit': case 'lowestOneBit': case 'rotateLeft': case 'rotateRight':
+      return wide ? result(bitMethod(method, x, radix, work)!) : undefined;
+    case 'numberOfLeadingZeros': case 'numberOfTrailingZeros':
+      return wide ? javaInt(Number(bitMethod(method, x, 0, work))) : undefined;
+    case 'decode':
+      if (args[0]?.kind === 'null') throw new JavaRuntimeError('NullPointerException', 'Cannot invoke "String.isEmpty()" because "nm" is null', 0);
+      return wide ? result(decode(str, work)) : undefined;
+    case 'toUnsignedString': return wide ? javaString(unsignedString(x, radix, work)) : undefined;
+    case 'parseUnsignedInt': case 'parseUnsignedLong':
+      return result(parseUnsigned(args[0]?.kind === 'null' ? null : str, radix, work));
+    case 'toUnsignedLong': case 'toUnsignedInt': {
+      const bits = BigInt.asUintN(type === 'byte' ? 8 : type === 'short' ? 16 : 32, BigInt(x));
+      return method === 'toUnsignedInt' ? javaInt(Number(bits)) : javaLong(bits);
+    }
+    case 'compareUnsigned':
+      // Short's and Byte's give the difference, Integer's and Long's -1, 0 or 1.
+      if (!wide) return javaInt(Number(BigInt.asUintN(type === 'byte' ? 8 : 16, BigInt(x)) - BigInt.asUintN(type === 'byte' ? 8 : 16, BigInt(y))));
+      return javaInt(Number(unsignedOp(method, x, y, work)));
+    case 'divideUnsigned': case 'remainderUnsigned':
+      return wide ? result(unsignedOp(method, x, y, work)!) : undefined;
     case 'toBinaryString': return unsigned(2);
     case 'toHexString': return unsigned(16);
     case 'toOctalString': return unsigned(8);
@@ -310,6 +447,14 @@ function floatWrapper(cls: string, method: string, args: JavaValue[], ctx: Stdli
     case 'max': return result(Math.max(a, b));
     case 'min': return result(Math.min(a, b));
     case 'sum': return result(a + b);
+    // The bits (#75): doubleToLongBits and floatToIntBits make every NaN the canonical one.
+    case 'doubleToLongBits': return javaLong(Number.isNaN(a) ? 0x7ff8000000000000n : doubleBits(a));
+    case 'doubleToRawLongBits': return javaLong(doubleBits(a));
+    case 'longBitsToDouble': return javaDouble(bitsToDouble(numberAs(args[0], 'long') as bigint));
+    case 'floatToIntBits': return javaInt(Number.isNaN(a) ? 0x7fc00000 : floatBits(a));
+    case 'floatToRawIntBits': return javaInt(floatBits(a));
+    case 'intBitsToFloat': return javaFloat(bitsToFloat(numberAs(args[0], 'int') as number));
+    case 'toHexString': return javaString(hexString(a, type === 'float'));
     case 'MAX_VALUE': case 'MIN_VALUE': case 'POSITIVE_INFINITY': case 'NEGATIVE_INFINITY': case 'NaN':
       return getStaticField(cls, method);
   }
@@ -333,8 +478,8 @@ function booleanWrapper(method: string, args: JavaValue[], ctx: StdlibContext): 
   return undefined;
 }
 
-/** Character's statics (#66): Unicode's tests and single-character case mappings, as the JDK defines them (characters.ts). */
-function characterWrapper(method: string, args: JavaValue[]): JavaValue | undefined {
+/** Character's statics (#66): Unicode's tests and single-character case mappings, as the JDK defines them (characters.ts); digits and surrogates (#75). */
+function characterWrapper(method: string, args: JavaValue[], ctx: StdlibContext): JavaValue | undefined {
   const code = args.length > 0 ? Math.trunc(javaValueToNumber(args[0])) : 0;
   const ch = String.fromCharCode(code);
   // Own properties only: CHARACTER_TESTS.toString is Object's (Character.toString and valueOf broke on it).
@@ -350,6 +495,28 @@ function characterWrapper(method: string, args: JavaValue[]): JavaValue | undefi
     case 'toString': return javaString(args[0]?.kind === 'primitive' && args[0].javaType === 'int' ? String.fromCodePoint(code) : ch);
     case 'hashCode': return javaInt(code);
     case 'compare': return javaInt(code - Math.trunc(javaValueToNumber(args[1])));
+    case 'digit': return javaInt(digitValue(code, javaValueToNumber(args[1]) | 0));
+    case 'forDigit': {
+      const radix = javaValueToNumber(args[1]) | 0;
+      return javaChar(code >= radix || code < 0 || radix < 2 || radix > 36 ? 0 : code < 10 ? 48 + code : 87 + code);
+    }
+    case 'toChars': {
+      if (code < 0 || code > 0x10ffff) throw new StdlibError(`IllegalArgumentException: Not a valid Unicode code point: 0x${(code >>> 0).toString(16).toUpperCase()}`);
+      const s = String.fromCodePoint(code);
+      return { kind: 'arrayRef', heapId: ctx.allocArray('char', Array.from({ length: s.length }, (_, i) => javaChar(s.charCodeAt(i)))) };
+    }
+    case 'charCount': return javaInt(code >= 0x10000 ? 2 : 1);
+    case 'isValidCodePoint': return javaBool(code >= 0 && code <= 0x10ffff);
+    case 'isBmpCodePoint': return javaBool(code >= 0 && code <= 0xffff);
+    case 'isSupplementaryCodePoint': return javaBool(code >= 0x10000 && code <= 0x10ffff);
+    case 'isSurrogatePair': {
+      const low = javaValueToNumber(args[1]);
+      return javaBool(code >= 0xd800 && code <= 0xdbff && low >= 0xdc00 && low <= 0xdfff);
+    }
+    case 'toCodePoint': return javaInt(((code - 0xd800) << 10) + (javaValueToNumber(args[1]) - 0xdc00) + 0x10000);
+    case 'highSurrogate': return javaChar(((code >>> 10) + 0xd7c0) & 0xffff);
+    case 'lowSurrogate': return javaChar((code & 0x3ff) + 0xdc00);
+    case 'MIN_RADIX': case 'MAX_RADIX': return getStaticField('Character', method);
   }
   return undefined;
 }
@@ -521,9 +688,35 @@ function objectsMethod(method: string, args: JavaValue[], ctx: StdlibContext): J
     case 'nonNull': return javaBool(args[0]?.kind !== 'null');
     case 'requireNonNull':
       if (args[0]?.kind === 'null') {
-        throw new StdlibError(args.length > 1 ? `NullPointerException: ${javaValueToString(args[1], ctx.heap)}` : 'NullPointerException');
+        // requireNonNull(obj, message) or (obj, messageSupplier), whose message is the supplier's (none for a null supplier).
+        const message = args[1]?.kind === 'objectRef' ? applyFunction(args[1], 'get', [], ctx) : args[1];
+        throw new StdlibError(message && message.kind !== 'null' ? `NullPointerException: ${javaValueToString(message, ctx.heap)}` : 'NullPointerException');
       }
       return args[0];
+    // Java 9's (#75): the default when the value is null, which mustn't be null itself.
+    case 'requireNonNullElse':
+      if (args[0]?.kind !== 'null') return args[0];
+      if (args[1]?.kind === 'null') throw new StdlibError('NullPointerException: defaultObj');
+      return args[1];
+    case 'requireNonNullElseGet': {
+      if (args[0]?.kind !== 'null') return args[0];
+      if (args[1]?.kind === 'null') throw new StdlibError('NullPointerException: supplier');
+      const made = applyFunction(args[1], 'get', [], ctx);
+      if (made.kind === 'null') throw new StdlibError('NullPointerException: supplier.get()');
+      return made;
+    }
+    case 'checkIndex': {
+      // Preconditions.outOfBoundsCheckIndex's message; a long index (and length) gives a long.
+      const index = numberAs(args[0], 'long') as bigint, length = numberAs(args[1], 'long') as bigint;
+      if (index < 0n || index >= length) throw new StdlibError(`IndexOutOfBoundsException: Index ${index} out of bounds for length ${length}`);
+      return args[0];
+    }
+    case 'compare': {
+      // compare(a, b, c): 0 for the same object (null included) without calling c.
+      const [a, b] = args;
+      const same = a === b || (a.kind === 'null' && b.kind === 'null') || (a.kind === 'objectRef' && b.kind === 'objectRef' && a.heapId === b.heapId);
+      return javaInt(same ? 0 : compareWith(args[2], a, b, ctx));
+    }
     case 'toString':
       return javaString(args[0]?.kind === 'null'
         ? (args.length > 1 ? javaValueToString(args[1], ctx.heap) : 'null')

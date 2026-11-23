@@ -87,3 +87,16 @@ export function numericValue(cp: number): number {
   if (/\p{No}/u.test(String.fromCodePoint(cp)) && /[¼-¾⅐-⅟↉]/.test(String.fromCodePoint(cp))) return -2;
   return -1;
 }
+
+/**
+ * Character.digit (#75): a decimal digit's value (of any script), a Latin
+ * letter's as a digit of radix 36 (fullwidth ones too), if it is below the
+ * radix; -1 otherwise, and for a radix outside 2 to 36.
+ */
+export function digitValue(cp: number, radix: number): number {
+  if (radix < 2 || radix > 36) return -1;
+  let value = -1;
+  if (DECIMAL_DIGIT.test(String.fromCodePoint(cp))) value = numericValue(cp);
+  else for (const [a, z] of [[0x61, 0x7a], [0x41, 0x5a], [0xff41, 0xff5a], [0xff21, 0xff3a]]) if (cp >= a && cp <= z) value = cp - a + 10;
+  return value < radix ? value : -1;
+}

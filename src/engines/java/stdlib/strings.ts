@@ -15,6 +15,7 @@ import {
   type JavaObject,
   type JavaObjectRef,
   isJavaObject,
+  javaValueToBoolean,
   javaValueToNumber,
   javaValueToString,
   javaInt,
@@ -31,7 +32,8 @@ import { charArrayText } from './util';
 import { javaRegex, javaReplacement, javaSplit, groupCount } from './regex';
 import { javaFormat } from './format';
 import { charsStream, codePointsStream, streamOf } from './streams';
-import { isJavaWhitespace } from './characters';
+import { isJavaWhitespace, toLowerCaseChar, toUpperCaseChar } from './characters';
+import { applyFunction, makeOptional } from './functional';
 import { JavaRuntimeError } from '../errors';
 
 // ── Shared ──
@@ -117,6 +119,67 @@ const NULL_ARGUMENT: Record<string, string[]> = {
   replaceAll: ['Cannot invoke "String.isEmpty()" because "this.pattern" is null', 'Cannot invoke "String.length()" because "replacement" is null'],
   replaceFirst: ['Cannot invoke "String.isEmpty()" because "this.pattern" is null', 'replacement'],
 };
+
+/** String.indexOfNonWhitespace: the index of the first char Character.isWhitespace isn't, else the length. */
+function firstNonWhitespace(s: string): number {
+  let i = 0;
+  while (i < s.length && isJavaWhitespace(s.charCodeAt(i))) i++;
+  return i;
+}
+
+/** String.lastIndexOfNonWhitespace: the index after the last char Character.isWhitespace isn't, else 0. */
+function endOfNonWhitespace(s: string): number {
+  let i = s.length;
+  while (i > 0 && isJavaWhitespace(s.charCodeAt(i - 1))) i--;
+  return i;
+}
+
+/** String.lines(): split at \n, \r and \r\n, without an empty last line after a final line break. */
+function linesOf(s: string): string[] {
+  return s.split(/\r\n|\r|\n/).filter((l, i, all) => i < all.length - 1 || l !== '');
+}
+
+/** String.stripIndent (Java 15, #75): the indentation every non-blank line shares removed, trailing spaces too; a last line break keeps every line's indentation. */
+function stripIndent(s: string): string {
+  if (s === '') return '';
+  const optOut = s.endsWith('\n') || s.endsWith('\r');
+  const lines = linesOf(s);
+  let outdent = Number.MAX_SAFE_INTEGER;
+  if (optOut) outdent = 0;
+  else {
+    for (const line of lines) if (firstNonWhitespace(line) !== line.length) outdent = Math.min(outdent, firstNonWhitespace(line));
+    const last = lines[lines.length - 1];
+    if (endOfNonWhitespace(last) === 0) outdent = Math.min(outdent, last.length);
+  }
+  return lines.map(line => {
+    const first = firstNonWhitespace(line), end = endOfNonWhitespace(line);
+    return first > end ? '' : line.slice(Math.min(outdent, first), end);
+  }).join('\n') + (optOut ? '\n' : '');
+}
+
+/** String.regionMatches (#75): false when either region runs outside its string; with ignoreCase, chars equal after upper-casing or after lower-casing that. */
+function regionMatches(s: string, ignoreCase: boolean, offset: number, other: string, otherOffset: number, length: number): boolean {
+  if (otherOffset < 0 || offset < 0 || offset > s.length - length || otherOffset > other.length - length) return false;
+  for (let i = 0; i < length; i++) {
+    const a = s.charCodeAt(offset + i), b = other.charCodeAt(otherOffset + i);
+    if (a === b) continue;
+    if (!ignoreCase) return false;
+    const ua = toUpperCaseChar(a), ub = toUpperCaseChar(b);
+    if (ua !== ub && toLowerCaseChar(ua) !== toLowerCaseChar(ub)) return false;
+  }
+  return true;
+}
+
+/** String.getBytes() in UTF-8 (#75), each byte signed; an unpaired surrogate is '?', as Java's encoder replaces it. */
+function utf8Bytes(s: string): number[] {
+  const out: number[] = [];
+  for (const c of s) {
+    const cp = c.codePointAt(0)!;
+    const bytes = cp >= 0xd800 && cp <= 0xdfff ? [0x3f] : [...new TextEncoder().encode(c)];
+    for (const b of bytes) out.push(b > 127 ? b - 256 : b);
+  }
+  return out;
+}
 
 /** Java's trim: chars up to the space (U+0020) removed from both ends. */
 function trimJava(s: string): string {
@@ -224,7 +287,54 @@ export function stringMethod(s: JavaString, method: string, args: JavaValue[], c
     case 'formatted': return javaString(javaFormat(str, args, ctx.heap, ctx.stringify));
     case 'chars': return charsStream(str, ctx);
     case 'codePoints': return codePointsStream(str, ctx);
-    case 'lines': return streamOf('ref', () => str.split(/\r\n|\r|\n/).filter((l, i, all) => i < all.length - 1 || l !== '').map(l => javaString(l)), 'lines()', undefined, ctx);
+    case 'lines': return streamOf('ref', () => linesOf(str).map(l => javaString(l)), 'lines()', undefined, ctx);
+    case 'regionMatches': {
+      // (offset, other, otherOffset, length) or (ignoreCase, offset, other, otherOffset, length)
+      const k = args.length === 5 ? 1 : 0;
+      if (args[k + 1]?.kind === 'null') throw new JavaRuntimeError('NullPointerException', 'Cannot invoke "String.length()" because "other" is null', 0);
+      return javaBool(regionMatches(str, k === 1 && javaValueToBoolean(args[0]), int(k), textOf(args[k + 1], ctx), int(k + 2), int(k + 3)));
+    }
+    case 'indent': {
+      // Each line indented by n spaces, or up to -n leading whitespace removed; every line ends with \n (Java 12).
+      if (str === '') return s;
+      const n = int(0);
+      return javaString(linesOf(str).map(line => (n > 0 ? ' '.repeat(n) + line : n < 0 ? line.slice(Math.min(-n, firstNonWhitespace(line))) : line)).join('\n') + '\n');
+    }
+    case 'stripIndent': return result(stripIndent(str));
+    case 'codePointCount': {
+      const begin = int(0), end = int(1);
+      if (begin < 0 || begin > end || end > str.length) throw new StdlibError(`IndexOutOfBoundsException: Range [${begin}, ${end}) out of bounds for length ${str.length}`);
+      return javaInt([...str.slice(begin, end)].length);
+    }
+    case 'codePointBefore': {
+      const i = int(0) - 1;
+      if (i < 0 || i >= str.length) throw indexError(i, str.length);
+      const low = str.charCodeAt(i), high = i > 0 ? str.charCodeAt(i - 1) : 0;
+      return javaInt(low >= 0xdc00 && low <= 0xdfff && high >= 0xd800 && high <= 0xdbff ? str.codePointAt(i - 1)! : low);
+    }
+    case 'offsetByCodePoints': {
+      // Character.offsetByCodePoints: a surrogate pair is one step.
+      let i = int(0);
+      const steps = int(1);
+      if (i < 0 || i > str.length) throw new StdlibError('IndexOutOfBoundsException');
+      const isHigh = (k: number) => str.charCodeAt(k) >= 0xd800 && str.charCodeAt(k) <= 0xdbff;
+      const isLow = (k: number) => str.charCodeAt(k) >= 0xdc00 && str.charCodeAt(k) <= 0xdfff;
+      for (let k = 0; k < Math.abs(steps); k++) {
+        if (steps > 0) {
+          if (i >= str.length) throw new StdlibError('IndexOutOfBoundsException');
+          i += isHigh(i) && i + 1 < str.length && isLow(i + 1) ? 2 : 1;
+        } else {
+          if (i <= 0) throw new StdlibError('IndexOutOfBoundsException');
+          i -= isLow(i - 1) && i - 2 >= 0 && isHigh(i - 2) ? 2 : 1;
+        }
+      }
+      return javaInt(i);
+    }
+    case 'transform': return applyFunction(args[0], 'apply', [s], ctx);
+    case 'describeConstable': return makeOptional('Optional', s, ctx);
+    case 'getBytes':
+      if (args.length > 0) return undefined; // a charset: not supported
+      return { kind: 'arrayRef', heapId: ctx.allocArray('byte', utf8Bytes(str).map(b => numericValue('byte', b))) };
   }
   return undefined;
 }
@@ -249,6 +359,38 @@ export function newString(args: JavaValue[], ctx: StdlibContext): JavaValue {
 
 // ── StringBuilder / StringBuffer ──
 
+/**
+ * A StringBuilder's capacity (#75), kept in its hidden `__capacity__` field:
+ * 16, the given capacity or the initial text's length + 16 when made
+ * (`newStringBuilder`), then grown as AbstractStringBuilder grows it.
+ */
+function capacityOf(obj: JavaObject, length: number): number {
+  const c = obj.fields.get('__capacity__');
+  return c?.kind === 'primitive' ? Number(c.value) : length + 16;
+}
+
+/** AbstractStringBuilder.ensureCapacityInternal: when it must grow, to the larger of what is needed and twice the old capacity + 2. */
+function ensureCapacity(obj: JavaObject, length: number, minimum: number): void {
+  const old = capacityOf(obj, length);
+  if (minimum > old) obj.fields.set('__capacity__', javaInt(old + Math.max(minimum - old, old + 2)));
+}
+
+/** `new StringBuilder(…)`: empty, of a capacity (a char is one: `new StringBuilder('a')` is empty, of capacity 97), or holding a text. */
+export function newStringBuilder(cls: string, args: JavaValue[], ctx: StdlibContext): JavaValue {
+  let text = '', capacity = 16;
+  if (args[0]?.kind === 'primitive') {
+    capacity = javaValueToNumber(args[0]) | 0;
+    if (capacity < 0) throw new StdlibError(`NegativeArraySizeException: ${capacity}`);
+  } else if (args[0]?.kind === 'null') {
+    throw new JavaRuntimeError('NullPointerException', 'Cannot invoke "String.length()" because "str" is null', 0);
+  } else if (args[0]) {
+    text = textOf(args[0], ctx);
+    capacity = text.length + 16;
+  }
+  const fields = new Map<string, JavaValue>([['value', javaString(text)], ['__capacity__', javaInt(capacity)]]);
+  return { kind: 'objectRef', heapId: ctx.allocObject(cls, fields), className: cls };
+}
+
 /** A method called on a library StringBuilder or StringBuffer, whose text is its `value` field. */
 export function stringBuilderMethod(ref: JavaObjectRef, method: string, args: JavaValue[], ctx: StdlibContext): JavaValue | undefined {
   const obj = ctx.heap.get(ref.heapId) as JavaObject | undefined;
@@ -256,7 +398,10 @@ export function stringBuilderMethod(ref: JavaObjectRef, method: string, args: Ja
   const current = obj.fields.get('value');
   const text = current?.kind === 'string' ? current.value : '';
   const length = text.length;
-  const set = (next: string) => obj.fields.set('value', javaString(next));
+  const set = (next: string) => {
+    ensureCapacity(obj, length, next.length);
+    obj.fields.set('value', javaString(next));
+  };
   const int = (i: number) => javaValueToNumber(args[i]) | 0;
   const index = (i: number) => {
     if (i < 0 || i >= length) throw indexError(i, length);
@@ -280,7 +425,24 @@ export function stringBuilderMethod(ref: JavaObjectRef, method: string, args: Ja
     case 'toString': return javaString(text);
     case 'length': return javaInt(length);
     case 'isEmpty': return javaBool(length === 0);
-    case 'capacity': return javaInt(length + 16);
+    case 'capacity': return javaInt(capacityOf(obj, length));
+    case 'ensureCapacity': ensureCapacity(obj, length, int(0)); return javaNull();
+    case 'trimToSize': if (length < capacityOf(obj, length)) obj.fields.set('__capacity__', javaInt(length)); return javaNull();
+    case 'appendCodePoint': {
+      const cp = int(0);
+      if (cp < 0 || cp > 0x10ffff) throw new StdlibError(`IllegalArgumentException: Not a valid Unicode code point: 0x${(cp >>> 0).toString(16).toUpperCase()}`);
+      set(text + String.fromCodePoint(cp));
+      return ref;
+    }
+    case 'repeat': {
+      // repeat(codePoint, count) for a char or int, repeat(CharSequence, count) (Java 21).
+      const count = int(1);
+      if (count < 0) throw new StdlibError(`IllegalArgumentException: count is negative: ${count}`);
+      const unit = args[0]?.kind === 'primitive' ? String.fromCodePoint(int(0)) : args[0]?.kind === 'null' ? 'null' : textOf(args[0], ctx);
+      set(text + unit.repeat(count));
+      return ref;
+    }
+    case 'codePointAt': return javaInt(text.codePointAt(index(int(0)))!);
     case 'charAt': return javaChar(text.charCodeAt(index(int(0))));
     case 'setCharAt': {
       const i = index(int(0));
@@ -303,7 +465,7 @@ export function stringBuilderMethod(ref: JavaObjectRef, method: string, args: Ja
     case 'reverse': set([...text].reverse().join('')); return ref; // keeps surrogate pairs together, as Java does
     case 'setLength': {
       const n = int(0);
-      if (n < 0) throw indexError(n, length);
+      if (n < 0) throw new StdlibError(`StringIndexOutOfBoundsException: String index out of range: ${n}`);
       set(n <= length ? text.slice(0, n) : text + '\0'.repeat(n - length));
       return javaNull();
     }
@@ -361,6 +523,9 @@ export function boxedMethod(value: JavaPrimitive, method: string, args: JavaValu
       return numericValue(target, convertNumber(value.value as number | bigint, target));
     }
     case 'charValue': return type === 'char' ? value : undefined;
+    // Double's and Float's (#75).
+    case 'isNaN': return type === 'double' || type === 'float' ? javaBool(Number.isNaN(value.value as number)) : undefined;
+    case 'isInfinite': return type === 'double' || type === 'float' ? javaBool(Math.abs(value.value as number) === Infinity) : undefined;
     case 'booleanValue': return type === 'boolean' ? value : undefined;
     case 'equals': {
       // Equal only to a boxed value of the same class: Integer(5).equals(5L) is false. Doubles compare by bits.

@@ -13,6 +13,7 @@
 import { type JavaValue, type JavaObject, type ScannerState, javaBool, javaString, javaNull } from '../types';
 import { numericValue, parseIntegerText, parseFloatingText } from '../numeric';
 import { type StdlibContext, StdlibError } from './context';
+import { javaRegex } from './regex';
 
 /** An integer token: digits, or digits grouped by thousands with commas, with a sign. */
 const INTEGER = /^[+-]?(?:\d+|[1-9]\d?\d?(?:,\d{3})+)$/;
@@ -45,7 +46,7 @@ export function scannerRemaining(scanner: JavaObject): string {
   return input && !input.closed ? input.text.slice(input.pos) : '';
 }
 
-export function scannerMethod(ref: JavaValue, method: string, ctx: StdlibContext): JavaValue | undefined {
+export function scannerMethod(ref: JavaValue, method: string, args: JavaValue[], ctx: StdlibContext): JavaValue | undefined {
   if (ref.kind !== 'objectRef') return undefined;
   const state: ScannerState | undefined = (ctx.heap.get(ref.heapId) as JavaObject | undefined)?.scanner;
   if (!state) return javaNull();
@@ -61,7 +62,31 @@ export function scannerMethod(ref: JavaValue, method: string, ctx: StdlibContext
   const pos = Math.min(input.pos, buf.length);
 
   const skipWs = (from: number) => { while (from < buf.length && /\s/.test(buf[from])) from++; return from; };
+  const delimiter = state.delimiter === undefined ? undefined : javaRegex(state.delimiter, 'g');
+  /**
+   * The next token with useDelimiter()'s pattern (#75), as
+   * Scanner.getCompleteTokenInBuffer finds it: one match of the delimiter at
+   * the start skipped, then everything up to the next match (an empty token
+   * between two delimiters), or to the end.
+   */
+  const delimitedToken = (re: RegExp): { token: string; end: number } | undefined => {
+    let start = pos;
+    const leading = new RegExp(re.source, re.flags.replace('g', '') + 'y');
+    leading.lastIndex = start;
+    if (leading.exec(buf)) start = leading.lastIndex;
+    if (start >= buf.length) return undefined;
+    re.lastIndex = start;
+    let m = re.exec(buf);
+    // A zero-length delimiter where the token starts: the next one.
+    if (m && m.index === start && m[0].length === 0) {
+      re.lastIndex = start + 1;
+      m = re.exec(buf);
+    }
+    const end = m ? m.index : buf.length;
+    return { token: buf.slice(start, end), end };
+  };
   const peekToken = (): { token: string; end: number } | undefined => {
+    if (delimiter) return delimitedToken(delimiter);
     const start = skipWs(pos);
     if (start >= buf.length) return undefined;
     let end = start;
@@ -106,10 +131,18 @@ export function scannerMethod(ref: JavaValue, method: string, ctx: StdlibContext
   };
   const intType: Record<string, IntType> = { Int: 'int', Long: 'long', Short: 'short', Byte: 'byte' };
 
+  /** A whole token matching a Java pattern, as hasNext(String) and next(String) test it. */
+  const wholeMatch = (pattern: JavaValue | undefined) => new RegExp(`^(?:${javaRegex(pattern?.kind === 'string' ? pattern.value : '').source})$`, javaRegex(pattern?.kind === 'string' ? pattern.value : '').flags);
   switch (method) {
+    case 'useDelimiter':
+      // Checked as Pattern.compile checks it (a PatternSyntaxException for a bad one).
+      javaRegex(args[0]?.kind === 'string' ? args[0].value : '');
+      state.delimiter = args[0]?.kind === 'string' ? args[0].value : undefined;
+      return ref;
     case 'next': {
       const next = peekToken();
       if (next === undefined) throw new StdlibError('NoSuchElementException');
+      if (args.length === 1 && !wholeMatch(args[0]).test(next.token)) throw new StdlibError('InputMismatchException');
       input.pos = next.end;
       return javaString(next.token);
     }
@@ -126,7 +159,10 @@ export function scannerMethod(ref: JavaValue, method: string, ctx: StdlibContext
       input.pos = nl + 1;
       return javaString(buf.slice(pos, nl).replace(/\r$/, ''));
     }
-    case 'hasNext': return javaBool(peekToken() !== undefined);
+    case 'hasNext': {
+      const next = peekToken();
+      return javaBool(next !== undefined && (args.length === 0 || wholeMatch(args[0]).test(next.token)));
+    }
     case 'hasNextLine': return javaBool(pos < buf.length);
     case 'hasNextInt': case 'hasNextLong': case 'hasNextShort': case 'hasNextByte':
       return javaBool(hasNext(INTEGER, integer(intType[method.slice(7)])));

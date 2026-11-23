@@ -42,6 +42,7 @@ import {
   isBuiltinObject,
   identityHash,
   arrayClassName,
+  classCastMessage,
   qualifiedLibraryName,
   defaultValue,
   javaValueToBoolean,
@@ -70,6 +71,7 @@ import {
   charArrayText,
   stringMethod,
   stringBuilderMethod,
+  newStringBuilder,
   boxedMethod,
   newString,
   isExceptionClass,
@@ -2130,15 +2132,35 @@ export class Evaluator {
       // From a dynamic value: a number of whatever type, converted.
       if (v.kind === 'null') throw nullPointer(`Cannot cast null to ${t.name}`, this.line(e));
       if (v.kind === 'primitive') return assignmentConversion(this.unbox(v, e.expr), t.name);
-      throw new JavaRuntimeError('ClassCastException', `class ${this.runtimeClassName(v)} cannot be cast to class ${BOXES[t.name as JavaPrimitiveType]}`, this.line(e));
+      throw new JavaRuntimeError('ClassCastException', classCastMessage(this.runtimeClassName(v), this.isProgramValue(v), `java.lang.${BOXES[t.name as JavaPrimitiveType]}`), this.line(e));
     }
     if (v.kind === 'null') return v;
     if (t.tag === 'class' && v.kind === 'primitive' && !v.boxed) v = this.box(v);
     if (t.tag === 'typevar' || t.tag === 'dynamic' || t.tag === 'error') return v;
     if (!this.instanceOf(v, t)) {
-      throw new JavaRuntimeError('ClassCastException', `class ${this.runtimeClassName(v)} cannot be cast to class ${this.typeText(t)}`, this.line(e));
+      // HotSpot names each class's module and loader (#75): java.base's for the library's, 'app' for the program's.
+      const target = erasure(t);
+      const targetIsProgram = target.tag === 'class' ? !target.symbol.isLibrary : target.tag === 'array' && this.isProgramClassName(runtimeTypeName(target));
+      throw new JavaRuntimeError('ClassCastException', classCastMessage(this.runtimeClassName(v), this.isProgramValue(v), this.typeText(t), targetIsProgram), this.line(e));
     }
     return v;
+  }
+
+  /** Is a value an object or array of the program's classes (in the unnamed module of loader 'app', not java.base)? */
+  private isProgramValue(v: JavaValue): boolean {
+    if (v.kind === 'objectRef') return !isBuiltinObject(this.heap.get(v.heapId)) && this.byName.has(v.className);
+    if (v.kind === 'arrayRef') {
+      const arr = this.heap.get(v.heapId);
+      return arr !== undefined && isJavaArray(arr) && this.isProgramClassName(arr.elementType);
+    }
+    return false;
+  }
+
+  /** Does a type name (an array's element type, however deep) name one of the program's classes? */
+  private isProgramClassName(name: string): boolean {
+    const element = name.replace(/(\[\])+$/, '');
+    const sym = this.byName.get(element);
+    return sym !== undefined && !sym.isLibrary;
   }
 
   private typeText(t: JType): string {
@@ -2390,7 +2412,7 @@ export class Evaluator {
     if (e.dispatch === 'special' && target.kind === 'objectRef') return this.toStatic(this.objectMethod(target, m.name, args, line), e.type);
     const code = this.programCode(target, m.name, args, line, m);
     if (code) return 'frame' in code ? this.runNow(code.frame, false) : code.value;
-    return this.toStatic(this.instanceCall(target, m.name, args, e.target ? this.text(e.target) : '', line), e.type);
+    return this.toStatic(this.instanceCall(target, m.name, args, line), e.type);
   }
 
   /** A library class's own implementation of an instance method on a program's object: Object's and Throwable's. */
@@ -2405,7 +2427,7 @@ export class Evaluator {
         return { kind: 'objectRef', heapId: this.allocObject(target.className, new Map(obj.fields)), className: target.className };
       }
     }
-    return this.instanceCall(target, name, args, 'super', line);
+    return this.instanceCall(target, name, args, line);
   }
 
   /**
@@ -2429,7 +2451,8 @@ export class Evaluator {
 
   private callStatic(className: string, name: string, args: JavaValue[], line: number): JavaValue {
     const result = this.stdlib(line, () => callStaticMethod(className, name, args, this.ctx));
-    if (result === undefined) throw new InterpreterError(`Unknown method: ${className}.${name}()`, line);
+    // A JDK method JavaTutor's library lacks (#75): never "Unknown method", which reads as a misspelling.
+    if (result === undefined) throw new UnsupportedFeatureError(`${className}.${name}()`, line, true);
     return result;
   }
 
@@ -2438,11 +2461,11 @@ export class Evaluator {
     if (target.kind === 'null') throw nullPointer(`Cannot invoke "${name}()" because "${text}" is null`, line);
     const code = this.programCode(target, name, args, line);
     if (code) return 'frame' in code ? ((yield code.frame) ?? javaNull()) : code.value;
-    return this.instanceCall(target, name, args, text, line);
+    return this.instanceCall(target, name, args, line);
   }
 
   /** A library instance method on a value: strings, boxes, System.out, StringBuilder, collections, exceptions, Object's methods. */
-  private instanceCall(target: JavaValue, name: string, args: JavaValue[], text: string, line: number): JavaValue {
+  private instanceCall(target: JavaValue, name: string, args: JavaValue[], line: number): JavaValue {
     if (name === 'getClass' && args.length === 0) return this.classObject(target);
     if (target.kind === 'string') {
       const r = this.stdlib(line, () => stringMethod(target, name, args, this.ctx));
@@ -2460,10 +2483,14 @@ export class Evaluator {
       if (name === 'equals') return javaBool(args[0]?.kind === 'arrayRef' && args[0].heapId === target.heapId);
       if (name === 'hashCode') return javaInt(identityHashCode(target.heapId));
     } else if (target.kind === 'objectRef') {
-      if (target.heapId === SYSTEM_OUT_ID || target.heapId === SYSTEM_ERR_ID) return this.printStream(name, args, text, line, target.heapId === SYSTEM_ERR_ID);
+      if (target.heapId === SYSTEM_OUT_ID || target.heapId === SYSTEM_ERR_ID) return this.printStream(name, args, line, target.heapId === SYSTEM_ERR_ID);
       const obj = this.heap.get(target.heapId);
       if (isBuiltinObject(obj) && target.className === 'Class') {
         const r = this.classMethod(target, name);
+        if (r) return r;
+      }
+      if (isBuiltinObject(obj) && target.className === 'StackTraceElement') {
+        const r = this.stackTraceElementMethod(target, name);
         if (r) return r;
       }
       if (this.isThrowable(target)) {
@@ -2489,6 +2516,8 @@ export class Evaluator {
       if (constant) {
         if ((name === 'name' || name === 'toString') && args.length === 0) return internedString(constant.name);
         if (name === 'ordinal' && args.length === 0) return javaInt(constant.ordinal);
+        // The enum's own class, also for a constant with a body (an anonymous subclass, #75).
+        if (name === 'getDeclaringClass' && args.length === 0) return this.classObjectNamed(this.binaryName(constant.enumName), constant.enumName);
         if (name === 'compareTo' && args.length === 1) {
           if (args[0].kind === 'null') throw nullPointer('', line);
           return javaInt(constant.ordinal - ((this.heap.get((args[0] as JavaObjectRef).heapId) as JavaObject).enumConstant?.ordinal ?? 0));
@@ -2498,7 +2527,17 @@ export class Evaluator {
       if (name === 'hashCode' && args.length === 0) return javaInt(identityHashCode(target.heapId));
       if (name === 'toString' && args.length === 0) return javaString(this.stringify(target));
     }
-    throw new InterpreterError(`Unknown method: ${text || 'value'}.${name}()`, line);
+    throw new UnsupportedFeatureError(`${this.libraryClassName(target)}.${name}()`, line, true);
+  }
+
+  /** The class a library method missing from JavaTutor is named by (#75): `String`, `Double`, `ArrayList`, `int[]`. */
+  private libraryClassName(target: JavaValue): string {
+    if (target.kind === 'objectRef') {
+      if (target.heapId === SYSTEM_OUT_ID || target.heapId === SYSTEM_ERR_ID) return 'PrintStream';
+      const sym = this.byName.get(target.className);
+      return sym && !sym.isLibrary ? sym.binaryName : target.className;
+    }
+    return this.simpleClassName(target);
   }
 
   /**
@@ -2550,7 +2589,7 @@ export class Evaluator {
   }
 
   /** System.out, or with `err` System.err. */
-  private printStream(name: string, args: JavaValue[], text: string, line: number, err: boolean): JavaValue {
+  private printStream(name: string, args: JavaValue[], line: number, err: boolean): JavaValue {
     const write = (s: string) => (err ? this.appendStderr(s) : this.appendStdout(s));
     switch (name) {
       case 'println':
@@ -2568,7 +2607,7 @@ export class Evaluator {
       }
       case 'flush': return javaNull();
     }
-    throw new InterpreterError(`Unknown method: ${text}.${name}()`, line);
+    throw new UnsupportedFeatureError(`PrintStream.${name}()`, line, true);
   }
 
   private stdlib<T>(line: number, call: () => T): T {
@@ -2593,10 +2632,8 @@ export class Evaluator {
     const name = e.cls.name;
     if (name === 'Object') return { kind: 'objectRef', heapId: this.allocObject('Object', new Map(), true), className: 'Object' };
     if (name === 'String') return this.stdlib(line, () => newString(args, this.ctx));
-    if (name === 'StringBuilder' || name === 'StringBuffer') {
-      const initial = args.length > 0 && args[0].kind !== 'primitive' ? javaValueToString(args[0], this.heap) : '';
-      return { kind: 'objectRef', heapId: this.allocObject(name, new Map([['value', javaString(initial)]]), true), className: name };
-    }
+    // With its capacity (#75): new StringBuilder('a') is an empty one of capacity 97, as in Java.
+    if (name === 'StringBuilder' || name === 'StringBuffer') return this.stdlib(line, () => newStringBuilder(name, args, this.ctx));
     const built = isExceptionClass(name)
       ? newException(name, args, this.ctx, causeConstructor(e.ctor))
       : this.stdlib(line, () => newBuiltin(name, args, this.ctx));
@@ -2798,6 +2835,31 @@ export class Evaluator {
         state.suppressed.push(args[0]);
         return javaNull();
       case 'getSuppressed/0': return { kind: 'arrayRef', heapId: this.allocArray('Throwable', [...state.suppressed]) };
+      case 'getStackTrace/0': {
+        // The frames it was made in (#75), each a StackTraceElement: Main.f(Main.java:10).
+        const frames = (this.exceptionTraces.get(target.heapId) ?? []).flatMap(t => {
+          const m = /^(.*)\.([^.(]+)\((.*):(\d+)\)$/.exec(t);
+          if (!m) return [];
+          const fields = new Map<string, JavaValue>([
+            ['declaringClass', javaString(m[1])], ['methodName', javaString(m[2])], ['fileName', javaString(m[3])], ['lineNumber', javaInt(Number(m[4]))],
+          ]);
+          return [{ kind: 'objectRef', heapId: this.allocObject('StackTraceElement', fields, true), className: 'StackTraceElement' } as JavaValue];
+        });
+        return { kind: 'arrayRef', heapId: this.allocArray('StackTraceElement', frames) };
+      }
+    }
+    return undefined;
+  }
+
+  /** A StackTraceElement's methods (#75). */
+  private stackTraceElementMethod(target: JavaObjectRef, name: string): JavaValue | undefined {
+    const fields = (this.heap.get(target.heapId) as JavaObject).fields;
+    switch (name) {
+      case 'getClassName': return fields.get('declaringClass');
+      case 'getMethodName': return fields.get('methodName');
+      case 'getFileName': return fields.get('fileName');
+      case 'getLineNumber': return fields.get('lineNumber');
+      case 'toString': return javaString(this.stringify(target));
     }
     return undefined;
   }
@@ -2851,6 +2913,10 @@ export class Evaluator {
         if (isOptionalClass(value.className)) return optionalText(obj, v => this.stringify(v));
         if (value.className === 'Class') return classText(javaValueToString(obj.fields.get('name') ?? javaNull(), this.heap));
         if (value.className === 'Locale') return javaValueToString(obj.fields.get('tag') ?? javaNull(), this.heap);
+        if (value.className === 'StackTraceElement') {
+          const f = (k: string) => javaValueToString(obj.fields.get(k) ?? javaNull(), this.heap);
+          return `${f('declaringClass')}.${f('methodName')}(${f('fileName')}:${f('lineNumber')})`;
+        }
       }
     }
     if (value.kind === 'arrayRef') {

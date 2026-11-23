@@ -224,6 +224,23 @@ export function optionalMethod(ref: JavaValue, method: string, args: JavaValue[]
     case 'filter':
       if (value === undefined || javaValueToBoolean(applyFunction(args[0], 'test', [value], ctx))) return ref;
       return makeOptional('Optional', undefined, ctx);
+    // Java 9's and 10's (#75).
+    case 'ifPresentOrElse':
+      if (value !== undefined) applyFunction(args[0], 'accept', [value], ctx);
+      else applyFunction(args[1], 'run', [], ctx);
+      return javaNull();
+    case 'or': {
+      if (value !== undefined) return ref;
+      const other = applyFunction(args[0], 'get', [], ctx);
+      if (other.kind === 'null') throw npe();
+      return other;
+    }
+    case 'flatMap': {
+      if (value === undefined) return makeOptional('Optional', undefined, ctx);
+      const mapped = applyFunction(args[0], 'apply', [value], ctx);
+      if (mapped.kind === 'null') throw npe();
+      return mapped;
+    }
   }
   return undefined;
 }
