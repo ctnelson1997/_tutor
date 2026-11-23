@@ -57,6 +57,20 @@ export function scriptSafeJson(value: unknown): string {
   });
 }
 
+/** The example as an exported file stores it in `window.__EXAMPLES__`: its steps packed (#55). */
+export function examplePayload(example: ExportInput): ViewerExample {
+  return {
+    schemaVersion: CURRENT_EXAMPLE_SCHEMA_VERSION,
+    title: example.title,
+    slug: example.slug,
+    language: example.language,
+    code: example.code,
+    packedSnapshots: packSnapshots(example.snapshots),
+    ...(example.stdin ? { stdin: example.stdin } : {}),
+    ...(example.error ? { error: example.error } : {}),
+  };
+}
+
 /**
  * Splice the example data into the viewer template by rewriting the contents
  * of the dedicated tutor-examples script block. The placeholder markers
@@ -81,18 +95,7 @@ export function buildExportHtml(template: string, example: ExportInput): string 
     throw new ExportTemplateError('Viewer template is missing the example placeholder markers.');
   }
 
-  const payload: ViewerExample = {
-    schemaVersion: CURRENT_EXAMPLE_SCHEMA_VERSION,
-    title: example.title,
-    slug: example.slug,
-    language: example.language,
-    code: example.code,
-    packedSnapshots: packSnapshots(example.snapshots),
-    ...(example.stdin ? { stdin: example.stdin } : {}),
-    ...(example.error ? { error: example.error } : {}),
-  };
-
-  const json = scriptSafeJson(payload);
+  const json = scriptSafeJson(examplePayload(example));
   const newBody = [
     '',
     `      ${PLACEHOLDER_START}`,

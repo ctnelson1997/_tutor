@@ -167,6 +167,7 @@ As for Java and JavaScript, checks that fail today are listed in `known-failures
 | Show CPython's events and PyTutor's steps side by side | `npx tsx scripts/py-viz.ts <case id \| file.py \| example:slug> [--steps=a-b] [--final]` |
 | Measure what runs cost to record and send | `npx tsx scripts/py-payload.ts [--quick]` |
 | Check in a real browser that runs don't pile up interpreters | `npx tsx scripts/py-browser-memory.ts [runs]` (a headless Chromium: `CHROME_PATH`, else Playwright's, Chrome or Edge) |
+| Check in a real browser that exported files open and show their steps (all three languages) | `npm run build:viewer:all`, then `npx tsx scripts/export-browser-check.ts [js\|py\|java]` |
 
 ---
 
@@ -232,6 +233,7 @@ src/
 │   ├── ExportModal.tsx         # "Export as standalone HTML" modal triggered from ControlBar (mounted only while shown)
 │   ├── ErrorBoundary.tsx       # A render error shows a message, not a blank page: the routes', the viewer's, a step's
 │   ├── UnknownLanguage.tsx     # A share/embed link for a language this build doesn't run
+│   ├── ViewerRoot.tsx          # What viewer.html renders: error boundary + MemoryRouter + ViewerApp
 │   ├── ViewerApp.tsx           # Wrapper used by viewer.html — minimal navbar + <App embed viewer />
 │   └── ExamplePicker.tsx       # Dropdown shown in the viewer when __EXAMPLES__ has 2+ entries
 ├── pages/
@@ -252,6 +254,7 @@ src/
 │   ├── exportHtml.ts           # Splices examples into the viewer template + downloads (Export feature)
 │   ├── snapshotPacking.ts      # Exported steps as a table: each shared part once (a 5,000-step run in a few MB)
 │   ├── viewerExamples.ts       # Reads an exported example's steps (packed, or a v2 file's plain list) into the store
+│   ├── editorSync.ts           # Tells the student's edits (which end the steps) from the store's code copied into the editor
 │   └── runError.ts             # Labels for how a run ended early (error banner, step bar)
 ├── App.tsx                     # Main layout (resizable split, keyboard shortcuts)
 ├── main.tsx                    # React entry point + HashRouter routes
@@ -265,7 +268,7 @@ src/
 .env.java                       # Java build branding (VITE_APP_NAME=JavaTutor, etc.)
 viewer.html                     # HTML entry for the viewer-<lang> build (contains the __EXAMPLES__ placeholder)
 vite.config.ts                  # Build config — mode-based outDir + language targeting + singlefile viewer mode
-scripts/                        # Dev tools, run with tsx: java-golden.ts (JDK goldens), java-diff.ts, java-viz.ts, java-payload.ts, js-golden.ts (Node goldens), js-diff.ts, js-viz.ts, js-payload.ts, py-golden.ts (CPython goldens), py-diff.ts, py-viz.ts, py-measure.ts, py-payload.ts, py-browser-memory.ts
+scripts/                        # Dev tools, run with tsx: java-golden.ts (JDK goldens), java-diff.ts, java-viz.ts, java-payload.ts, js-golden.ts (Node goldens), js-diff.ts, js-viz.ts, js-payload.ts, py-golden.ts (CPython goldens), py-diff.ts, py-viz.ts, py-measure.ts, py-payload.ts, py-browser-memory.ts, export-browser-check.ts (exported files in a real browser), chromium.ts (the headless Chromium both drive)
 ```
 
 ---
