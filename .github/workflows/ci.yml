@@ -1,0 +1,28 @@
+# Lint, type-check, build all three sites and their viewers, and run every
+# test suite (#60): the differential corpora run against their committed
+# goldens, so no JDK, CPython or particular browser is needed. Node 24, as
+# the Node goldens were recorded with (V8's own messages are compared).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      # tsc -b, then each language's site and viewer (each main build empties docs/)
+      - run: npm run build:all
+      # the export integration test reads docs/viewer-js.html
+      - run: npm run build:viewer:js
+      - run: npm test

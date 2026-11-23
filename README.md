@@ -103,7 +103,7 @@ npm run dev:py       # Python dev server
 | `npm run build:viewer:py` | Build only the Python viewer template |
 | `npm run build:viewer:java` | Build only the Java viewer template |
 | `npm run build:viewer:all` | Build all three viewer templates |
-| `npm run build:all` | Build all language targets |
+| `npm run build:all` | Build all three targets in turn: a check that they build (each main build empties `docs/`, so it ends with Java's) |
 | `npm run test` | Run tests (Vitest) |
 | `npm run test:integration` | Build viewer-js then run integration tests against the real built `docs/viewer-js.html` |
 | `npm run test:java:golden` | Regenerate the Java engine's JDK goldens (needs JDK 21, see below) |
@@ -352,16 +352,18 @@ The splice utility uses `lastIndexOf` to find the `tutor-examples` script tag so
 
 ## Deployment
 
-Each language target builds to its own output directory and deploys to its own domain via GitHub Pages:
+Each language target builds into `docs/` and deploys to its own domain:
 
 ```bash
 npm run build:js     # outputs to docs/  → jstutor.org
 npm run build:py     # outputs to docs/  → pytutor.org
 npm run build:java   # outputs to docs/  → javatutor.org
-npm run build:all    # build everything
+npm run build:all    # build all three in turn (a check: docs/ ends with Java's)
 ```
 
-GitHub Pages serves `docs/` at [jstutor.org](https://jstutor.org). Non-JS output directories (`docs-*/`) are gitignored and deployed separately to their respective domains. The CNAME file is generated at build time based on the target language. HashRouter is used so all routes resolve correctly without server rewrites.
+`docs/` is gitignored, and nothing in this repository deploys it: each site is deployed from a local build of its target. Each main build empties `docs/`, so build and deploy one target at a time. The CNAME file is generated at build time based on the target language. HashRouter is used so all routes resolve correctly without server rewrites.
+
+CI (`.github/workflows/ci.yml`) runs the linter, the type check, all six builds and every test suite on each push to `main` and each pull request.
 
 ---
 
