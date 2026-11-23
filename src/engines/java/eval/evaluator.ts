@@ -107,6 +107,10 @@ export interface RunLimits {
 
 export const DEFAULT_LIMITS: RunLimits = { maxSteps: 5000, maxWork: 1_000_000, timeBudgetMs: 8_500, shownDepth: 2000, maxDepth: 10_000 };
 
+/** Output kept, both streams together, as JSTutor's console keeps (#91): past it, the run stops (#56). */
+export const MAX_OUTPUT_LINES = 10_000;
+export const MAX_OUTPUT_CHARS = 1_000_000;
+
 /** What a run reports. */
 export interface ExecuteResult {
   snapshots: ExecutionSnapshot[];
@@ -325,7 +329,16 @@ export class Evaluator {
   private readonly methods = new Map<MethodSymbol, B.BMethod>();
   private readonly hasStatics: boolean;
 
-  private stdoutBuffer = '';
+  /** stdout's finished lines and the open one (#56): a step's stdout reuses them, never splitting all the output again. */
+  private stdoutLines: string[] = [];
+  private stdoutOpen = '';
+  private stdoutWritten = false;
+  /** The last step's stdout and console, while nothing has been written since. */
+  private shownStdout: string[] | null = null;
+  private shownConsole: ConsoleLine[] | null = null;
+  /** Output so far, both streams: line breaks and other characters, against the cap (#56). */
+  private outputBreaks = 0;
+  private outputChars = 0;
   private consoleLines: ConsoleLine[] = [{ text: '', stream: 'stdout' }];
   private stderrUsed = false;
   /** The stack trace each exception object was created with, by heap id (for printStackTrace). */
@@ -630,13 +643,59 @@ export class Evaluator {
   // ── Output ──
 
   private appendStdout(text: string): void {
-    this.stdoutBuffer += text;
-    this.writeConsole(text, 'stdout');
+    const kept = this.fitOutput(text);
+    if (kept !== '') {
+      this.stdoutWritten = true;
+      const parts = kept.split('\n');
+      this.stdoutOpen += parts[0];
+      for (let i = 1; i < parts.length; i++) {
+        this.stdoutLines.push(this.stdoutOpen);
+        this.stdoutOpen = parts[i];
+      }
+      this.writeConsole(kept, 'stdout');
+    }
+    if (kept !== text) this.outputCutOff();
   }
 
   private appendStderr(text: string): void {
     this.stderrUsed = true;
-    this.writeConsole(text, 'stderr');
+    const kept = this.fitOutput(text);
+    if (kept !== '') this.writeConsole(kept, 'stderr');
+    if (kept !== text) this.outputCutOff();
+  }
+
+  /**
+   * The part of `text` within the output cap (#56): at most MAX_OUTPUT_LINES
+   * lines and MAX_OUTPUT_CHARS characters, both streams together, as
+   * JSTutor's console keeps (#91). A program printing more can't be shown.
+   */
+  private fitOutput(text: string): string {
+    this.shownStdout = null;
+    this.shownConsole = null;
+    for (let i = 0; i < text.length; i++) {
+      const lineBreak = text.charCodeAt(i) === 10;
+      if (this.outputBreaks >= MAX_OUTPUT_LINES || (!lineBreak && this.outputChars >= MAX_OUTPUT_CHARS)) return text.slice(0, i);
+      if (lineBreak) this.outputBreaks++;
+      else this.outputChars++;
+    }
+    return text;
+  }
+
+  /** Output past the cap: a last step shows what fitted, and the run stops there. */
+  private outputCutOff(): never {
+    const line = this.top()?.line ?? this.snapshots.at(-1)?.line ?? 0;
+    const last = this.snapshots.at(-1);
+    if (last && this.snapshots.length < this.limits.maxSteps) {
+      this.snapshots.push(this.sharer.share({
+        ...last,
+        step: this.step++,
+        stdout: this.snapshotStdout(),
+        ...(this.stderrUsed ? { console: this.snapshotConsole() } : {}),
+      }));
+    }
+    throw new ExecutionLimit(this.outputBreaks >= MAX_OUTPUT_LINES
+      ? `Stopped after ${MAX_OUTPUT_LINES} lines of output, the most that can be shown.`
+      : `Stopped after ${MAX_OUTPUT_CHARS} characters of output, the most that can be shown.`, line);
   }
 
   private writeConsole(text: string, stream: ConsoleLine['stream']): void {
@@ -651,16 +710,20 @@ export class Evaluator {
 
   private snapshotConsole(): ConsoleLine[] | undefined {
     if (!this.stderrUsed) return undefined;
+    if (this.shownConsole) return this.shownConsole;
     const lines = this.consoleLines.slice(0, -1);
     const open = this.consoleLines[this.consoleLines.length - 1];
     if (open.text !== '') lines.push({ ...open });
-    return lines;
+    return (this.shownConsole = lines);
   }
 
+  /** stdout by line, one trailing newline dropped: the same list while nothing was written, its finished lines the same strings (#56). */
   private snapshotStdout(): string[] {
-    if (this.stdoutBuffer === '') return [];
-    const s = this.stdoutBuffer.endsWith('\n') ? this.stdoutBuffer.slice(0, -1) : this.stdoutBuffer;
-    return s.split('\n');
+    if (this.shownStdout) return this.shownStdout;
+    if (!this.stdoutWritten) return (this.shownStdout = []);
+    const lines = this.stdoutLines.slice();
+    if (this.stdoutOpen !== '' || lines.length === 0) lines.push(this.stdoutOpen);
+    return (this.shownStdout = lines);
   }
 
   /**

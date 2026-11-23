@@ -146,3 +146,37 @@ describe('input() from the stdin panel (#32)', () => {
     expect(String(py.runPython('import sys; sys.stdin'))).toBe(before);
   });
 });
+
+describe('the output cap (#56)', () => {
+  it('keeps 10,000 lines, then stops the run with a notice, the output that fitted on a last step', () => {
+    const reply = runReply("print('x\\n' * 20000, end='')\nprint('never')");
+    if (reply.type !== 'result') throw new Error(reply.message);
+    expect(reply.error).toEqual({ kind: 'limit', message: 'Stopped after 10000 lines of output, the most that can be shown.' });
+    const last = reply.snapshots.at(-1)!;
+    expect(last.stdout).toHaveLength(10000);
+    expect(last.stdout.every(l => l === 'x')).toBe(true);
+  });
+
+  it('lets a program print exactly 10,000 lines and end normally', () => {
+    const reply = runReply("print('x\\n' * 10000, end='')");
+    if (reply.type !== 'result') throw new Error(reply.message);
+    expect(reply.error).toBeUndefined();
+    expect(reply.snapshots.at(-1)!.stdout).toHaveLength(10000);
+  });
+
+  it('keeps 1,000,000 characters, then stops with a notice that says so', () => {
+    const reply = runReply("print('ab' * 400000)\nprint('c' * 300000)");
+    if (reply.type !== 'result') throw new Error(reply.message);
+    expect(reply.error).toEqual({ kind: 'limit', message: 'Stopped after 1000000 characters of output, the most that can be shown.' });
+    expect(reply.snapshots.at(-1)!.stdout.map(l => l.length)).toEqual([800000, 200000]);
+  });
+
+  it('counts both streams; a program that catches the stop writes nothing more', () => {
+    const reply = runReply("import sys\nsys.stderr.write('e\\n' * 6000)\ntry:\n    print('o\\n' * 6000)\nexcept BaseException:\n    print('caught')\nprint('after')");
+    if (reply.type !== 'result') throw new Error(reply.message);
+    expect(reply.error?.message).toBe('Stopped after 10000 lines of output, the most that can be shown.');
+    const last = reply.snapshots.at(-1)!;
+    expect(last.console).toHaveLength(10000);
+    expect(last.console!.some(l => l.text === 'caught' || l.text === 'after')).toBe(false);
+  });
+});

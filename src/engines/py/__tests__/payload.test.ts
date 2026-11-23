@@ -16,6 +16,7 @@ import { loadNodePyodide, type PyodideInterface } from './cpython/pyodideNode';
 import { loadCases } from './cpython/corpus';
 import { HEAVY_PROGRAMS } from '../../../../scripts/py-payload';
 import { shareSnapshots } from '../../../utils/snapshotSharing';
+import { postOutput } from '../../postedOutput';
 import { packedRoundTrip } from '../../../utils/__tests__/packingCheck';
 
 let py: PyodideInterface;
@@ -38,7 +39,14 @@ describe('snapshot payload', () => {
   it('posts the insertion sort of 300 ints (5,000 steps) in under 5 MB', HEAVY, () => {
     const reply = runProgram(py, HEAVY_PROGRAMS['insertion sort of 300 ints']);
     expect(steps(reply)).toHaveLength(5000);
-    expect(serialize(reply).length).toBeLessThan(5 * MB);
+    expect(serialize(postOutput(reply)).length).toBeLessThan(5 * MB);
+  });
+
+  it('posts a 2,500-line print loop in under 5 MB, each line once (#56: 232 MB before)', HEAVY, () => {
+    const reply = runProgram(py, HEAVY_PROGRAMS['2,500-line print loop']);
+    // two steps an iteration: the step cap comes at line 2,500
+    expect(steps(reply).at(-1)!.stdout.length).toBeGreaterThanOrEqual(2499);
+    expect(serialize(postOutput(reply)).length).toBeLessThan(5 * MB);
   });
 
   it('exports the 50 x 50 grid filled cell by cell (5,000 steps, hundreds of MB as JSON) in under 5 MB, every shared part once (#55)', HEAVY, () => {
@@ -54,7 +62,7 @@ describe('snapshot payload', () => {
       const all = steps(reply);
       expect(all.at(-1)!.stdout).toEqual([String(depth)]);
       expect(Math.max(...all.map(s => s.callStack.length))).toBe(depth + 2);
-      expect(serialize(reply).length).toBeLessThan(6 * MB);
+      expect(serialize(postOutput(reply)).length).toBeLessThan(6 * MB);
     }
   });
 
@@ -84,12 +92,14 @@ describe('snapshot payload', () => {
     expect(reply.type === 'result' ? reply.error?.message : '').toMatch(/5000 steps/);
   });
 
-  it('prints a million lines at once, and keeps every one (#84)', HEAVY, () => {
+  it('prints a million lines at once in well under a second: the first 10,000 kept, then a notice (#84, #56)', HEAVY, () => {
+    const t0 = performance.now();
     const reply = runProgram(py, 'print(chr(10).join(map(str, range(10 ** 6))))\nprint("end")');
     const all = steps(reply);
-    expect(reply.type === 'result' && reply.error).toBeFalsy();
+    expect(reply.type === 'result' && reply.error).toEqual({ kind: 'limit', message: 'Stopped after 10000 lines of output, the most that can be shown.' });
     const out = all.at(-1)!.stdout;
-    expect([out.length, out[999_999], out[1_000_000]]).toEqual([1_000_001, '999999', 'end']);
+    expect([out.length, out[0], out[9_999]]).toEqual([10_000, '0', '9999']);
+    expect(performance.now() - t0).toBeLessThan(3000);
   });
 
   it('ends a run over 10,000 linked dicts within the time budget, with its steps (#84)', HEAVY, () => {

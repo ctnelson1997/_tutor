@@ -11,6 +11,7 @@ import { parseJava } from '../parser';
 import { JavaInterpreter } from '../interpreter';
 import { HEAVY_PROGRAMS } from '../../../../scripts/java-payload';
 import { shareSnapshots } from '../../../utils/snapshotSharing';
+import { postOutput } from '../../postedOutput';
 import { packedRoundTrip } from '../../../utils/__tests__/packingCheck';
 
 const run = (source: string) => new JavaInterpreter().execute(parseJava(source)).snapshots;
@@ -29,6 +30,15 @@ describe('snapshot payload', () => {
     const snapshots = shareSnapshots(run(HEAVY_PROGRAMS['50 x 50 grid filled cell by cell']));
     expect(snapshots).toHaveLength(5000);
     expect(packedRoundTrip(snapshots).chars).toBeLessThan(5 * MB);
+  });
+
+  it('posts a 2,500-line print loop in under 5 MB, each line once (#56: 223 MB before)', HEAVY, () => {
+    const snapshots = run(HEAVY_PROGRAMS['2,500-line print loop']);
+    expect(snapshots.at(-1)!.stdout).toHaveLength(2500);
+    // what the worker posts
+    expect(serialize(postOutput({ type: 'result', snapshots })).length).toBeLessThan(5 * MB);
+    // the finished lines are the same strings from step to step, not split again
+    expect(snapshots.at(-1)!.stdout[0]).toBe(snapshots[10].stdout[0]);
   });
 
   it('keeps 1,000 small objects in a list under 15 MB', HEAVY, () => {

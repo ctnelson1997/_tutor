@@ -91,7 +91,7 @@ _MAX_DICT_PROPS = 50
 # A run that is too long to show is stopped, keeping its steps: at the step
 # cap, or shortly before the worker is killed at 10 seconds.
 _TIME_BUDGET = 8.5
-_stop_reason = None   # "steps", "time" or "work" once the tracer has stopped the run
+_stop_reason = None   # "steps", "time", "work", "output-lines" or "output-chars" once the tracer has stopped the run
 _start_time = 0.0
 _events = 0
 # The work done so far, in units of about a microsecond under Node (#39: a
@@ -379,6 +379,37 @@ _stderr_used = False
 _stdin_used = False
 _output_count = 0       # writes and echoes so far
 _output_seen = 0        # ... when the last step was taken
+# Output kept, both streams together, as JSTutor's and JavaTutor's console
+# keeps: past it, the output is cut off and the run stops (#56).
+_MAX_OUTPUT_LINES = 10000
+_MAX_OUTPUT_CHARS = 1000000
+_output_breaks = 0      # line breaks written so far
+_output_chars = 0       # other characters written so far
+
+def _fit_output(s):
+    # The part of s within the output cap, and whether some of it was cut off.
+    global _output_breaks, _output_chars
+    breaks = s.count('\\n')
+    if _output_breaks + breaks < _MAX_OUTPUT_LINES and _output_chars + len(s) - breaks <= _MAX_OUTPUT_CHARS:
+        _output_breaks += breaks
+        _output_chars += len(s) - breaks
+        return s, False
+    pos = 0
+    n = len(s)
+    while True:
+        if _output_breaks >= _MAX_OUTPUT_LINES:
+            return s[:pos], pos < n
+        nl = s.find('\\n', pos)
+        end = n if nl < 0 else nl
+        room = _MAX_OUTPUT_CHARS - _output_chars
+        if end - pos > room:
+            _output_chars += room
+            return s[:pos + room], True
+        _output_chars += end - pos
+        if nl < 0:
+            return s, False
+        _output_breaks += 1
+        pos = nl + 1
 
 def _start_console():
     # The console from stdout's lines, at the first write to stderr or read from stdin.
@@ -438,6 +469,10 @@ def _console_add(stream, s, echo):
 
 def _write(stream, s):
     global _stderr_used, _output_count
+    if _stop_reason is not None:
+        # a run already stopped writes nothing more, even past an except that caught the stop
+        raise _TutorStop()
+    s, cut = _fit_output(s)
     _output_count += 1
     if stream == 'stderr':
         _stderr_used = True
@@ -449,6 +484,8 @@ def _write(stream, s):
         _out_lines.extend(parts[1:])
     if _console_live:
         _console_add(stream, s, False)
+    if cut:
+        _stop("output-lines" if _output_breaks >= _MAX_OUTPUT_LINES else "output-chars")
 
 def _echo(s):
     # What the program read from stdin shows on the console, marked as input,
@@ -2236,6 +2273,7 @@ def run_traced(source_code, stdin_text=''):
     global _snapshots, _call_stack, _heap_map, _heap_counter, _step_counter, _continuation_lines, _module_order, _source_words
     global _stop_reason, _start_time, _events, _raised_at, _work
     global _out_lines, _console, _console_live, _console_open, _stderr_used, _stdin_used, _output_count, _output_seen
+    global _output_breaks, _output_chars
     global _parts, _heap_cache, _output_parts, _stdout_last, _console_last, _console_lines, _kinds, _slots_of
     global _limit, _base, _refused, _program_trace, _program_local
     _stop_reason = None
@@ -2256,6 +2294,8 @@ def run_traced(source_code, stdin_text=''):
     _stdin_used = False
     _output_count = 0
     _output_seen = 0
+    _output_breaks = 0
+    _output_chars = 0
     _parts = []
     _heap_cache = {}
     _kinds = {}
@@ -2352,7 +2392,9 @@ def run_traced(source_code, stdin_text=''):
             _settrace(None)
             _finish_output()
         except _TutorStop:
-            pass
+            if _stop_reason in ("output-lines", "output-chars"):
+                # the output that fitted, written since the last step, gets a last step
+                _finish_output()
         except _TutorUnsupported as e:
             _settrace(None)
             error = {"kind": "error", "message": str(e)}
@@ -2397,6 +2439,10 @@ def run_traced(source_code, stdin_text=''):
         error = {"kind": "limit", "message": f"Stopped after {_TIME_BUDGET:g} seconds, the longest a program can run here."}
     elif _stop_reason == "work":
         error = {"kind": "limit", "message": f"Stopped after {_WORK_BUDGET} units of work, the most a program can do here."}
+    elif _stop_reason == "output-lines":
+        error = {"kind": "limit", "message": f"Stopped after {_MAX_OUTPUT_LINES} lines of output, the most that can be shown."}
+    elif _stop_reason == "output-chars":
+        error = {"kind": "limit", "message": f"Stopped after {_MAX_OUTPUT_CHARS} characters of output, the most that can be shown."}
     elif _stop_reason == "internal":
         error = {"kind": "error", "message": _INTERNAL_ERROR}
         if _snapshots:

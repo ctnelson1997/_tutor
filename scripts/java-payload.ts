@@ -1,9 +1,10 @@
 /**
  * How big the snapshots of a run are (#18). For a few heavy Java programs and
  * for the whole JDK corpus: the number of steps, the run time, the size as
- * JSON (as an exported viewer file stores it), and the size as the worker's
- * postMessage transfers it (a structured clone, measured with v8.serialize,
- * which writes an object shared between snapshots once).
+ * plain JSON, the size as the worker's postMessage transfers it (a structured
+ * clone of the reply as posted, each line of output once, #56, measured with
+ * v8.serialize, which writes an object shared between snapshots once), and
+ * what the steps add to an exported file (packed, #55).
  *
  * The JS worker shares as it records since #49 (js-payload.ts), the Python
  * worker since #39 (py-payload.ts).
@@ -18,6 +19,7 @@ import { loadCases } from '../src/engines/java/__tests__/jdk/corpus';
 import type { ExecutionSnapshot } from '../src/types/snapshot';
 import { exportedStepsBytes } from '../src/utils/exportHtml';
 import { shareSnapshots } from '../src/utils/snapshotSharing';
+import { postOutput } from '../src/engines/postedOutput';
 
 export const HEAVY_PROGRAMS: Record<string, string> = {
   'insertion sort of 300 ints': `public class Main {
@@ -60,6 +62,11 @@ public class Main {
     System.out.println(grid[49][49]);
   }
 }`,
+  '2,500-line print loop': `public class Main {
+  public static void main(String[] args) {
+    for (int i = 0; i < 2500; i++) System.out.println("line " + i + " " + "x".repeat(60));
+  }
+}`,
   '2,400-iteration arithmetic loop': `public class Main {
   public static void main(String[] args) {
     long total = 0;
@@ -84,7 +91,7 @@ export function measure(source: string, stdin = ''): Payload {
   const ms = performance.now() - start;
   // One snapshot at a time: the whole array can exceed the longest string JavaScript allows.
   const jsonBytes = snapshots.reduce((n, s) => n + JSON.stringify(s).length + 1, 1);
-  return { steps: snapshots.length, ms, jsonBytes, cloneBytes: serialize(snapshots).length, exportBytes: exportedStepsBytes(shareSnapshots(snapshots)) };
+  return { steps: snapshots.length, ms, jsonBytes, cloneBytes: serialize(postOutput({ type: 'result', snapshots })).length, exportBytes: exportedStepsBytes(shareSnapshots(snapshots)) };
 }
 
 const mb = (bytes: number) => `${(bytes / 1e6).toFixed(2).padStart(8)} MB`;

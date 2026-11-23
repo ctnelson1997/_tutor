@@ -8,6 +8,7 @@
 
 import type { WorkerMessage } from '../../types/snapshot';
 import type { EngineExecuteOptions } from '../../types/engine';
+import { receiveOutput, type PostedMessage } from '../postedOutput';
 import JavaWorker from './worker.ts?worker&inline';
 
 const WORKER_TIMEOUT = 10_000;
@@ -24,10 +25,10 @@ export async function execute(source: string, options?: EngineExecuteOptions): P
       });
     }, WORKER_TIMEOUT);
 
-    worker.onmessage = (e: MessageEvent<WorkerMessage>) => {
+    worker.onmessage = (e: MessageEvent<PostedMessage>) => {
       clearTimeout(timeout);
       worker.terminate();
-      resolve(e.data);
+      resolve(receiveOutput(e.data));
     };
 
     worker.onerror = (e: ErrorEvent) => {

@@ -21,7 +21,8 @@
  *   refs, lines, names, reachable, frames   snapshot invariants (INVARIANTS).
  */
 import { readFileSync } from 'node:fs';
-import { WORKER_TIMEOUT, executeProgram } from '../../executor';
+import { serialize } from 'node:v8';
+import { WORKER_TIMEOUT, executeProgram, type WorkerLike } from '../../executor';
 import type { ExecutionSnapshot, RuntimeValue, WorkerMessage } from '../../../../types/snapshot';
 import { diffCanon, shownCanon } from './canon';
 import { KNOWN_FAILURES_PATH, SYNTAX_ERRORS_CATEGORY, type GoldenLine, type NodeCase, type NodeGolden } from './corpus';
@@ -37,6 +38,33 @@ export const MAX_STEPS = 5000;
  */
 export async function runJsTutor(source: string, timeoutMs = WORKER_TIMEOUT): Promise<WorkerMessage> {
   return executeProgram(source, { makeWorker: nodeWorker, checkScript: nodeCheckScript, timeoutMs });
+}
+
+/**
+ * A program run as runJsTutor runs it, with the size of what the worker
+ * posted (`v8.serialize` of the message, as postMessage's structured clone
+ * copies it: each line of output once, #56), not of the reply it is rebuilt into.
+ */
+export async function runJsTutorPosted(source: string, timeoutMs = WORKER_TIMEOUT): Promise<{ reply: WorkerMessage; postedBytes: number }> {
+  let postedBytes = 0;
+  const makeWorker = (): WorkerLike => {
+    const worker = nodeWorker();
+    return {
+      postMessage: message => worker.postMessage(message),
+      terminate: () => worker.terminate(),
+      get onerror() { return worker.onerror; },
+      set onerror(handler) { worker.onerror = handler; },
+      get onmessage() { return worker.onmessage; },
+      set onmessage(handler) {
+        worker.onmessage = handler && (e => {
+          postedBytes = Math.max(postedBytes, serialize(e.data).length);
+          handler(e);
+        });
+      },
+    };
+  };
+  const reply = await executeProgram(source, { makeWorker, checkScript: nodeCheckScript, timeoutMs });
+  return { reply, postedBytes };
 }
 
 /**

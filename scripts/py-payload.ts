@@ -2,10 +2,11 @@
  * What a PyTutor run costs to record and send (#39). For heavy Python
  * programs, the `limits/` cases and the whole CPython corpus: the number of
  * steps, the tracer's time (Pyodide under Node, the browser's engine), the
- * size as JSON (as an exported viewer file stores the steps) and the size as
- * the worker's postMessage transfers the reply (a structured clone, measured
- * with v8.serialize, which writes an object shared between steps once), and
- * how the run ended.
+ * size as plain JSON, the size as the worker's postMessage transfers the
+ * reply (a structured clone of the reply as posted, each line of output once,
+ * #56, measured with v8.serialize, which writes an object shared between
+ * steps once), what the steps add to an exported file (packed, #55), and how
+ * the run ended.
  *
  *   npx tsx scripts/py-payload.ts          # everything
  *   npx tsx scripts/py-payload.ts --quick  # the heavy programs only
@@ -18,6 +19,7 @@ import { getTracerCode } from '../src/engines/py/tracer';
 import type { WorkerMessage } from '../src/types/snapshot';
 import { exportedStepsBytes } from '../src/utils/exportHtml';
 import { shareSnapshots } from '../src/utils/snapshotSharing';
+import { postOutput } from '../src/engines/postedOutput';
 
 const recursion = (depth: number) => `def down(n):
     if n == 0:
@@ -41,6 +43,9 @@ for i in range(1, len(a)):
         j -= 1
     a[j + 1] = key
 print(a[0], a[299])
+`,
+  '2,500-line print loop': `for i in range(2500):
+    print('line', i, 'x' * 60)
 `,
   '50 x 50 grid filled cell by cell': `n = 50
 grid = [[0] * n for _ in range(n)]
@@ -83,7 +88,7 @@ export function measure(py: NodePyodide, source: string, stdin = ''): Payload {
   // One snapshot at a time: the whole array can exceed the longest string JavaScript allows.
   const jsonBytes = snapshots.reduce((n, s) => n + JSON.stringify(s).length + 1, 1);
   const ending = reply.type === 'error' ? `error: ${reply.message}` : reply.error ? `${reply.error.kind}: ${reply.error.message}` : 'normal';
-  return { steps: snapshots.length, ms, jsonBytes, cloneBytes: serialize(reply).length, exportBytes: exportedStepsBytes(shareSnapshots(snapshots)), ending };
+  return { steps: snapshots.length, ms, jsonBytes, cloneBytes: serialize(postOutput(reply)).length, exportBytes: exportedStepsBytes(shareSnapshots(snapshots)), ending };
 }
 
 const mb = (bytes: number) => `${(bytes / 1e6).toFixed(2).padStart(8)} MB`;

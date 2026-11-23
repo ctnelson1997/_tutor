@@ -16,6 +16,7 @@
 import { installSetImmediate } from './immediate';
 import { PYODIDE_VERSION } from './run';
 import { PySession, type SessionPyodide } from './session';
+import { postOutput } from '../postedOutput';
 
 // Worker globals — typed loosely to avoid needing the WebWorker lib
 // (this file is compiled under the app's tsconfig which uses DOM lib)
@@ -64,7 +65,8 @@ _self.onmessage = async (e: MessageEvent) => {
       return;
     }
     try {
-      reply(await session.run(data.source, { stdin: data.stdin ?? '' }));
+      // each line of output once, not once per step after it (#56)
+      reply(postOutput(await session.run(data.source, { stdin: data.stdin ?? '' })));
     } catch (err) {
       // Making a fresh interpreter failed: with no snapshot, a full load needs the network.
       reply({ type: 'error', message: loadFailure(err) });

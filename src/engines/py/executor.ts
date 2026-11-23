@@ -12,6 +12,7 @@ import { getTracerCode } from './tracer';
 import { TIMEOUT_REPLY, WORKER_TIMEOUT } from './run';
 import type { WorkerMessage } from '../../types/snapshot';
 import type { EngineExecuteOptions } from '../../types/engine';
+import { receiveOutput, type PostedMessage } from '../postedOutput';
 import PyWorker from './worker.ts?worker&inline';
 const INIT_TIMEOUT = 30_000; // Pyodide download can take a while
 
@@ -70,7 +71,7 @@ async function ensureWorker(): Promise<void> {
 interface RunReply {
   type: 'reply';
   id: number;
-  message: WorkerMessage;
+  message: PostedMessage;
 }
 
 let lastRunId = 0;
@@ -118,7 +119,7 @@ async function runOnce(source: string, options?: EngineExecuteOptions): Promise<
 
       clearTimeout(timeout);
       worker!.removeEventListener('message', onMessage);
-      resolve(data.message);
+      resolve(receiveOutput(data.message));
     };
 
     worker.addEventListener('message', onMessage);

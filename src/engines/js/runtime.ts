@@ -150,6 +150,7 @@ var LIMIT_MESSAGES = {
   steps: 'Stopped after ' + MAX_SNAPSHOTS + ' steps, the most that can be shown. Your code may contain an infinite loop.',
   loop: 'Infinite loop detected (a loop ran ' + MAX_SILENT_ITERATIONS + ' times without a step)',
   output: 'Stopped after ' + MAX_CONSOLE_LINES + ' lines of output, the most that can be shown.',
+  outputChars: 'Stopped after ' + MAX_CONSOLE_CHARS + ' characters of output, the most that can be shown.',
 };
 var CLOSED_MESSAGE = 'The program called close(), which ends the worker: nothing after it runs.';
 
@@ -218,6 +219,56 @@ function outputOf(snap) {
   if (stderrUsed) snap.console = $slice(consoleLines, 0);
   if (nextLabel) { snap.label = nextLabel; nextLabel = null; }
   return snap;
+}
+
+// ── The reply as posted (#56) ──
+// A step's stdout holds all the output so far, and the reply's structured
+// clone would copy each line once for every later step (a 2,500-line loop
+// posted 230 MB). Posted, each step's stdout and console are what changed
+// since the step before, [keep, ...added], as postedOutput.ts's postOutput
+// writes them; the executor rebuilds the lists (receiveOutput).
+var NO_LINES = [];
+function outputChange(prev, next) {
+  var n = prev.length < next.length ? prev.length : next.length;
+  var keep = 0;
+  if (prev === next) keep = n;
+  else while (keep < n && prev[keep] === next[keep]) keep++;
+  var change = [keep];
+  for (var i = keep; i < next.length; i++) $push(change, next[i]);
+  return change;
+}
+function postable(msg) {
+  if (msg.type !== 'result' || msg.snapshots.length === 0) return msg;
+  var stdoutChanges = [], consoleChanges = [], anyConsole = false, posted = [];
+  var prevStdout = [], prevConsole = [];
+  for (var i = 0; i < msg.snapshots.length; i++) {
+    var snap = msg.snapshots[i];
+    $push(stdoutChanges, outputChange(prevStdout, snap.stdout));
+    prevStdout = snap.stdout;
+    if (snap.console) {
+      anyConsole = true;
+      $push(consoleChanges, outputChange(prevConsole, snap.console));
+      prevConsole = snap.console;
+    } else {
+      $push(consoleChanges, null);
+      prevConsole = [];
+    }
+    // no prototype: nothing the program put on Object.prototype runs
+    var copy = ObjectCreate(null);
+    var keys = ObjectKeys(snap);
+    for (var k = 0; k < keys.length; k++) if (keys[k] !== 'console') copy[keys[k]] = snap[keys[k]];
+    copy.stdout = NO_LINES;
+    $push(posted, copy);
+  }
+  var output = ObjectCreate(null);
+  output.stdout = stdoutChanges;
+  if (anyConsole) output.console = consoleChanges;
+  var reply = ObjectCreate(null);
+  reply.type = 'result';
+  reply.snapshots = posted;
+  reply.output = output;
+  if (msg.error) reply.error = msg.error;
+  return reply;
 }
 
 // The Global frame shows each top-level name's current value at every step,
@@ -1132,25 +1183,35 @@ function prepareStackTrace(error, sites) {
 
 // The program's console prints as Node does (inspect.ts). Each call's text
 // becomes lines on its stream: log, info, debug, dir, table, count, group and
-// time write to stdout; warn, error, trace and assert to stderr. At most
-// MAX_CONSOLE_LINES lines and MAX_CONSOLE_CHARS characters, then the run stops (#91).
+// time write to stdout; warn, error, trace and assert to stderr. Output past
+// MAX_CONSOLE_LINES lines or MAX_CONSOLE_CHARS characters is cut off, and the
+// run stops there (#91; JavaTutor and PyTutor stop at the same cap, #56).
 ${CONSOLE_SOURCE}
 __tutorFormat__.hooks.now = function () { return (perfNow !== null ? perfNow(hostPerformance) : DateNow()) + virtualNow; };
 __tutorFormat__.hooks.promiseState = function (p) { return promiseStates.get(p); };
 __tutorFormat__.hooks.proxyTarget = function (v) { return proxyTargets.has(v) ? proxyTargets.get(v) : undefined; };
 function write(stream, text) {
   if (stopReason !== null) throw STOP;
+  if (stream === 'stderr') stderrUsed = true;
   var lines = $split(String(text), '\n');
   for (var i = 0; i < lines.length; i++) {
+    // Output past the cap is cut off there, and the run stops (as JavaTutor's and PyTutor's, #56).
+    if (consoleLines.length >= MAX_CONSOLE_LINES) stop('output');
     var line = lines[i];
-    if (outputChars + line.length > MAX_CONSOLE_CHARS) line = $slice(line, 0, MAX_CONSOLE_CHARS - outputChars);
+    var room = MAX_CONSOLE_CHARS - outputChars;
+    if (line.length > room) {
+      if (room > 0) {
+        line = $slice(line, 0, room);
+        outputChars += room;
+        $push(consoleLines, { text: line, stream: stream });
+        if (stream === 'stdout') $push(stdout, line);
+      }
+      stop('outputChars');
+    }
     outputChars += line.length;
     $push(consoleLines, { text: line, stream: stream });
     if (stream === 'stdout') $push(stdout, line);
-    if (consoleLines.length >= MAX_CONSOLE_LINES || outputChars >= MAX_CONSOLE_CHARS) break;
   }
-  if (stream === 'stderr') stderrUsed = true;
-  if (consoleLines.length >= MAX_CONSOLE_LINES || outputChars >= MAX_CONSOLE_CHARS) stop('output');
 }
 var programConsole = __makeConsole__(write);
 $forEach(ObjectKeys(programConsole), function (name) { if (typeof programConsole[name] === 'function') nativeLooking(programConsole[name]); });
@@ -1168,6 +1229,6 @@ $forEach(ObjectKeys(exposed), function (name) {
   ObjectDefineProperty(global, name, { value: exposed[name], writable: false, configurable: true, enumerable: false });
 });
 
-return { runResult: runResult, eventLoop: eventLoop };
+return { runResult: runResult, eventLoop: eventLoop, postable: postable };
 })()`;
 }

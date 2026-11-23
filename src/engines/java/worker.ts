@@ -8,8 +8,10 @@
  */
 
 import { runJava } from './run';
+import { postOutput } from '../postedOutput';
 
 self.onmessage = (e: MessageEvent<{ type: string; source: string; stdin?: string }>) => {
   if (e.data.type !== 'run') return;
-  self.postMessage(runJava(e.data.source, e.data.stdin ?? ''));
+  // each line of output once, not once per step after it (#56)
+  self.postMessage(postOutput(runJava(e.data.source, e.data.stdin ?? '')));
 };
