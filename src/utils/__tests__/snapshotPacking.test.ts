@@ -43,6 +43,26 @@ describe('packValue / unpackValue (#55)', () => {
     expect(JSON.stringify(packSnapshots(steps)).length).toBeLessThan(JSON.stringify(steps).length / 3);
   });
 
+  it('writes a list that grows from step to step as what it gained, an earlier entry extended', () => {
+    const lines = Array.from({ length: 2000 }, (_, i) => `line ${i} ${'x'.repeat(60)}`);
+    // each step's output: all the lines so far, a new list each time
+    const steps = lines.map((_, n) => ({ step: n, stdout: lines.slice(0, n + 1) }));
+    const packed = packValue(steps);
+    const extended = packed.table.filter(e => Array.isArray(e) && typeof e[0] === 'number' && e[0] < 0);
+    expect(extended.length).toBeGreaterThan(1990);
+    // linear: each line once and each step a few numbers, where the lists in full are 2,000,000 indices
+    expect(JSON.stringify(packed).length).toBeLessThan(250_000);
+    expect(packedRoundTrip(steps).entries).toBe(packed.table.length);
+    expect(through(steps)).toEqual(steps);
+  });
+
+  it("doesn't extend a list that isn't the start of the next one", () => {
+    const a = { k: 1 };
+    const value = [[a, 'x', 'y'], [a, 'z', 'y', 'w'], [a, 'x']];
+    expect(through(value)).toEqual(JSON.parse(JSON.stringify(value)));
+    expect(packValue(value).table.some(e => Array.isArray(e) && typeof e[0] === 'number' && e[0] < 0)).toBe(false);
+  });
+
   it('keeps a key named __proto__ a key', () => {
     const value = JSON.parse('{"__proto__": {"polluted": 1}, "ok": 2}');
     const back = through(value) as Record<string, unknown>;
@@ -64,5 +84,7 @@ describe('packValue / unpackValue (#55)', () => {
     expect(() => unpackValue({ table: [[1], 'later'] })).toThrow(/entry 0 refers to 1/);
     expect(() => unpackValue({ table: ['x', { a: 'zero' }] })).toThrow(/refers to "zero"/);
     expect(() => unpackSnapshots({ table: ['not a list'] })).toThrow(/not a list of steps/);
+    expect(() => unpackValue({ table: ['x', [-1, 0]] })).toThrow(/extends entry 0, which isn't a list/);
+    expect(() => unpackValue({ table: ['x', [-3, 0]] })).toThrow(/entry 1 refers to 2/);
   });
 });

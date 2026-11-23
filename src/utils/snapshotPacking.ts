@@ -9,6 +9,13 @@ import type { ExecutionSnapshot } from '../types/snapshot';
  * steps share (#18, #39, #49) is written once, as the worker posted it, where
  * plain JSON writes it again for every step: a 50 x 50 grid filled cell by
  * cell is a few MB this way and more than V8's longest string as JSON.
+ *
+ * An array entry whose first element is negative, -(k + 1), extends entry k:
+ * its elements are entry k's, then the rest of its own (indices are never
+ * negative). A list that grows from step to step (the output so far, a list
+ * being appended to) then costs what it gained, not all of it again: a
+ * 2,500-line print loop is under 1 MB, where every step's output in full was
+ * 17.6 MB.
  */
 export interface PackedSnapshots {
   table: unknown[];
@@ -25,6 +32,8 @@ export function packValue(root: unknown): PackedSnapshots {
   const objects = new Map<object, number>();
   const primitives = new Map<unknown, number>();
   const visiting = new Set<object>();
+  // The last array entry packed with each first element: what the next one may extend.
+  const lastByFirst = new Map<number, { index: number; elements: number[] }>();
 
   const primitive = (value: unknown): number => {
     const known = primitives.get(value);
@@ -49,8 +58,14 @@ export function packValue(root: unknown): PackedSnapshots {
     if (visiting.has(value)) throw new TypeError('Cannot pack a cyclic structure');
     visiting.add(value);
     let entry: unknown;
+    let elements: number[] | null = null;
     if (Array.isArray(value)) {
-      entry = value.map((element) => visit(element));
+      elements = value.map((element) => visit(element));
+      entry = elements;
+      const base = elements.length > 1 ? lastByFirst.get(elements[0]) : undefined;
+      if (base && base.elements.length >= 2 && base.elements.length <= elements.length && base.elements.every((e, i) => e === elements![i])) {
+        entry = [-(base.index + 1), ...elements.slice(base.elements.length)];
+      }
     } else {
       // no prototype, so a key like __proto__ is a key
       const fields: Record<string, number> = Object.create(null);
@@ -63,6 +78,7 @@ export function packValue(root: unknown): PackedSnapshots {
     visiting.delete(value);
     table.push(entry);
     objects.set(value, table.length - 1);
+    if (elements && elements.length > 0) lastByFirst.set(elements[0], { index: table.length - 1, elements });
     return table.length - 1;
   };
 
@@ -85,7 +101,12 @@ export function unpackValue(packed: PackedSnapshots): unknown {
       return values[index];
     };
     const entry = table[i];
-    if (Array.isArray(entry)) {
+    if (Array.isArray(entry) && typeof entry[0] === 'number' && entry[0] < 0) {
+      // extends an earlier array entry
+      const base = at(-entry[0] - 1);
+      if (!Array.isArray(base)) throw new Error(`The packed steps' entry ${i} extends entry ${-entry[0] - 1}, which isn't a list`);
+      values[i] = base.concat(entry.slice(1).map(at));
+    } else if (Array.isArray(entry)) {
       values[i] = entry.map(at);
     } else if (entry !== null && typeof entry === 'object') {
       // fromEntries makes own data properties, so a key like __proto__ stays a key
