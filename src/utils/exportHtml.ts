@@ -43,6 +43,20 @@ export interface ExportInput {
 }
 
 /**
+ * JSON for the inside of a <script> element (#54): the same value, but with
+ * `<`, `>` and `&` written as \u escapes, so the HTML tokenizer never sees
+ * `</script` or `<!--` in it (either would end the element early, or keep it
+ * from ending, and the rest would be parsed as HTML), and U+2028 and U+2029
+ * escaped too (line terminators to older JavaScript engines). JSON has those
+ * characters only inside strings, where the escapes mean the same characters.
+ */
+export function scriptSafeJson(value: unknown): string {
+  return JSON.stringify(value).replace(/[<>&\u2028\u2029]/g, (c) => {
+    return '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0');
+  });
+}
+
+/**
  * Splice the example data into the viewer template by rewriting the contents
  * of the dedicated tutor-examples script block. The placeholder markers
  * inside that block are preserved so users can paste additional entries
@@ -77,7 +91,7 @@ export function buildExportHtml(template: string, example: ExportInput): string 
     ...(example.error ? { error: example.error } : {}),
   };
 
-  const json = JSON.stringify(payload);
+  const json = scriptSafeJson(payload);
   const newBody = [
     '',
     `      ${PLACEHOLDER_START}`,

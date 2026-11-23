@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { buildExportHtml, offlineNote, slugifyFilename, ExportTemplateError } from '../exportHtml';
+import { buildExportHtml, offlineNote, scriptSafeJson, slugifyFilename, ExportTemplateError } from '../exportHtml';
 import type { ExecutionSnapshot } from '../../types/snapshot';
+import type { ViewerExample } from '../../types/viewer';
+import { scriptDataEnd } from './scriptData';
 
 const SAMPLE_TEMPLATE = `<!doctype html>
 <html><body>
@@ -128,17 +130,6 @@ describe('buildExportHtml', () => {
     expect(parsed[0].title).toBe('engine collision case');
   });
 
-  it('safely escapes code containing </script> and special characters', () => {
-    const tricky = 'const s = "</script>";\nconst t = "\\"\'`";';
-    const html = buildExportHtml(SAMPLE_TEMPLATE, {
-      title: 'escapes',
-      language: 'js',
-      code: tricky,
-      snapshots: [],
-    });
-    const parsed = evalExamples(html) as Array<{ code: string }>;
-    expect(parsed[0].code).toBe(tricky);
-  });
 
   it('keeps the rest of the template intact around the placeholder', () => {
     const html = buildExportHtml(SAMPLE_TEMPLATE, {
@@ -149,6 +140,92 @@ describe('buildExportHtml', () => {
     });
     expect(html.startsWith('<!doctype html>')).toBe(true);
     expect(html).toContain('<script type="module" src="/src/viewer-main.tsx">');
+  });
+});
+
+describe('scriptDataEnd (the test helper: where a browser ends a script element)', () => {
+  const end = (body: string) => scriptDataEnd(body, 0);
+
+  it('ends at the first </script, whatever its case, followed by a space, / or >', () => {
+    expect(end('a</script>b')).toBe(1);
+    expect(end('a</SCRIPT >b')).toBe(1);
+    expect(end('a</Script/>b')).toBe(1);
+    expect(end('a</scriptx>b</script>')).toBe(12);
+    expect(end('nothing here')).toBe(-1);
+  });
+
+  it('keeps going past a </script> that <!-- and <script> put in the double-escaped state', () => {
+    // <!-- enters the escaped state, <script> the double-escaped one, whose
+    // </script> only goes back to escaped: the second </script> ends it.
+    expect(end('<!--<script></script>x</script>y')).toBe(22);
+    // --> leaves the escaped state before <script> could double-escape
+    expect(end('<!-- --><script></script>')).toBe(16);
+  });
+});
+
+describe('the export is safe inside its <script> element (#54)', () => {
+  const NASTY = [
+    '</script><img src=x onerror=alert(1)>',
+    '</SCRIPT >',
+    '<!--<script>',
+    '<script>',
+    '-->',
+    'line\u2028separator\u2029paragraph',
+    '& &amp; &lt;',
+  ];
+
+  /** The tutor-examples element as a browser parses it: its text and what follows it. */
+  function examplesScript(html: string): { body: string; rest: string } {
+    const open = '<script id="tutor-examples">';
+    const start = html.lastIndexOf(open) + open.length;
+    const endAt = scriptDataEnd(html, start);
+    expect(endAt).toBeGreaterThan(-1);
+    return { body: html.slice(start, endAt), rest: html.slice(endAt) };
+  }
+
+  function runScript(body: string): unknown[] {
+    const window: { __EXAMPLES__?: unknown[] } = {};
+    new Function('window', body)(window);
+    return window.__EXAMPLES__ ?? [];
+  }
+
+  it.each(NASTY)('ends at the template\'s own </script> with %j in the code, stdin, output, heap and title', (text) => {
+    const snapshots: ExecutionSnapshot[] = [{
+      step: 0, line: 1,
+      callStack: [{ name: 'Global', variables: [{ name: 's', value: { type: 'string', value: text } }] }],
+      heap: [{ id: 'h1', objectType: 'array', properties: [{ key: '0', value: { type: 'string', value: text } }] }],
+      stdout: [text],
+      console: [{ text, stream: 'stderr' }],
+    }];
+    const html = buildExportHtml(SAMPLE_TEMPLATE, {
+      title: text, language: 'js', code: `let s = ${JSON.stringify(text)};`, stdin: text, snapshots,
+      error: { kind: 'exception', message: text, stderr: text },
+    });
+    const { body, rest } = examplesScript(html);
+    // what follows is the template's own end tag and markup, none of the payload
+    const templateRest = examplesScript(SAMPLE_TEMPLATE).rest;
+    expect(rest).toBe(templateRest);
+    // and the element's text is the payload, every string intact
+    const [example] = runScript(body) as ViewerExample[];
+    expect(example.title).toBe(text);
+    expect(example.code).toContain(JSON.stringify(text));
+    expect(example.stdin).toBe(text);
+    expect(example.error?.message).toBe(text);
+    expect(example.snapshots).toEqual(snapshots);
+  });
+
+  it('writes none of < > & U+2028 U+2029 into the element', () => {
+    const html = buildExportHtml(SAMPLE_TEMPLATE, {
+      title: NASTY.join(''), language: 'js', code: NASTY.join('\n'), snapshots: [],
+    });
+    const { body, rest } = examplesScript(html);
+    expect(rest).toBe(examplesScript(SAMPLE_TEMPLATE).rest);
+    expect(body).not.toMatch(/[<>&\u2028\u2029]/);
+  });
+
+  it('scriptSafeJson is still JSON for the same value', () => {
+    const value = { s: NASTY.join(''), n: [1, 2.5, null, true] };
+    expect(JSON.parse(scriptSafeJson(value))).toEqual(value);
   });
 });
 
