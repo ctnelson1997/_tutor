@@ -114,7 +114,7 @@ npm run dev:py       # Python dev server
 
 ### Testing the Java engine against real Java
 
-The Java engine re-implements Java, so its main test compares it with the real thing. [`src/engines/java/__tests__/jdk/`](src/engines/java/__tests__/jdk/) holds a corpus of Java programs: typical CS1/CS2 programs, targeted checks, programs `javac` rejects, and every shipped example. Each program has a committed golden file that records what JDK 21's `java` printed. `npm test` runs each program through the interpreter and compares its stdout and any uncaught exception with the golden; for a program `javac` rejects, it checks that nothing runs and that the console lists javac's errors exactly as the golden recorded them. It also checks the snapshots: heap references are valid, line numbers are in the file, no JavaScript error text reaches the user, no stale block variables are shown, only objects the program can still reach are drawn, and the main class's static fields show at every step. No JDK is needed for any of this.
+The Java engine re-implements Java, so its main test compares it with the real thing. [`src/engines/java/__tests__/jdk/`](src/engines/java/__tests__/jdk/) holds a corpus of Java programs: typical CS1/CS2 programs, targeted checks, programs `javac` rejects, and every shipped example. Each program has a committed golden file that records what JDK 21's `java` printed (for a program `javac` rejects, plain `javac`'s errors). `npm test` runs each program through the interpreter and compares its stdout and any uncaught exception with the golden; for a program `javac` rejects, it checks that nothing runs and that the console lists javac's errors exactly as the golden recorded them. It also checks the snapshots: heap references are valid, line numbers are in the file, no JavaScript error text reaches the user, no stale block variables are shown, only objects the program can still reach are drawn, and the main class's static fields show at every step. No JDK is needed for any of this.
 
 Checks that fail today are listed in `known-failures.json`, each with the roadmap issue ([#3](https://github.com/ctnelson1997/_tutor/issues/3)) that should fix it. They run as expected failures, so the suite stays green. When a fix makes one pass, the suite turns red, and you delete the entry. A known failure that waits on a construct JavaTutor rejects must still stop with an error; printing wrong output instead fails the suite. The test run ends with a summary: how many programs pass, how many print wrong output with no error, and how many fail with an error.
 
@@ -167,6 +167,7 @@ As for Java and JavaScript, checks that fail today are listed in `known-failures
 | Show CPython's events and PyTutor's steps side by side | `npx tsx scripts/py-viz.ts <case id \| file.py \| example:slug> [--steps=a-b] [--final]` |
 | Measure what runs cost to record and send | `npx tsx scripts/py-payload.ts [--quick]` |
 | Check in a real browser that runs don't pile up interpreters | `npx tsx scripts/py-browser-memory.ts [runs]` (a headless Chromium: `CHROME_PATH`, else Playwright's, Chrome or Edge) |
+| Check in a real browser that every corpus case runs as the suites run it (all three languages) | `npx tsx scripts/browser-corpus-check.ts [js\|py\|java] [filter]` (the app's own engine in a headless Chromium page, against the Node harness's reply) |
 | Check in a real browser that exported files open and show their steps (all three languages) | `npm run build:viewer:all`, then `npx tsx scripts/export-browser-check.ts [js\|py\|java]` |
 
 ---
@@ -268,7 +269,7 @@ src/
 .env.java                       # Java build branding (VITE_APP_NAME=JavaTutor, etc.)
 viewer.html                     # HTML entry for the viewer-<lang> build (contains the __EXAMPLES__ placeholder)
 vite.config.ts                  # Build config — mode-based outDir + language targeting + singlefile viewer mode
-scripts/                        # Dev tools, run with tsx: java-golden.ts (JDK goldens), java-diff.ts, java-viz.ts, java-payload.ts, js-golden.ts (Node goldens), js-diff.ts, js-viz.ts, js-payload.ts, py-golden.ts (CPython goldens), py-diff.ts, py-viz.ts, py-measure.ts, py-payload.ts, py-browser-memory.ts, export-browser-check.ts (exported files in a real browser), chromium.ts (the headless Chromium both drive)
+scripts/                        # Dev tools, run with tsx: java-golden.ts (JDK goldens), java-diff.ts, java-viz.ts, java-payload.ts, js-golden.ts (Node goldens), js-diff.ts, js-viz.ts, js-payload.ts, py-golden.ts (CPython goldens), py-diff.ts, py-viz.ts, py-measure.ts, py-payload.ts, py-browser-memory.ts, export-browser-check.ts (exported files in a real browser), browser-corpus-check.ts (the corpora in a real browser), chromium.ts (the headless Chromium both drive)
 ```
 
 ---

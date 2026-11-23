@@ -323,7 +323,8 @@ function checkLines(snapshots: ExecutionSnapshot[], lineCount: number): string[]
 }
 
 function checkNames(c: NodeCase, reply: WorkerMessage): string[] {
-  const words = new Set(c.source.match(/[A-Za-z_$][\w$]*/g) ?? []);
+  // any script's identifiers, as JavaScript's (#61: π and café aren't engine names)
+  const words = new Set(c.source.match(/[\p{ID_Start}_$][\p{ID_Continue}$]*/gu) ?? []);
   const out: string[] = [];
   if (reply.type === 'result') {
     out.push(...firstViolations(reply.snapshots, s => {

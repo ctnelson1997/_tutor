@@ -1,0 +1,36 @@
+{
+ "console": [
+  {
+   "stream": "stdout",
+   "text": "number true 499500"
+  }
+ ],
+ "calls": [
+  {
+   "method": "log",
+   "args": [
+    "str:number",
+    "boolean:true",
+    "num:499500"
+   ]
+  }
+ ],
+ "uncaught": [],
+ "endless": false,
+ "pendingTimers": false,
+ "compileError": null,
+ "executedLines": [
+  4,
+  5,
+  6,
+  7,
+  8,
+  10
+ ],
+ "statementRuns": 1006,
+ "functionCalls": 1,
+ "finalGlobals": {
+  "timeLoop": "fn:timeLoop"
+ },
+ "sourceSha256": "a5d9f080c4174492a0d2a2555b813138057071a7ea1f83080f50ae2572d7b4d2"
+}

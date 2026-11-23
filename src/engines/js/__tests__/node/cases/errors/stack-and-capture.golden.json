@@ -26,23 +26,7 @@
   },
   {
    "stream": "stdout",
-   "text": "    at file:///main.js:15:3"
-  },
-  {
-   "stream": "stdout",
-   "text": "    at Script.runInContext (node:vm:149:12)"
-  },
-  {
-   "stream": "stdout",
-   "text": "    at recordGolden (C:\\Users\\ctnelson2\\Documents\\tutors\\_tutor\\src\\engines\\js\\__tests__\\node\\record.ts:228:12)"
-  },
-  {
-   "stream": "stdout",
-   "text": "    at async recordOne (C:\\Users\\ctnelson2\\Documents\\tutors\\_tutor\\scripts\\js-golden.ts:51:36)"
-  },
-  {
-   "stream": "stdout",
-   "text": "    at async main (C:\\Users\\ctnelson2\\Documents\\tutors\\_tutor\\scripts\\js-golden.ts:89:27) {"
+   "text": "    at file:///main.js:15:3 {"
   },
   {
    "stream": "stdout",

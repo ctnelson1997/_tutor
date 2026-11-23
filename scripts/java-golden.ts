@@ -12,6 +12,12 @@
  * Each case runs as `java Main.java` (the single-file source launcher, which
  * runs the first top-level class) in its own temp directory, so stack traces
  * and javac diagnostics name `Main.java` whatever machine produced them.
+ * A program the launcher can't compile gets plain `javac Main.java`'s
+ * diagnostics instead (#61): the launcher compiles with -Xdiags:verbose, which
+ * words an argument mismatch otherwise, while JavaTutor (and a student's
+ * javac) give the simplified message. Unless javac also objects to the file's
+ * name (a public class other than Main, which the launcher allows): then the
+ * launcher's listing stands.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -30,6 +36,7 @@ import {
 } from '../src/engines/java/__tests__/jdk/corpus';
 
 const JAVA = process.env.JAVA_BIN || 'java';
+const JAVAC = process.env.JAVAC_BIN || (process.env.JAVA_BIN ? join(dirname(process.env.JAVA_BIN), 'javac') : 'javac');
 const REQUIRED_MAJOR = 21;
 const TIMEOUT_MS = 30_000;
 // -Xss4m and the UTF-8 streams match the analysis that seeded the corpus (#3, #4).
@@ -52,7 +59,17 @@ function checkJavaVersion(): string {
   return banner;
 }
 
-function runJava(c: JdkCase, dir: string): Promise<JavaRun> {
+async function runJava(c: JdkCase, dir: string): Promise<JavaRun> {
+  const run = await runLauncher(c, dir);
+  if (!/^error: compilation failed$/m.test(run.stderr.replace(/\r/g, ''))) return run;
+  // Rejected: plain javac's diagnostics, in the launcher's form.
+  const javac = spawnSync(JAVAC, ['-encoding', 'UTF-8', '-d', join(dir, 'classes'), 'Main.java'], { cwd: dir, encoding: 'utf8' });
+  if (javac.error) throw javac.error;
+  if (javac.status === 0 || /should be declared in a file named/.test(javac.stderr)) return run;
+  return { ...run, stderr: `${javac.stderr}error: compilation failed\n` };
+}
+
+function runLauncher(c: JdkCase, dir: string): Promise<JavaRun> {
   writeFileSync(join(dir, 'Main.java'), c.source);
   return new Promise((resolve, reject) => {
     const child = spawn(JAVA, JAVA_ARGS, { cwd: dir });
