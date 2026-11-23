@@ -310,7 +310,7 @@ The Java engine is a teaching-oriented subset, not a full JVM. It does not curre
 
 **Sub-line for-loop highlighting** — for-loop init, condition, and update expressions carry column ranges through the snapshot pipeline, enabling precise sub-expression highlighting in the editor instead of whole-line highlighting.
 
-**URL-based sharing** — the Share button LZ-string-compresses the code into the URL. Shared links open a security interstitial with a read-only code preview and a static analysis scan before execution. View options (like "hide functions") are encoded as query parameters.
+**URL-based sharing** — the Share button LZ-string-compresses the code into the URL, with the stdin panel's text when the program reads input (a shared `Scanner` or `input()` program runs with its author's input). Shared links open a security interstitial with a read-only code preview and a static analysis scan before execution. View options (like "hide functions") are encoded as query parameters.
 
 **Standalone HTML export** — the Export button (next to Share/Embed) downloads a self-contained `.html` file. The flow:
 

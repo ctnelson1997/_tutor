@@ -12,21 +12,22 @@ export default function EmbedPage() {
   const setCode = useStore((s) => s.setCode);
   const setHideFunctions = useStore((s) => s.setHideFunctions);
   const setLanguage = useStore((s) => s.setLanguage);
+  const setStdin = useStore((s) => s.setStdin);
   const reset = useStore((s) => s.reset);
 
   // The language the link names (the build target for legacy links), or null for one this build doesn't run
   const language = linkLanguage(lang);
 
-  const code = useMemo(() => {
-    if (!encoded) return null;
-    return decodeShareCode(encoded);
-  }, [encoded]);
+  const shared = useMemo(() => (encoded ? decodeShareCode(encoded) : null), [encoded]);
+  const code = shared?.code ?? null;
 
   useEffect(() => {
     if (code && language) {
       reset();
       setLanguage(language);
       setCode(code);
+      // the author's input, read when the code runs (#59)
+      setStdin(shared?.stdin ?? '');
       const params = new URLSearchParams(location.search);
       if (params.get('hf') === '1') setHideFunctions(true);
       runCode(code);
