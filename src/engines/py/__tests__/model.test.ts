@@ -470,9 +470,10 @@ describe('heap objects drawn as what they hold (#81, extra/heap-objects)', () =>
       'p = Point(1, 2)',
     ].join('\n'));
     expect([at(s, 's').objectType, at(s, 's').label, text(at(s, 's'))]).toEqual(['list', 'Stack', ['0=1', '.name="plates"']]);
-    expect([at(s, 'c').label, text(at(s, 'c'))]).toEqual(['Counter', ['a=2', 'b=1']]);
+    // a dict's keys as Python writes them (#57)
+    expect([at(s, 'c').label, text(at(s, 'c'))]).toEqual(['Counter', ["'a'=2", "'b'=1"]]);
     expect(at(s, 'dd').label).toBe('defaultdict(list)');
-    expect(text(at(s, 'od'))).toEqual(['b=2', 'a=1']);
+    expect(text(at(s, 'od'))).toEqual(["'b'=2", "'a'=1"]);
     expect([at(s, 'p').label, text(at(s, 'p'))]).toEqual(['Point', ['x=1', 'y=2']]);
   });
 

@@ -597,6 +597,16 @@ const scores = new Map([[owner, 90], [1, "one"], ["1", "string one"]]);`));
     expect(map.properties[0].key).toBe('#' + ownerId);
   });
 
+  it("gives each Map entry a key text of its own: 1, '1' and 1n are three keys (#57)", () => {
+    const snaps = runPipeline(`const m = new Map([[1, "a"], ["1", "b"], [1n, "c"], ["", "d"]]);
+m.set("1", "B");`);
+    const map = lastSnap(snaps).heap.find(h => h.objectType === 'map')!;
+    expect(map.properties.map(p => p.key)).toEqual(['1', "'1'", '1n', "''"]);
+    // so only the entry that changed is flagged as changed
+    const before = snaps[snaps.length - 2].heap.find(h => h.objectType === 'map')!;
+    expect(map.properties.filter((p, i) => p.value !== before.properties[i].value && JSON.stringify(p.value) !== JSON.stringify(before.properties[i].value)).map(p => p.key)).toEqual(["'1'"]);
+  });
+
   // ── #46: code the instrumenter used to skip ──
 
   it('steps through a labeled loop, and stops an endless one at the step cap (#46)', () => {

@@ -6,7 +6,7 @@ import type { HeapObject, RuntimeValue, StackFrame } from '../types/snapshot';
 import type { HeapTypeDisplay } from '../types/engine';
 import { getChangedKeys } from '../utils/diffSnapshots';
 import { promoteToHeap } from '../utils/promoteToHeap';
-import { primitiveText } from '../utils/valueDisplay';
+import { primitiveText, propertyKeyText } from '../utils/valueDisplay';
 import DraggableCard from './DraggableCard';
 
 function ValueDisplay({ value }: { value: RuntimeValue }) {
@@ -21,7 +21,7 @@ function ValueDisplay({ value }: { value: RuntimeValue }) {
   }
 
   return (
-    <span className={value.type === 'empty' ? 'value-empty' : undefined} style={{ fontFamily: 'monospace', fontSize: '0.8rem' }}>
+    <span className={value.type === 'empty' ? 'primitive-value value-empty' : 'primitive-value'} style={{ fontFamily: 'monospace', fontSize: '0.8rem' }}>
       {primitiveText(value)}
     </span>
   );
@@ -79,7 +79,8 @@ function ObjectDisplay({ obj, changedKeys, step, empty = 'empty object' }: { obj
             <tr key={i}>
               <td style={{ fontFamily: 'monospace', fontWeight: 500, fontSize: '0.8rem' }}>
                 {/* A Map's key is a value: an object key points at its object (#48). */}
-                {prop.keyValue ? <ValueDisplay value={prop.keyValue} /> : prop.key}
+                {/* A Python dict's key too (#57): "1" and 1 apart. Any other name as it is, unless it would look like another. */}
+                {prop.keyValue ? <ValueDisplay value={prop.keyValue} /> : <span className="primitive-value">{propertyKeyText(prop.key)}</span>}
               </td>
               <td className="text-end">
                 <span key={isChanged ? step : undefined} className={isChanged ? 'value-changed' : undefined}>
@@ -129,7 +130,7 @@ function PrimitiveDisplay({ obj }: { obj: HeapObject }) {
   const color = colorMap[obj.objectType] || '#333';
 
   return (
-    <div style={{ fontFamily: 'monospace', fontSize: '0.85rem', color, textAlign: 'center', padding: '0.15rem 0' }}>
+    <div className="primitive-value" style={{ fontFamily: 'monospace', fontSize: '0.85rem', color, textAlign: 'center', padding: '0.15rem 0' }}>
       {obj.label}
     </div>
   );

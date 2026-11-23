@@ -237,6 +237,12 @@ html, body, #root {
   color: #b02a37;
 }
 
+/* A value as text keeps its spaces (#57): "a  b" and "a b", "   " and " " differ; a long one still wraps */
+.primitive-value {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* An array's hole (JS, #48): no element there, not even undefined */
 .value-empty {
   color: #6c757d;

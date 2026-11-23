@@ -1,3 +1,4 @@
+import { escapeString } from './valueDisplay';
 import type { ExecutionSnapshot, HeapObject, RuntimeValue, PrimitiveValue } from '../types/snapshot';
 
 /**
@@ -22,7 +23,7 @@ function pythonTypeName(prim: PrimitiveValue): string {
  * Format a primitive value for display as a heap object label.
  */
 function formatLabel(prim: PrimitiveValue): string {
-  if (prim.type === 'string') return `"${prim.value}"`;
+  if (prim.type === 'string') return `"${escapeString(String(prim.value))}"`;
   if (prim.display !== undefined) return prim.display;
   if (prim.type === 'null') return 'None';
   if (prim.type === 'boolean') return prim.value ? 'True' : 'False';

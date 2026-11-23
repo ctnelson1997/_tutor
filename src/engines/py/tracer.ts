@@ -1126,8 +1126,8 @@ def _safe_repr(v, depth=2):
     return '<' + _type_name(t) + ' object>'
 
 def _key_text(k):
-    if type(k) is str:
-        return k
+    # A dict key's text as Python writes it, so 1 and '1' (and '') are told
+    # apart (#57): the key of the property, which the UI tells changes by.
     return _safe_repr(k)
 
 def _safe_name(obj):
@@ -1581,9 +1581,9 @@ def _heap_build(obj, t, kind, seq, meta):
         n, shown, attrs = meta
         spec = []
         for i in range(shown):
-            k = seq[i]
-            # An object key is drawn as a value: an arrow to it.
-            spec.append((_key_text(k), shown + i, None if _is_primitive(k) else i))
+            # The key is drawn as a value (#57): an object's an arrow to it, a
+            # number or string as values are, "1" apart from 1.
+            spec.append((_key_text(seq[i]), shown + i, i))
         if n > shown:
             spec.append(_more('\u2026', n - shown, n))
         label = _subclass_label(t, dict)
@@ -1656,7 +1656,7 @@ def _heap_build(obj, t, kind, seq, meta):
     if kind == "dictview":
         which, n, shown = meta
         if which == 'items':
-            spec = [(_key_text(seq[i]), shown + i, None if _is_primitive(seq[i]) else i) for i in range(shown)]
+            spec = [(_key_text(seq[i]), shown + i, i) for i in range(shown)]
             object_type = "dict"
         else:
             spec = [(_INDEX_KEYS[i], i, None) for i in range(shown)]
@@ -1828,7 +1828,7 @@ def _new_entry(obj, t, kind, seq, meta, ids, tids, types, old):
         props.append(p)
         if not _is_primitive_type(types[vi]):
             children.append(vi)
-        if ki is not None:
+        if ki is not None and not _is_primitive_type(types[ki]):
             children.append(ki)
     if old is not None and old[8] == props and old[9] == object_type and old[10] == label:
         part = old[5]

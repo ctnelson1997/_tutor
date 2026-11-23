@@ -373,6 +373,14 @@ function drawObject(obj, heapId, ctx) {
   }
   if (kind === 'map') {
     // The first 50 entries (and how many more), read from the map itself, not its forEach (#88, #93).
+    // Each entry's key text tells it apart (#57): a string quoted as Node writes it, so 1, '1' and 1n are three keys.
+    var mapKeyText = function (k, keyValue) {
+      if (keyValue.type === 'ref') return '#' + keyValue.heapId;
+      if (typeof k === 'symbol') return symbolToString(k);
+      if (typeof k === 'string') return "'" + k + "'";
+      if (typeof k === 'bigint') return String(k) + 'n';
+      return String(k);
+    };
     var mapIterator = mapEntries(obj);
     for (var m = 0; m < 50; m++) {
       var entry = mapIteratorNext(mapIterator);
@@ -381,7 +389,7 @@ function drawObject(obj, heapId, ctx) {
       // The key is drawn as a value too, so an object key is a reference to its object (#48).
       var keyValue = serializeValue(k, ctx);
       $push(properties, {
-        key: keyValue.type === 'ref' ? '#' + keyValue.heapId : typeof k === 'symbol' ? symbolToString(k) : String(k),
+        key: mapKeyText(k, keyValue),
         keyValue: keyValue,
         value: serializeValue(entry.value[1], ctx),
       });
