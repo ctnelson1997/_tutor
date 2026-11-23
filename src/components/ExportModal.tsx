@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, Form, Modal, Spinner } from 'react-bootstrap';
 import { useStore } from '../store/useStore';
 import { runCode } from '../engine/executor';
@@ -6,6 +6,7 @@ import { branding } from '../config/branding';
 import {
   buildExportHtml,
   downloadHtml,
+  exportedStepsBytes,
   fetchViewerTemplate,
   ExportTemplateError,
   offlineNote,
@@ -38,10 +39,25 @@ export default function ExportModal({ show, onHide }: Props) {
   const [doneAt, setDoneAt] = useState<number | null>(null);
   const [actualSizeBytes, setActualSizeBytes] = useState<number | null>(null);
 
-  const snapshotBytes = useMemo(
-    () => (snapshots.length === 0 ? 0 : new Blob([JSON.stringify(snapshots)]).size),
-    [snapshots],
-  );
+  // How big the steps make the file (#55): worked out once the dialog is
+  // open and painted, never while rendering (it walks every step), and a
+  // failure is a message, not a blank page.
+  const [estimate, setEstimate] = useState<{ bytes: number } | { error: string } | null>(null);
+  useEffect(() => {
+    if (!show || snapshots.length === 0) return;
+    const timer = setTimeout(() => {
+      try {
+        setEstimate({ bytes: exportedStepsBytes(snapshots) });
+      } catch (err) {
+        setEstimate({ error: err instanceof Error ? err.message : String(err) });
+      }
+    }, 0);
+    return () => {
+      clearTimeout(timer);
+      setEstimate(null);
+    };
+  }, [show, snapshots]);
+  const snapshotBytes = estimate && 'bytes' in estimate ? estimate.bytes : 0;
 
   useEffect(() => {
     if (show) {
@@ -138,6 +154,10 @@ export default function ExportModal({ show, onHide }: Props) {
         <div className="text-muted mb-2" style={{ fontSize: '0.8rem' }}>
           {snapshots.length === 0 ? (
             <>No snapshots yet — clicking Download will run your code first.</>
+          ) : estimate === null ? (
+            <>Working out the size of {snapshots.length} snapshot{snapshots.length === 1 ? '' : 's'}…</>
+          ) : 'error' in estimate ? (
+            <>{snapshots.length} snapshot{snapshots.length === 1 ? '' : 's'} (their size couldn't be worked out: {estimate.error})</>
           ) : (
             <>≈ {formatBytes(snapshotBytes)} payload · {snapshots.length} snapshot{snapshots.length === 1 ? '' : 's'} (plus the viewer template, ~1.3 MB)</>
           )}

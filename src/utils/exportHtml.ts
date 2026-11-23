@@ -2,6 +2,7 @@ import type { ExecutionSnapshot, RunError } from '../types/snapshot';
 import type { LanguageId } from '../types/engine';
 import type { ViewerExample } from '../types/viewer';
 import { CURRENT_EXAMPLE_SCHEMA_VERSION } from '../types/viewer';
+import { packSnapshots } from './snapshotPacking';
 
 const PLACEHOLDER_START = '/* EXPORT_PLACEHOLDER_START */';
 const PLACEHOLDER_END = '/* EXPORT_PLACEHOLDER_END */';
@@ -86,7 +87,7 @@ export function buildExportHtml(template: string, example: ExportInput): string 
     slug: example.slug,
     language: example.language,
     code: example.code,
-    snapshots: example.snapshots,
+    packedSnapshots: packSnapshots(example.snapshots),
     ...(example.stdin ? { stdin: example.stdin } : {}),
     ...(example.error ? { error: example.error } : {}),
   };
@@ -104,6 +105,16 @@ export function buildExportHtml(template: string, example: ExportInput): string 
   ].join('\n');
 
   return template.slice(0, bodyStart) + newBody + template.slice(closeIdx);
+}
+
+/**
+ * About how many bytes the steps add to an exported file (#55): their packed
+ * table as the file writes it. The export dialog shows it when it opens, never
+ * while rendering, since it walks every step.
+ */
+export function exportedStepsBytes(snapshots: ExecutionSnapshot[]): number {
+  if (snapshots.length === 0) return 0;
+  return new Blob([scriptSafeJson(packSnapshots(snapshots))]).size;
 }
 
 /**

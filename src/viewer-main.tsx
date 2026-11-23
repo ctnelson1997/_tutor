@@ -4,8 +4,9 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { getEngine } from './engines/registry';
 import { branding } from './config/branding';
-import { useStore } from './store/useStore';
 import ViewerApp from './components/ViewerApp';
+import ErrorBoundary, { PageError } from './components/ErrorBoundary';
+import { loadExample } from './utils/viewerExamples';
 import { CURRENT_EXAMPLE_SCHEMA_VERSION } from './types/viewer';
 import type { ViewerExample } from './types/viewer';
 
@@ -21,17 +22,12 @@ const schemaMismatch = examples.some(
 
 getEngine(branding.languageId);
 
-if (initial) {
-  const store = useStore.getState();
-  store.setLanguage(initial.language);
-  store.setCode(initial.code);
-  store.setStdin(initial.stdin ?? '');
-  store.setSnapshots(initial.snapshots);
-  if (initial.error) store.setError(initial.error);
-}
+if (initial) loadExample(initial);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ViewerApp examples={examples} schemaMismatch={schemaMismatch} />
+    <ErrorBoundary fallback={(error, retry) => <PageError error={error} retry={retry} />}>
+      <ViewerApp examples={examples} schemaMismatch={schemaMismatch} />
+    </ErrorBoundary>
   </StrictMode>,
 );

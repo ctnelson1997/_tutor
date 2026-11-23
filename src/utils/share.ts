@@ -1,4 +1,18 @@
 import { compressToEncodedURIComponent, decompressFromEncodedURIComponent } from 'lz-string';
+import { isLanguageId } from '../engines/registry';
+import { branding } from '../config/branding';
+import type { LanguageId } from '../types/engine';
+
+/**
+ * The language a share or embed link is for (#55): the one its `:lang` part
+ * names when this build runs it, this build's own for a legacy link without
+ * one, and null for anything else (`constructor`, or `py` on JSTutor), which
+ * the page reports instead of running the code as another language.
+ */
+export function linkLanguage(lang: string | undefined): LanguageId | null {
+  if (lang === undefined) return branding.languageId;
+  return isLanguageId(lang) ? lang : null;
+}
 
 /**
  * Current share link schema version.

@@ -15,6 +15,8 @@ import { getTracerCode } from '../tracer';
 import { loadNodePyodide, type PyodideInterface } from './cpython/pyodideNode';
 import { loadCases } from './cpython/corpus';
 import { HEAVY_PROGRAMS } from '../../../../scripts/py-payload';
+import { shareSnapshots } from '../../../utils/snapshotSharing';
+import { packedRoundTrip } from '../../../utils/__tests__/packingCheck';
 
 let py: PyodideInterface;
 
@@ -37,6 +39,12 @@ describe('snapshot payload', () => {
     const reply = runProgram(py, HEAVY_PROGRAMS['insertion sort of 300 ints']);
     expect(steps(reply)).toHaveLength(5000);
     expect(serialize(reply).length).toBeLessThan(5 * MB);
+  });
+
+  it('exports the 50 x 50 grid filled cell by cell (5,000 steps, hundreds of MB as JSON) in under 5 MB, every shared part once (#55)', HEAVY, () => {
+    const all = steps(runProgram(py, HEAVY_PROGRAMS['50 x 50 grid filled cell by cell']));
+    expect(all).toHaveLength(5000);
+    expect(packedRoundTrip(shareSnapshots(all)).chars).toBeLessThan(5 * MB);
   });
 
   it('runs recursion 500 and 900 deep to the end, every step kept, in under 6 MB', HEAVY, () => {

@@ -229,7 +229,9 @@ src/
 │   ├── HeapView.tsx            # Heap object cards with frame filter + hide functions toggle
 │   ├── PointerArrows.tsx       # SVG overlay drawing reference arrows
 │   ├── ConsolePanel.tsx        # Captured console output
-│   ├── ExportModal.tsx         # "Export as standalone HTML" modal triggered from ControlBar
+│   ├── ExportModal.tsx         # "Export as standalone HTML" modal triggered from ControlBar (mounted only while shown)
+│   ├── ErrorBoundary.tsx       # A render error shows a message, not a blank page: the routes', the viewer's, a step's
+│   ├── UnknownLanguage.tsx     # A share/embed link for a language this build doesn't run
 │   ├── ViewerApp.tsx           # Wrapper used by viewer.html — minimal navbar + <App embed viewer />
 │   └── ExamplePicker.tsx       # Dropdown shown in the viewer when __EXAMPLES__ has 2+ entries
 ├── pages/
@@ -248,6 +250,8 @@ src/
 │   ├── diffSnapshots.ts        # Detects changed values between steps (yellow flash)
 │   ├── promoteToHeap.ts        # Promotes inline primitives to heap objects (Python reference mode), one per object CPython has
 │   ├── exportHtml.ts           # Splices examples into the viewer template + downloads (Export feature)
+│   ├── snapshotPacking.ts      # Exported steps as a table: each shared part once (a 5,000-step run in a few MB)
+│   ├── viewerExamples.ts       # Reads an exported example's steps (packed, or a v2 file's plain list) into the store
 │   └── runError.ts             # Labels for how a run ended early (error banner, step bar)
 ├── App.tsx                     # Main layout (resizable split, keyboard shortcuts)
 ├── main.tsx                    # React entry point + HashRouter routes
@@ -309,6 +313,7 @@ The Java engine is a teaching-oriented subset, not a full JVM. It does not curre
 
 1. The viewer build (`vite build --mode viewer-<lang>` with [vite-plugin-singlefile](https://github.com/richardtallent/vite-plugin-singlefile)) bundles the React app + the target engine into a single HTML file at `docs/viewer-<lang>.html`, with an empty `window.__EXAMPLES__ = []` between explicit `EXPORT_PLACEHOLDER_START` / `EXPORT_PLACEHOLDER_END` markers.
 2. When the user clicks Export, the live app calls `runCode` (if needed) to capture snapshots, fetches `./viewer-<lang>.html` from the same origin, then splices the example object into the placeholder via `src/utils/exportHtml.ts`, as JSON with `<`, `>`, `&`, U+2028 and U+2029 written as `\u` escapes (#54), so no string in the code, the input, the output or a value can end the `<script>` element or put HTML into the page.
+   The steps are stored packed (`src/utils/snapshotPacking.ts`): every part the steps share (a frame, an object, the output so far) is written once, so a 5,000-step run of a 50 x 50 grid is about 2.4 MB, where its steps as plain JSON are hundreds of MB. The dialog works out the size when it opens, not after every run.
 3. The resulting HTML downloads as a single file. Recipients can open it offline and edit/re-run code with the full engine onboard. A Python file shows its recorded steps offline too, but running Python code loads the Python engine (Pyodide, about 12 MB) from the CDN, which the export dialog says; bundling it would make every exported file about 19.6 MB.
 4. To combine multiple visualizations, paste additional example objects into the `__EXAMPLES__` array between the placeholder markers — the viewer shows a picker in the navbar whenever the array has 2+ entries.
 
@@ -322,7 +327,7 @@ The Python and Java engines use Vite's `?worker&inline` syntax for their Web Wor
 
 The splice utility uses `lastIndexOf` to find the `tutor-examples` script tag so any false positives inside the bundled engine source (e.g. the marker text appearing in string literals) can't shadow the real placeholder block at the bottom of the file.
 
-**Data schema versioning** — independent of the engine version, every example carries a `schemaVersion: 1` field (declared by `CURRENT_EXAMPLE_SCHEMA_VERSION` in `src/types/viewer.ts`). The viewer compares this against its own supported version on load. If an example was produced by a newer engine than the one running, the viewer renders a dismissible warning banner above the navbar but still attempts to display the visualization. Bumping the schema is a deliberate, documented act — increment the constant whenever a snapshot/example field changes in a way the previous engine wouldn't tolerate.
+**Data schema versioning** — independent of the engine version, every example carries a `schemaVersion` field (now `3`: the packed steps) (declared by `CURRENT_EXAMPLE_SCHEMA_VERSION` in `src/types/viewer.ts`). The viewer compares this against its own supported version on load. If an example was produced by a newer engine than the one running, the viewer renders a dismissible warning banner above the navbar but still attempts to display the visualization. Bumping the schema is a deliberate, documented act — increment the constant whenever a snapshot/example field changes in a way the previous engine wouldn't tolerate.
 
 ---
 

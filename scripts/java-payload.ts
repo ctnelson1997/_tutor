@@ -16,6 +16,8 @@ import { parseJava } from '../src/engines/java/parser';
 import { JavaInterpreter } from '../src/engines/java/interpreter';
 import { loadCases } from '../src/engines/java/__tests__/jdk/corpus';
 import type { ExecutionSnapshot } from '../src/types/snapshot';
+import { exportedStepsBytes } from '../src/utils/exportHtml';
+import { shareSnapshots } from '../src/utils/snapshotSharing';
 
 export const HEAVY_PROGRAMS: Record<string, string> = {
   'insertion sort of 300 ints': `public class Main {
@@ -48,6 +50,16 @@ public class Main {
     System.out.println(sum);
   }
 }`,
+  '50 x 50 grid filled cell by cell': `public class Main {
+  public static void main(String[] args) {
+    int n = 50;
+    int[][] grid = new int[n][n];
+    for (int r = 0; r < n; r++)
+      for (int c = 0; c < n; c++)
+        grid[r][c] = r * c;
+    System.out.println(grid[49][49]);
+  }
+}`,
   '2,400-iteration arithmetic loop': `public class Main {
   public static void main(String[] args) {
     long total = 0;
@@ -62,6 +74,8 @@ export interface Payload {
   ms: number;
   jsonBytes: number;
   cloneBytes: number;
+  /** What the steps add to an exported file (#55): their packed table. */
+  exportBytes: number;
 }
 
 export function measure(source: string, stdin = ''): Payload {
@@ -70,7 +84,7 @@ export function measure(source: string, stdin = ''): Payload {
   const ms = performance.now() - start;
   // One snapshot at a time: the whole array can exceed the longest string JavaScript allows.
   const jsonBytes = snapshots.reduce((n, s) => n + JSON.stringify(s).length + 1, 1);
-  return { steps: snapshots.length, ms, jsonBytes, cloneBytes: serialize(snapshots).length };
+  return { steps: snapshots.length, ms, jsonBytes, cloneBytes: serialize(snapshots).length, exportBytes: exportedStepsBytes(shareSnapshots(snapshots)) };
 }
 
 const mb = (bytes: number) => `${(bytes / 1e6).toFixed(2).padStart(8)} MB`;
@@ -78,10 +92,10 @@ const mb = (bytes: number) => `${(bytes / 1e6).toFixed(2).padStart(8)} MB`;
 function main(): void {
   for (const [name, source] of Object.entries(HEAVY_PROGRAMS)) {
     const p = measure(source);
-    console.log(`${name.padEnd(38)} ${String(p.steps).padStart(5)} steps ${p.ms.toFixed(0).padStart(6)} ms  json ${mb(p.jsonBytes)}  clone ${mb(p.cloneBytes)}`);
+    console.log(`${name.padEnd(38)} ${String(p.steps).padStart(5)} steps ${p.ms.toFixed(0).padStart(6)} ms  json ${mb(p.jsonBytes)}  clone ${mb(p.cloneBytes)}  export ${mb(p.exportBytes)}`);
   }
   if (process.argv.includes('--quick')) return;
-  let steps = 0, ms = 0, json = 0, clone = 0, biggest = { id: '', bytes: 0 };
+  let steps = 0, ms = 0, json = 0, clone = 0, exported = 0, biggest = { id: '', bytes: 0 };
   for (const c of loadCases()) {
     let p: Payload;
     try {
@@ -89,10 +103,10 @@ function main(): void {
     } catch {
       continue; // unparseable (compile-error cases)
     }
-    steps += p.steps; ms += p.ms; json += p.jsonBytes; clone += p.cloneBytes;
+    steps += p.steps; ms += p.ms; json += p.jsonBytes; clone += p.cloneBytes; exported += p.exportBytes;
     if (p.cloneBytes > biggest.bytes) biggest = { id: c.id, bytes: p.cloneBytes };
   }
-  console.log(`${'the JDK corpus'.padEnd(38)} ${String(steps).padStart(5)} steps ${ms.toFixed(0).padStart(6)} ms  json ${mb(json)}  clone ${mb(clone)}  (largest: ${biggest.id}, ${mb(biggest.bytes).trim()})`);
+  console.log(`${'the JDK corpus'.padEnd(38)} ${String(steps).padStart(5)} steps ${ms.toFixed(0).padStart(6)} ms  json ${mb(json)}  clone ${mb(clone)}  export ${mb(exported)}  (largest: ${biggest.id}, ${mb(biggest.bytes).trim()})`);
 }
 
 if (process.argv[1]?.replace(/\\/g, '/').endsWith('scripts/java-payload.ts')) main();

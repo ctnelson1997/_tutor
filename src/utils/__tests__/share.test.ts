@@ -1,6 +1,23 @@
 import { describe, it, expect } from 'vitest';
-import { encodeShareCode, decodeShareCode } from '../share';
+import { encodeShareCode, decodeShareCode, linkLanguage } from '../share';
 import { analyzeCode } from '../../engines/js/security';
+import { branding } from '../../config/branding';
+
+describe('linkLanguage (#55)', () => {
+  it("is the build's language for a legacy link without one, and the one a link names when this build runs it", () => {
+    expect(linkLanguage(undefined)).toBe(branding.languageId);
+    expect(linkLanguage(branding.languageId)).toBe(branding.languageId);
+  });
+
+  it("is null for a name Object.prototype has, or a language this build doesn't run", () => {
+    for (const lang of ['constructor', '__proto__', 'toString', 'valueOf', 'cobol', '']) {
+      expect(linkLanguage(lang), lang).toBeNull();
+    }
+    // tests run the JS build
+    expect(linkLanguage('py')).toBeNull();
+    expect(linkLanguage('java')).toBeNull();
+  });
+});
 
 describe('encodeShareCode / decodeShareCode', () => {
   it('round-trips code correctly', () => {

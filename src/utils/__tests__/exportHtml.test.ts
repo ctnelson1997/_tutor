@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { buildExportHtml, offlineNote, scriptSafeJson, slugifyFilename, ExportTemplateError } from '../exportHtml';
+import { buildExportHtml, exportedStepsBytes, offlineNote, scriptSafeJson, slugifyFilename, ExportTemplateError } from '../exportHtml';
 import type { ExecutionSnapshot } from '../../types/snapshot';
 import type { ViewerExample } from '../../types/viewer';
+import { exampleSnapshots } from '../viewerExamples';
 import { scriptDataEnd } from './scriptData';
 
 const SAMPLE_TEMPLATE = `<!doctype html>
@@ -36,14 +37,28 @@ describe('buildExportHtml', () => {
       code: 'let x = 1;',
       snapshots: SAMPLE_SNAPSHOTS,
     });
-    const parsed = evalExamples(html);
+    const parsed = evalExamples(html) as ViewerExample[];
     expect(parsed).toHaveLength(1);
     expect(parsed[0]).toMatchObject({
       title: 'My example',
       language: 'js',
       code: 'let x = 1;',
-      snapshots: SAMPLE_SNAPSHOTS,
     });
+    expect(exampleSnapshots(parsed[0])).toEqual(SAMPLE_SNAPSHOTS);
+  });
+
+  it('writes the steps packed (#55), each shared part once, not as a plain list', () => {
+    const frame = { name: 'Global', variables: Array.from({ length: 40 }, (_, i) => ({ name: `v${i}`, value: { type: 'number' as const, value: i } })) };
+    const steps: ExecutionSnapshot[] = Array.from({ length: 200 }, (_, step) => ({ step, line: 1, callStack: [frame], heap: [], stdout: [] }));
+    const [example] = evalExamples(buildExportHtml(SAMPLE_TEMPLATE, { title: 't', language: 'js', code: 'x', snapshots: steps })) as ViewerExample[];
+    expect(example.snapshots).toBeUndefined();
+    expect(Array.isArray(example.packedSnapshots?.table)).toBe(true);
+    const back = exampleSnapshots(example);
+    expect(back).toEqual(steps);
+    expect(back[199].callStack[0]).toBe(back[0].callStack[0]);
+    // the frame once: the file is far smaller than the steps as JSON
+    expect(exportedStepsBytes(steps)).toBeLessThan(JSON.stringify(steps).length / 10);
+    expect(exportedStepsBytes([])).toBe(0);
   });
 
   it('keeps why the recorded run stopped early, and adds nothing for a run that finished', () => {
@@ -211,7 +226,7 @@ describe('the export is safe inside its <script> element (#54)', () => {
     expect(example.code).toContain(JSON.stringify(text));
     expect(example.stdin).toBe(text);
     expect(example.error?.message).toBe(text);
-    expect(example.snapshots).toEqual(snapshots);
+    expect(exampleSnapshots(example)).toEqual(snapshots);
   });
 
   it('writes none of < > & U+2028 U+2029 into the element', () => {
@@ -247,10 +262,13 @@ describe('multi-example merge scenario', () => {
     // and the closing bracket — what the README will instruct them to do.
     const merged = first.replace(/(\}\s*)(\/\* Paste additional)/, `$1,\n  ${secondPayload}\n  $2`);
 
-    const parsed = evalExamples(merged);
+    const parsed = evalExamples(merged) as ViewerExample[];
     expect(parsed).toHaveLength(2);
-    expect((parsed[0] as { title: string }).title).toBe('A');
-    expect((parsed[1] as { title: string }).title).toBe('B');
+    expect(parsed[0].title).toBe('A');
+    expect(parsed[1].title).toBe('B');
+    // the exported one packed, the pasted one a plain list as files before v3 have it: both load
+    expect(exampleSnapshots(parsed[0])).toEqual(SAMPLE_SNAPSHOTS);
+    expect(exampleSnapshots(parsed[1])).toEqual(SAMPLE_SNAPSHOTS);
   });
 });
 

@@ -10,6 +10,8 @@ import { serialize } from 'node:v8';
 import { parseJava } from '../parser';
 import { JavaInterpreter } from '../interpreter';
 import { HEAVY_PROGRAMS } from '../../../../scripts/java-payload';
+import { shareSnapshots } from '../../../utils/snapshotSharing';
+import { packedRoundTrip } from '../../../utils/__tests__/packingCheck';
 
 const run = (source: string) => new JavaInterpreter().execute(parseJava(source)).snapshots;
 const MB = 1e6;
@@ -21,6 +23,12 @@ describe('snapshot payload', () => {
     const snapshots = run(HEAVY_PROGRAMS['insertion sort of 300 ints']);
     expect(snapshots).toHaveLength(5000);
     expect(serialize(snapshots).length).toBeLessThan(5 * MB);
+  });
+
+  it('exports the 50 x 50 grid filled cell by cell (5,000 steps, hundreds of MB as JSON) in under 5 MB, every shared part once (#55)', HEAVY, () => {
+    const snapshots = shareSnapshots(run(HEAVY_PROGRAMS['50 x 50 grid filled cell by cell']));
+    expect(snapshots).toHaveLength(5000);
+    expect(packedRoundTrip(snapshots).chars).toBeLessThan(5 * MB);
   });
 
   it('keeps 1,000 small objects in a list under 15 MB', HEAVY, () => {

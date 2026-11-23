@@ -11,6 +11,8 @@ import { describe, expect, it } from 'vitest';
 import type { ExecutionSnapshot } from '../../../types/snapshot';
 import { HEAVY_JS_PROGRAMS } from '../../../../scripts/js-payload';
 import { runJsTutor } from './node/harness';
+import { shareSnapshots } from '../../../utils/snapshotSharing';
+import { packedRoundTrip } from '../../../utils/__tests__/packingCheck';
 
 const MB = 1e6;
 const HEAVY = { timeout: 30_000 };
@@ -26,6 +28,12 @@ describe('JS snapshot payload (#49)', () => {
     const { snapshots, bytes } = await posted(HEAVY_JS_PROGRAMS['insertion sort of 300 numbers']);
     expect(snapshots).toHaveLength(5000);
     expect(bytes).toBeLessThan(5 * MB);
+  });
+
+  it('exports the 50 x 50 grid filled cell by cell (hundreds of MB as JSON) in under 5 MB, every shared part once (#55)', HEAVY, async () => {
+    const { snapshots } = await posted(HEAVY_JS_PROGRAMS['50 x 50 grid filled cell by cell']);
+    expect(snapshots.at(-1)!.stdout).toEqual(['2401']);
+    expect(packedRoundTrip(shareSnapshots(snapshots)).chars).toBeLessThan(5 * MB);
   });
 
   it('posts 1,000 objects in an array in under 5 MB, and recursion 1,000 deep in under 10 MB', HEAVY, async () => {

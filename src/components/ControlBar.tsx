@@ -315,7 +315,8 @@ export default function ControlBar({ embed = false, viewer = false }: { embed?: 
         </Modal.Body>
       </Modal>
 
-      <ExportModal show={showExportModal} onHide={() => setShowExportModal(false)} />
+      {/* mounted only while shown (#55): it walks every step to size the file */}
+      {showExportModal && <ExportModal show onHide={() => setShowExportModal(false)} />}
     </div>
   );
 }

@@ -3,11 +3,11 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { Card, Button, Alert } from 'react-bootstrap';
 import CodeMirror from '@uiw/react-codemirror';
 import { EditorView } from '@codemirror/view';
-import { decodeShareCode } from '../utils/share';
+import { decodeShareCode, linkLanguage } from '../utils/share';
 import { useStore } from '../store/useStore';
-import { isLanguageId } from '../engines/registry';
 import { useEngine } from '../engines/useEngine';
 import { branding } from '../config/branding';
+import UnknownLanguage from '../components/UnknownLanguage';
 import type { CodeFlag } from '../types/engine';
 
 export default function ShareWarningPage() {
@@ -19,8 +19,9 @@ export default function ShareWarningPage() {
   const setLanguage = useStore((s) => s.setLanguage);
   const reset = useStore((s) => s.reset);
 
-  // Apply language from URL param (default to build target for legacy links)
-  const language = lang && isLanguageId(lang) ? lang : branding.languageId;
+  // The language the link names (the build target for legacy links), or null for one this build doesn't run
+  const linkLang = linkLanguage(lang);
+  const language = linkLang ?? branding.languageId;
 
   const code = useMemo(() => {
     if (!encoded) return null;
@@ -53,6 +54,8 @@ export default function ShareWarningPage() {
   const handleCancel = useCallback(() => {
     navigate('/');
   }, [navigate]);
+
+  if (linkLang === null) return <UnknownLanguage lang={lang ?? ''} />;
 
   if (!code) {
     return (

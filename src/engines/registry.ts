@@ -19,7 +19,8 @@ const loaded = new Map<LanguageId, LanguageEngine>();
 export async function getEngine(id: LanguageId): Promise<LanguageEngine> {
   const cached = loaded.get(id);
   if (cached) return cached;
-  const factory = engines[id];
+  // own properties only: `constructor` or `__proto__` from a link isn't a language (#55)
+  const factory = Object.hasOwn(engines, id) ? engines[id] : undefined;
   if (!factory) throw new Error(`Unknown language: ${id}`);
   const engine = await factory();
   loaded.set(id, engine);
@@ -33,5 +34,5 @@ export function getEngineSync(id: LanguageId): LanguageEngine | undefined {
 export const SUPPORTED_LANGUAGES: LanguageId[] = Object.keys(engines) as LanguageId[];
 
 export function isLanguageId(value: string): value is LanguageId {
-  return value in engines;
+  return Object.hasOwn(engines, value);
 }
