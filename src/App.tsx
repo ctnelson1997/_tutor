@@ -6,6 +6,7 @@ import EditorPanel from './components/EditorPanel';
 import VisualizationPanel from './components/VisualizationPanel';
 import { useStore } from './store/useStore';
 import { runCode } from './engine/executor';
+import { focusKind, shortcutFor } from './utils/shortcuts';
 
 export default function App({ embed = false, viewer = false }: { embed?: boolean; viewer?: boolean }) {
   const stepForward = useStore((s) => s.stepForward);
@@ -72,26 +73,14 @@ export default function App({ embed = false, viewer = false }: { embed?: boolean
   }, [shouldShowToast]);
 
   useEffect(() => {
+    // Keys typed into the stdin panel or a dialog's fields edit them (#58).
     const handler = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
-      if (target.closest('.cm-editor')) {
-        if (e.key === 'Enter' && e.shiftKey) {
-          e.preventDefault();
-          runCode(code);
-        }
-        return;
-      }
-
-      if (e.key === 'ArrowRight') {
-        e.preventDefault();
-        stepForward();
-      } else if (e.key === 'ArrowLeft') {
-        e.preventDefault();
-        stepBackward();
-      } else if (e.key === 'Enter' && e.shiftKey) {
-        e.preventDefault();
-        runCode(code);
-      }
+      const shortcut = shortcutFor(e, focusKind(e.target));
+      if (!shortcut) return;
+      e.preventDefault();
+      if (shortcut === 'forward') stepForward();
+      else if (shortcut === 'back') stepBackward();
+      else runCode(code);
     };
 
     window.addEventListener('keydown', handler);

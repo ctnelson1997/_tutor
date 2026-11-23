@@ -256,7 +256,7 @@ src/
 │   ├── viewerExamples.ts       # Reads an exported example's steps (packed, or a v2 file's plain list) into the store
 │   ├── editorSync.ts           # Tells the student's edits (which end the steps) from the store's code copied into the editor
 │   └── runError.ts             # Labels for how a run ended early (error banner, step bar)
-├── App.tsx                     # Main layout (resizable split, keyboard shortcuts)
+├── App.tsx                     # Main layout (resizable split, keyboard shortcuts: utils/shortcuts.ts)
 ├── main.tsx                    # React entry point + HashRouter routes
 ├── viewer-main.tsx             # Entry point for viewer-<lang>.html builds (reads window.__EXAMPLES__)
 ├── env.d.ts                    # TypeScript declarations for VITE_* env vars

@@ -39,12 +39,12 @@ export default function AboutPage() {
               {
                 n: 2,
                 title: 'Visualize',
-                body: <>Click <strong>Visualize</strong> in the toolbar or press <kbd>Shift+Enter</kbd> from anywhere on the page.</>,
+                body: <>Click <strong>Visualize</strong> in the toolbar or press <kbd>Shift+Enter</kbd> in the editor (or anywhere outside a text box).</>,
               },
               {
                 n: 3,
                 title: 'Step through execution',
-                body: <>Use <strong>Previous</strong> / <strong>Next</strong> in the toolbar, or press <kbd>←</kbd> / <kbd>→</kbd> to move one step at a time.</>,
+                body: <>Use <strong>Previous</strong> / <strong>Next</strong> in the toolbar, or press <kbd>←</kbd> / <kbd>→</kbd> to move one step at a time (outside the editor and text boxes, where the arrows move the cursor).</>,
               },
               {
                 n: 4,

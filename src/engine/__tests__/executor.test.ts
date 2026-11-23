@@ -6,10 +6,15 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { ExecutionSnapshot, WorkerMessage } from '../../types/snapshot';
 
 let reply: WorkerMessage | Error = { type: 'result', snapshots: [] };
+/** When set, execute() waits for the test to answer it: (source) => a promise the test resolves. */
+let pending: ((source: string) => Promise<WorkerMessage>) | null = null;
+const executed: string[] = [];
 
 vi.mock('../../engines/registry', () => ({
   getEngine: async () => ({
-    execute: async () => {
+    execute: async (source: string) => {
+      executed.push(source);
+      if (pending) return pending(source);
       if (reply instanceof Error) throw reply;
       return reply;
     },
@@ -24,7 +29,59 @@ function step(line: number): ExecutionSnapshot {
 }
 
 describe('runCode', () => {
-  beforeEach(() => useStore.getState().reset());
+  beforeEach(() => {
+    useStore.getState().reset();
+    pending = null;
+    executed.length = 0;
+  });
+
+  /** execute() calls the test answers by hand, by source. */
+  function heldRuns() {
+    const answers = new Map<string, (m: WorkerMessage) => void>();
+    pending = source => new Promise(resolve => answers.set(source, resolve));
+    return (source: string, message: WorkerMessage) => answers.get(source)!(message);
+  }
+
+  it('does nothing when asked again while a run is in progress (#58)', async () => {
+    const answer = heldRuns();
+    const first = runCode('first');
+    const second = runCode('second');
+    await second;
+    await Promise.resolve();
+    expect(executed).toEqual(['first']);
+    answer('first', { type: 'result', snapshots: [step(1)] });
+    await first;
+    expect(useStore.getState().snapshots).toHaveLength(1);
+    expect(useStore.getState().isRunning).toBe(false);
+  });
+
+  it("drops a reply whose run the store left behind: an example loaded meanwhile, then a newer run (#58)", async () => {
+    const answer = heldRuns();
+    const slow = runCode('slow');
+    await Promise.resolve();
+    useStore.getState().reset(); // another example loaded while it ran
+    const fast = runCode('fast');
+    await Promise.resolve();
+    answer('fast', { type: 'result', snapshots: [step(1), step(2)] });
+    await fast;
+    answer('slow', { type: 'result', snapshots: [step(1), step(2), step(3)], error: { kind: 'limit', message: 'slow' } });
+    await slow;
+    const state = useStore.getState();
+    expect(state.snapshots).toHaveLength(2);
+    expect(state.error).toBeNull();
+    expect(state.isRunning).toBe(false);
+  });
+
+  it('drops the reply of a run the store was reset under, with no run after it', async () => {
+    const answer = heldRuns();
+    const run = runCode('code');
+    await Promise.resolve();
+    useStore.getState().reset();
+    answer('code', { type: 'result', snapshots: [step(1)] });
+    await run;
+    expect(useStore.getState().snapshots).toHaveLength(0);
+    expect(useStore.getState().error).toBeNull();
+  });
 
   it('stores the steps of a run that finished', async () => {
     reply = { type: 'result', snapshots: [step(1), step(2)] };
