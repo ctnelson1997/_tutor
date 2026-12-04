@@ -51,6 +51,8 @@ export type JavaValue = JavaPrimitive | JavaString | JavaNull | JavaArrayRef | J
 export interface JavaArray {
   elementType: JavaType;
   elements: JavaValue[];
+  /** A library list's storage as well (Arrays.asList of the program's array): a write to it changes the list's drawing too (#98). */
+  backsList?: true;
 }
 
 export interface JavaObject {

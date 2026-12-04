@@ -265,6 +265,8 @@ export function immutableMap(keys: JavaValue[], values: JavaValue[], rejectDupli
  * that array: both are the same storage, so a change to either shows in the other.
  */
 export function fixedSizeList(array: JavaValue, ctx: StdlibContext): JavaValue {
+  const backing = array.kind === 'arrayRef' ? ctx.heap.get(array.heapId) : undefined;
+  if (backing && isJavaArray(backing)) backing.backsList = true;
   const heapId = ctx.allocObject('ArrayList', new Map<string, JavaValue>([['__data__', array]]));
   const list: JavaValue = { kind: 'objectRef', heapId, className: 'ArrayList' };
   stateOf(collOf(list, ctx)!.obj).restriction = 'fixedSize';

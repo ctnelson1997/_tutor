@@ -74,6 +74,42 @@ public class Main {
     System.out.println(total);
   }
 }`,
+  // #98: 3,000 objects made in one step (a default constructor takes none), then 5,000 steps that change no reference.
+  '3,000 objects, for-each sets a field': `import java.util.*;
+import java.util.stream.*;
+public class Main {
+  static class Node { int value; Node next; }
+  public static void main(String[] args) {
+    List<Node> nodes = Stream.generate(Node::new).limit(3000).collect(Collectors.toList());
+    int k = 0;
+    for (Node n : nodes.subList(0, 2490)) {
+      n.value = k++;
+    }
+    System.out.println(k);
+  }
+}`,
+  '3,000 objects read by get(i)': `import java.util.*;
+import java.util.stream.*;
+public class Main {
+  static class Node { int value; Node next; }
+  public static void main(String[] args) {
+    List<Node> nodes = Stream.generate(Node::new).limit(3000).collect(Collectors.toList());
+    int sum = 0;
+    for (int i = 0; i < nodes.size() && i < 2490; i++) {
+      sum += nodes.get(i).value + Math.max(i, sum % 7);
+    }
+    System.out.println(sum);
+  }
+}`,
+  '3,000 int[] rows, a cell set a step': `public class Main {
+  public static void main(String[] args) {
+    int[][] cells = new int[3000][2];
+    for (int i = 0; i < 2490; i++) {
+      cells[i][0] = i;
+    }
+    System.out.println(cells[2489][0]);
+  }
+}`,
 };
 
 export interface Payload {
