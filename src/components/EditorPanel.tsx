@@ -9,6 +9,7 @@ import StdinPanel from './StdinPanel';
 import type { ColumnRange, ConditionResult } from '../types/snapshot';
 import { errorTitle, errorLines, moreErrorsNote } from '../utils/runError';
 import { stepMarkers } from '../utils/stepMarkers';
+import { fromStore, isStudentEdit } from '../utils/editorSync';
 
 // ── Line highlight via CodeMirror state effect ──
 
@@ -260,7 +261,7 @@ export default function EditorPanel() {
     if (!container || !engine) return;
 
     const listener = EditorView.updateListener.of((vu) => {
-      if (vu.docChanged) {
+      if (isStudentEdit(vu.transactions)) {
         const newVal = vu.state.doc.toString();
         if (snapshotsLenRef.current > 0) resetRef.current();
         setCodeRef.current(newVal);
@@ -289,8 +290,10 @@ export default function EditorPanel() {
     if (!view) return;
     const currentDoc = view.state.doc.toString();
     if (code !== currentDoc) {
+      // not the student's edit: the steps loaded with this code stay (#100)
       view.dispatch({
         changes: { from: 0, to: currentDoc.length, insert: code },
+        annotations: fromStore.of(true),
       });
     }
   }, [code]);

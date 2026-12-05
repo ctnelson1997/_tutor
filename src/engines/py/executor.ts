@@ -12,6 +12,7 @@ import { getTracerCode } from './tracer';
 import { TIMEOUT_REPLY, WORKER_TIMEOUT } from './run';
 import type { WorkerMessage } from '../../types/snapshot';
 import type { EngineExecuteOptions } from '../../types/engine';
+import { receiveOutput, type PostedMessage } from '../postedOutput';
 import PyWorker from './worker.ts?worker&inline';
 const INIT_TIMEOUT = 30_000; // Pyodide download can take a while
 
@@ -66,11 +67,30 @@ async function ensureWorker(): Promise<void> {
   await readyPromise;
 }
 
+/** The worker's reply to a run: the run's id, and its result (#58). */
+interface RunReply {
+  type: 'reply';
+  id: number;
+  message: PostedMessage;
+}
+
+let lastRunId = 0;
+/** The runs asked for, one after another: the one worker runs one program at a time (#58). */
+let queue: Promise<unknown> = Promise.resolve();
+
 /**
  * Execute user Python code through the Pyodide tracing pipeline, input()
  * reading `options.stdin`. Returns the raw WorkerMessage (snapshots or error).
+ * A run asked for while another is in progress waits for it, and each run
+ * takes only the reply with its own id.
  */
-export async function execute(source: string, options?: EngineExecuteOptions): Promise<WorkerMessage> {
+export function execute(source: string, options?: EngineExecuteOptions): Promise<WorkerMessage> {
+  const result = queue.then(() => runOnce(source, options));
+  queue = result.catch(() => {});
+  return result;
+}
+
+async function runOnce(source: string, options?: EngineExecuteOptions): Promise<WorkerMessage> {
   try {
     await ensureWorker();
   } catch (err) {
@@ -91,13 +111,15 @@ export async function execute(source: string, options?: EngineExecuteOptions): P
       resolve(TIMEOUT_REPLY);
     }, WORKER_TIMEOUT);
 
-    const onMessage = (e: MessageEvent<WorkerMessage>) => {
-      // Ignore the 'ready' message if it comes through during execution
-      if ((e.data as { type: string }).type === 'ready') return;
+    const id = ++lastRunId;
+    const onMessage = (e: MessageEvent<RunReply | { type: string }>) => {
+      // only this run's reply: not 'ready', nor an earlier run's
+      const data = e.data as RunReply;
+      if (data?.type !== 'reply' || data.id !== id) return;
 
       clearTimeout(timeout);
       worker!.removeEventListener('message', onMessage);
-      resolve(e.data);
+      resolve(receiveOutput(data.message));
     };
 
     worker.addEventListener('message', onMessage);
@@ -113,7 +135,7 @@ export async function execute(source: string, options?: EngineExecuteOptions): P
       });
     };
 
-    worker.postMessage({ type: 'run', source, stdin: options?.stdin ?? '' });
+    worker.postMessage({ type: 'run', id, source, stdin: options?.stdin ?? '' });
   });
 }
 

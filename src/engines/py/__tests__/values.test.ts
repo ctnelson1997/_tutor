@@ -79,3 +79,20 @@ describe('values as Python writes them', () => {
     expect(list.properties.map(p => primitiveText(p.value as PrimitiveValue))).toEqual(['1', '2.0', 'True', 'None', '1180591620717411303424']);
   });
 });
+
+describe("a dict's keys told apart (#57)", () => {
+  it("draws 1, '1' and '' as three keys, each as a value is drawn, keyed by its repr", () => {
+    const s = finalState("d = {1: 'int', '1': 'str', '': 'empty', None: 'none', (1, 2): 'pair'}");
+    const d = s.heap.find(h => h.objectType === 'dict')!;
+    expect(d.properties.map(p => p.key)).toEqual(['1', "'1'", "''", 'None', '(1, 2)']);
+    const keyText = (p: (typeof d.properties)[number]) => (p.keyValue && p.keyValue.type !== 'ref' ? primitiveText(p.keyValue) : p.key);
+    expect(d.properties.slice(0, 4).map(keyText)).toEqual(['1', '"1"', '""', 'None']);
+    // a tuple key is drawn as an arrow to it, as any object key is
+    expect(d.properties[4].keyValue?.type).toBe('ref');
+  });
+
+  it("leaves a string's spaces and line breaks to the display, which escapes them", () => {
+    const s = finalState("a = 'a  b'\nb = 'line1\\nline2'\nc = 'x\\ty'\nd = '   '\ne = 'say \"hi\"'");
+    expect(shown(s)).toMatchObject({ a: '"a  b"', b: '"line1\\nline2"', c: '"x\\ty"', d: '"   "', e: '"say \\"hi\\""' });
+  });
+});

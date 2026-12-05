@@ -1,0 +1,8 @@
+{
+  "stdout": "[3, 2, 1] 1 3\n[0, 1, 2, 3, 4] 0 4 [1, 2, 3]\n[4, 3, 2, 1] 4 true 3 3 4\n4;3;2;1;\n[8, 6, 4, 2] [1, 2, 3, 4] true true\nConcurrentModificationException\na=1 c=3\n{z=0, b=2, c=3, a=9} a=9 z=0 {b=2, c=3} {c=3, b=2}\n{w=4, z=3, y=2, x=1} 2 [w, z, y, x] [4, 3, 2, 1] w=4\nw4z3y2x1\nwzyx\n3 2 [2, 1, 3] true\n[2, 3, 1] 1 [2, 3]\n[3, 2, 1] 1 3\n[3, 2, 1] 3 3\n[5, 3, 1] 1 5 1 [3, 5]\nUnsupportedOperationException\n{c=3, b=2, a=1} c=3\n[1][2][][3]\nabc\na|b|c|d|\n10\ntrue abc false true 123 true\n563 -7502107785483778784 0.26894263088050496\n1.1419053154730547 0.9194079489827879 -0.9498666368908959 9\n0.1522797214496331 -0.28274022892366824 3\n-4962768465676381896 4437113781045784766 -1557280266\nclass Main$Color Color class Main$Op 5\nfail 14 Main Main.java Main.fail(Main.java:14) Main.main(Main.java:96)\nclass java.lang.String cannot be cast to class java.lang.Integer (java.lang.String and java.lang.Integer are in module java.base of loader 'bootstrap')\nclass java.util.ArrayList cannot be cast to class java.util.Map (java.util.ArrayList and java.util.Map are in module java.base of loader 'bootstrap')\nclass [I cannot be cast to class java.lang.String ([I and java.lang.String are in module java.base of loader 'bootstrap')\n",
+  "stderr": "",
+  "exitCode": 0,
+  "exception": null,
+  "compileError": null,
+  "sourceSha256": "b4e434dffa335d45745fd78ca56a01897559e05c3b8f6f404639e82ece01a364"
+}

@@ -5,6 +5,8 @@
  */
 
 import type { RunError } from '../../types/snapshot';
+import { toAst, OUTSIDE_A_CLASS } from './ast/convert';
+import type { CstNode } from './parser';
 
 /** A compile error: javac's message (its first line is the error, the rest details such as `  symbol:   variable z`) and where its caret goes, 1-based. */
 export interface CompileError {
@@ -23,7 +25,7 @@ const MAX_ERRORS = 100;
  * source line, a caret under its column and the message's other lines, then
  * `1 error` or `N errors`.
  */
-export function javacListing(errors: CompileError[], source: string, file: string): string {
+export function javacListing(errors: CompileError[], source: string, file: string, unchecked = false): string {
   const lines = source.split(/\r?\n/);
   const out: string[] = [];
   for (const e of errors.slice(0, MAX_ERRORS)) {
@@ -33,6 +35,8 @@ export function javacListing(errors: CompileError[], source: string, file: strin
     out.push(`${file}:${e.line}: error: ${first}`, text, `${pad}^`, ...details);
   }
   const shown = Math.min(errors.length, MAX_ERRORS);
+  // javac's notes of the warnings it deferred (#74), before the one of simplified messages.
+  if (unchecked) out.push(`Note: ${file} uses unchecked or unsafe operations.`, 'Note: Recompile with -Xlint:unchecked for details.');
   if (errors.slice(0, MAX_ERRORS).some(e => e.simplified)) out.push('Note: Some messages have been simplified; recompile with -Xdiags:verbose to get full output');
   out.push(shown === 1 ? '1 error' : `${shown} errors`);
   if (errors.length > MAX_ERRORS) {
@@ -42,13 +46,13 @@ export function javacListing(errors: CompileError[], source: string, file: strin
 }
 
 /** How a program that doesn't compile ends: its first error, the line of each one, and javac's listing for the console. */
-export function compileFailure(errors: CompileError[], source: string, file = javaFileName(source)): RunError {
+export function compileFailure(errors: CompileError[], source: string, file = javaFileName(source), unchecked = false): RunError {
   return {
     kind: 'compile',
     message: errors[0].message,
     line: errors[0].line,
     lines: errors.slice(0, MAX_ERRORS).map(e => e.line),
-    stderr: javacListing(errors, source, file),
+    stderr: javacListing(errors, source, file, unchecked),
   };
 }
 
@@ -103,6 +107,8 @@ export function describeParseError(rawMessage: string, source: string): CompileE
   }
   const expecting = /^Expecting --> '(.*)' <-- but found --> '(.*)' <--!/s.exec(detail);
   if (!at || (expecting && expecting[2] === '')) return { message: 'reached end of file while parsing', ...endOfCode(source) };
+  const special = javacSyntaxCase(source, at, rules, expecting?.[1], expecting?.[2]);
+  if (special) return special;
   if (expecting) {
     const [, expected, found] = expecting;
     if (found === 'else') return { message: "'else' without 'if'", ...at };
@@ -133,6 +139,102 @@ export function describeParseError(rawMessage: string, source: string): CompileE
   if (innermost === 'blockStatement' || innermost === 'blockStatements') return { message: 'not a statement', ...at };
   if (innermost === 'statement' || innermost.endsWith('Statement')) return { message: 'illegal start of statement', ...at };
   return { message: 'illegal start of expression', ...at };
+}
+
+/** Statements javac's parser can't take for the start of a member, where a class body has one: `illegal start of type`. */
+const STATEMENT_KEYWORDS = new Set(['if', 'for', 'while', 'do', 'return', 'switch', 'break', 'continue', 'throw', 'try']);
+
+/**
+ * Syntax errors javac words by what it was reading, which java-parser's
+ * error alone doesn't say (#74): a method declared inside a method
+ * (`illegal start of expression` at its `public`, `static` or `void`), a
+ * call or a statement in a class body (`invalid method declaration; return
+ * type required`, `illegal start of type`), a number ending in `_` (`illegal
+ * underscore`), and array creations: `new int[]` (`array dimension
+ * missing`), `new int[3]{1, 2, 3}`, `new int[][2]`.
+ */
+function javacSyntaxCase(source: string, at: { line: number; column: number }, rules: string[], expected?: string, found?: string): CompileError | undefined {
+  const text = source.split(/\r?\n/)[at.line - 1] ?? '';
+  const before = text.slice(0, at.column - 1);
+  const first = /^\s*/.exec(text)![0].length;
+  if ((rules.includes('blockStatement') || rules.includes('blockStatements')) && first < at.column && /^(?:public|protected|private|static|void)\b/.test(text.slice(first))) {
+    return { message: 'illegal start of expression', line: at.line, column: first + 1 };
+  }
+  const innermost = rules[rules.length - 1] ?? '';
+  if (expected === '{' && innermost === 'constructorBody') {
+    // `foo();` in a class body is a constructor of another class's name: javac wanted a method's return type.
+    const name = /([A-Za-z_$][\w$]*)\s*\([^()]*\)\s*$/.exec(before);
+    const offset = source.split(/\r?\n/).slice(0, at.line - 1).join('\n').length + 1 + before.length;
+    const classes = [...source.slice(0, offset).matchAll(/\b(?:class|enum|record)\s+([A-Za-z_$][\w$]*)/g)];
+    if (name && classes.length > 0 && classes[classes.length - 1][1] !== name[1]) {
+      return { message: 'invalid method declaration; return type required', line: at.line, column: name.index + 1 };
+    }
+  }
+  if (expected === '}' && found && STATEMENT_KEYWORDS.has(found) && MEMBER_RULES.has(innermost)) return { message: 'illegal start of type', ...at };
+  if (found === '_' && /[\d.]$/.test(before)) return { message: 'illegal underscore', ...at };
+  if (rules.includes('arrayCreationExpression')) {
+    if (expected === '{' && found === '[') {
+      // `new int[][2]`: after `[`, javac wanted the `]` of another empty dimension.
+      const next = /^\[\s*/.exec(text.slice(at.column - 1))?.[0].length ?? 1;
+      return { message: "']' expected", line: at.line, column: at.column + next };
+    }
+    if (expected === '{') return { message: 'array dimension missing', ...at };
+  }
+  if (expected === ';' && found === '{' && /\bnew\s+[\w$.]+\s*(?:<[^<>]*>\s*)?(?:\[[^\]]*\]\s*)*$/.test(before) && /\[[^\]\s][^\]]*\]\s*$/.test(before)) {
+    return { message: 'array creation with both dimension expression and initialization is illegal', ...at };
+  }
+  return undefined;
+}
+
+/** javac 21's message for a method or field outside any class (an unnamed class, a preview feature). */
+export const UNNAMED_CLASS = 'unnamed classes are a preview feature and are disabled by default.\n  (use --enable-preview to enable unnamed classes)';
+
+/**
+ * The first syntax error of a source java-parser refused, as javac reports
+ * it (#74). java-parser lexes the whole file before parsing, and a `}` with
+ * nothing to close stops its lexer, so that `}` (usually the file's last)
+ * would be the only error seen. javac parses as it reads: the `}` that
+ * closed a method too early leaves the statements after it in the class
+ * body, where javac finds its first error (`<identifier> expected` at
+ * `System.out.println(x);`). So each such `}` is blanked and the source
+ * parsed again: an error before the first of them is javac's first, and so
+ * is a method or field left outside the class (`UNNAMED_CLASS`), each `}`
+ * then reported after it, as javac's parser goes on to them (`class,
+ * interface, enum, or record expected`); otherwise only the `}` is.
+ * Other syntax errors are javac's first alone: java-parser stops there.
+ */
+export function syntaxErrors(rawMessage: string, source: string, parse: (source: string) => CstNode): CompileError[] {
+  const error = describeParseError(rawMessage, source);
+  if (!isStrayBrace(rawMessage)) return [error];
+  const before = (e: { line: number; column: number }) => e.line < error.line || (e.line === error.line && e.column < error.column);
+  const lines = source.split('\n');
+  const braces: CompileError[] = [];
+  let raw = rawMessage;
+  for (let attempt = 0; attempt < 100 && isStrayBrace(raw); attempt++) {
+    const at = /line: (\d+), column: (\d+)/.exec(raw);
+    const line = at ? Number(at[1]) - 1 : -1, column = at ? Number(at[2]) - 1 : -1;
+    if (lines[line]?.[column] !== '}') return [error];
+    braces.push({ message: 'class, interface, enum, or record expected', line: line + 1, column: column + 1 });
+    lines[line] = lines[line].slice(0, column) + ' ' + lines[line].slice(column + 1);
+    const text = lines.join('\n');
+    let cst: CstNode;
+    try {
+      cst = parse(text);
+    } catch (err) {
+      raw = err instanceof Error ? err.message : String(err);
+      if (isStrayBrace(raw)) continue;
+      const earlier = describeParseError(raw, text);
+      return before(earlier) ? [earlier, ...braces] : [error];
+    }
+    const outside = toAst(cst as unknown as Parameters<typeof toAst>[0], text).types.find(t => t.kind === 'Unsupported' && t.construct === OUTSIDE_A_CLASS);
+    return outside && before(outside.range) ? [{ message: UNNAMED_CLASS, line: outside.range.line, column: outside.range.column }, ...braces] : [error];
+  }
+  return [error];
+}
+
+/** java-parser's lexer stopping at a `}` with nothing to close. */
+function isStrayBrace(rawMessage: string): boolean {
+  return rawMessage.includes('lexing errors') && rawMessage.includes('Unable to pop Lexer Mode');
 }
 
 /** A character as javac's "illegal character" message shows it: non-ASCII and control characters as `\uXXXX`. */

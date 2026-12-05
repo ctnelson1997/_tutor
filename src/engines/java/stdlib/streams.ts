@@ -12,7 +12,13 @@
  * flatMap, distinct, sorted, peek, limit, skip; forEach, count, sum,
  * average, min, max, reduce, collect, toList, toArray, anyMatch, allMatch,
  * noneMatch, findFirst, findAny; Collectors.toList, toSet, joining,
- * counting, summingInt, averagingInt, groupingBy, toMap.
+ * counting, summingInt, averagingInt, groupingBy, toMap. And #75's:
+ * Stream.concat/ofNullable, takeWhile, dropWhile; Collectors.partitioningBy,
+ * summingDouble/Long, averagingDouble/Long, toUnmodifiableList/Set/Map,
+ * mapping, filtering, minBy, maxBy, collectingAndThen, toCollection. A
+ * double stream's sum and average, and summingDouble and averagingDouble, add
+ * with the JDK's Kahan compensation (`DoubleStream.of(0.1, 0.2, 0.3).sum()`
+ * is 0.6, not 0.6000000000000001).
  */
 
 import {
@@ -36,7 +42,10 @@ import { type StdlibContext, StdlibError } from './context';
 import { allocCollection, compareWith, valuesEqual } from './util';
 import { applyFunction, makeOptional } from './functional';
 import { timSort } from './timsort';
-import { callInstanceMethod, newBuiltin, immutableList, computePut } from './collections';
+import { callInstanceMethod, newBuiltin, immutableList, immutableSet, immutableMap, computePut } from './collections';
+
+/** A long value (a bigint) as a bigint, whatever the function gave. */
+const longOf = (v: JavaValue) => (v.kind === 'primitive' && typeof v.value === 'bigint' ? v.value : BigInt(Math.trunc(javaValueToNumber(v))));
 
 type Kind = 'ref' | 'int' | 'double';
 type Stage = (source: Iterator<JavaValue>) => Iterator<JavaValue>;
@@ -70,6 +79,39 @@ function makeStream(pipeline: Pipeline, ctx: StdlibContext): JavaValue {
 
 function* fromArray(items: readonly JavaValue[]): Iterator<JavaValue> {
   yield* items;
+}
+
+/**
+ * The JDK's compensated sum of doubles (Collectors.sumWithCompensation, then
+ * computeFinalSum): Kahan summation, with the plain sum when the compensated
+ * one is NaN only because of infinities.
+ */
+export function compensatedSum(values: number[]): number {
+  let sum = 0, compensation = 0, simple = 0;
+  for (const v of values) {
+    const tmp = v - compensation;
+    const velvel = sum + tmp; // Little wolf of rounding error
+    compensation = (velvel - sum) - tmp;
+    sum = velvel;
+    simple += v;
+  }
+  const total = sum - compensation;
+  return Number.isNaN(total) && Math.abs(simple) === Infinity ? simple : total;
+}
+
+/** A stream's pipeline taken by another stream (Stream.concat links it): used up now, its elements read when that one runs. */
+function takePipeline(stream: JavaValue | undefined, ctx: StdlibContext): () => Iterator<JavaValue> {
+  if (stream?.kind !== 'objectRef') throw new StdlibError('NullPointerException');
+  const obj = ctx.heap.get(stream.heapId);
+  const entry = obj && isJavaObject(obj) ? pipelines.get(obj) : undefined;
+  if (!entry) throw new StdlibError('NullPointerException');
+  if (entry.used) throw new StdlibError('IllegalStateException: stream has already been operated upon or closed');
+  entry.used = true;
+  return () => {
+    let it = entry.pipeline.source();
+    for (const stage of entry.pipeline.stages) it = stage(it);
+    return it;
+  };
 }
 
 /** A stream over a fixed list of elements (Stream.of, Arrays.stream, …). */
@@ -142,6 +184,21 @@ export function streamStatic(className: string, method: string, args: JavaValue[
       });
     }
     case 'Stream.generate': return infinite('ref', 'Stream.generate(…)', () => applyFunction(args[0], 'get', [], ctx));
+    case 'Stream.ofNullable': return streamOf('ref', () => (args[0].kind === 'null' ? [] : [args[0]]), 'Stream.ofNullable(…)', undefined, ctx);
+    case 'Stream.concat': case 'IntStream.concat': case 'DoubleStream.concat': {
+      // Both streams are used up by concat; their elements are read when the new one runs.
+      const first = takePipeline(args[0], ctx), second = takePipeline(args[1], ctx);
+      const kind: Kind = className === 'IntStream' ? 'int' : className === 'DoubleStream' ? 'double' : 'ref';
+      return makeStream({
+        kind, stages: [], names: [`${className}.concat(…)`],
+        source: function* () {
+          for (const part of [first, second]) {
+            const it = part();
+            for (let r = it.next(); !r.done; r = it.next()) yield r.value;
+          }
+        },
+      }, ctx);
+    }
     case 'Arrays.stream': {
       const arr = args[0].kind === 'arrayRef' ? ctx.heap.get(args[0].heapId) : undefined;
       const type = arr && isJavaArray(arr) ? arr.elementType : 'Object';
@@ -167,8 +224,14 @@ function collector(method: string, args: JavaValue[], ctx: StdlibContext): JavaV
     // groupingBy(classifier, mapFactory, downstream) and toMap(…, mergeFunction, mapFactory) (#71).
     groupingBy: args.length === 3 ? ['classifier', 'mapFactory', 'downstream'] : ['classifier', 'downstream'],
     toMap: ['keyMapper', 'valueMapper', 'mergeFunction', 'mapFactory'],
+    // #75's.
+    summingLong: ['mapper'], averagingLong: ['mapper'], summingDouble: ['mapper'], averagingDouble: ['mapper'],
+    partitioningBy: ['predicate', 'downstream'],
+    toUnmodifiableList: [], toUnmodifiableSet: [], toUnmodifiableMap: ['keyMapper', 'valueMapper', 'mergeFunction'],
+    mapping: ['mapper', 'downstream'], filtering: ['predicate', 'downstream'], minBy: ['comparator'], maxBy: ['comparator'],
+    collectingAndThen: ['downstream', 'finisher'], toCollection: ['collectionFactory'],
   };
-  if (!(method in names)) return undefined;
+  if (!Object.hasOwn(names, method)) return undefined;
   const fields = new Map<string, JavaValue>([['kind', javaString(method)]]);
   names[method].forEach((n, i) => { if (args[i]) fields.set(n, args[i]); });
   return { kind: 'objectRef', heapId: ctx.allocObject('Collector', fields), className: 'Collector' };
@@ -251,6 +314,23 @@ export function streamMethod(ref: JavaValue, method: string, args: JavaValue[], 
         for (let r = src.next(); !r.done; r = src.next()) if (i++ >= n) yield r.value;
       });
     }
+    // Java 9's (#75): the elements while the test holds, or those from where it first fails.
+    case 'takeWhile':
+      return then('takeWhile', function* (src) {
+        for (let r = src.next(); !r.done; r = src.next()) {
+          if (!javaValueToBoolean(applyFunction(f, 'test', [r.value], ctx))) return;
+          yield r.value;
+        }
+      });
+    case 'dropWhile':
+      return then('dropWhile', function* (src) {
+        let dropping = true;
+        for (let r = src.next(); !r.done; r = src.next()) {
+          if (dropping && javaValueToBoolean(applyFunction(f, 'test', [r.value], ctx))) continue;
+          dropping = false;
+          yield r.value;
+        }
+      });
   }
   // Terminal operations.
   const run = (): Iterator<JavaValue> => {
@@ -274,10 +354,15 @@ export function streamMethod(ref: JavaValue, method: string, args: JavaValue[], 
       return javaNull();
     }
     case 'count': return javaLong(BigInt(all().length));
-    case 'sum': return number(all().reduce((s, v) => (p.kind === 'int' ? (s + javaValueToNumber(v)) | 0 : s + javaValueToNumber(v)), 0));
+    case 'sum':
+      // A double stream's sum is compensated (#75).
+      if (p.kind === 'double') return javaDouble(compensatedSum(all().map(v => javaValueToNumber(v))));
+      return number(all().reduce((s, v) => (s + javaValueToNumber(v)) | 0, 0));
     case 'average': {
       const items = all();
-      return makeOptional('OptionalDouble', items.length ? javaDouble(items.reduce((s, v) => s + javaValueToNumber(v), 0) / items.length) : undefined, ctx);
+      const values = items.map(v => javaValueToNumber(v));
+      const total = p.kind === 'double' ? compensatedSum(values) : values.reduce((s, v) => s + v, 0);
+      return makeOptional('OptionalDouble', items.length ? javaDouble(total / items.length) : undefined, ctx);
     }
     case 'min': case 'max': {
       const items = all();
@@ -363,6 +448,55 @@ function collect(collectorRef: JavaValue, items: JavaValue[], ctx: StdlibContext
     case 'averagingInt': {
       const sum = items.reduce((s, v) => s + javaValueToNumber(applyFunction(fields.get('mapper'), 'applyAsInt', [v], ctx)), 0);
       return { ...javaDouble(items.length ? sum / items.length : 0), boxed: true };
+    }
+    case 'summingLong': case 'averagingLong': {
+      const sum = items.reduce((s, v) => BigInt.asIntN(64, s + longOf(applyFunction(fields.get('mapper'), 'applyAsLong', [v], ctx))), 0n);
+      if (kind === 'summingLong') return { ...javaLong(sum), boxed: true };
+      return { ...javaDouble(items.length ? Number(sum) / items.length : 0), boxed: true };
+    }
+    case 'summingDouble': case 'averagingDouble': {
+      // Compensated, as the JDK adds them (#75).
+      const sum = compensatedSum(items.map(v => javaValueToNumber(applyFunction(fields.get('mapper'), 'applyAsDouble', [v], ctx))));
+      return { ...javaDouble(kind === 'summingDouble' ? sum : items.length ? sum / items.length : 0), boxed: true };
+    }
+    case 'partitioningBy': {
+      // A map of false and true, in that order, that refuses changes (Collectors.Partition).
+      const parts: [JavaValue[], JavaValue[]] = [[], []];
+      for (const v of items) parts[javaValueToBoolean(applyFunction(fields.get('predicate'), 'test', [v], ctx)) ? 1 : 0].push(v);
+      const downstream = fields.get('downstream');
+      const value = (group: JavaValue[]) => (downstream ? collect(downstream, group, ctx) : allocCollection('ArrayList', group, 'Object', ctx));
+      return immutableMap([{ ...javaBool(false), boxed: true }, { ...javaBool(true), boxed: true }], [value(parts[0]), value(parts[1])], false, ctx);
+    }
+    case 'toUnmodifiableList': case 'toUnmodifiableSet': {
+      if (items.some(v => v.kind === 'null')) throw new StdlibError('NullPointerException');
+      return kind === 'toUnmodifiableList' ? immutableList([...items], ctx) : immutableSet([...items], false, ctx);
+    }
+    case 'toUnmodifiableMap': {
+      // As toMap collects them, then an immutable copy that refuses null keys.
+      const asToMap = new Map(fields);
+      asToMap.set('kind', javaString('toMap'));
+      const map = collect({ kind: 'objectRef', heapId: ctx.allocObject('Collector', asToMap), className: 'Collector' }, items, ctx);
+      const contents = mapContents(ctx.heap.get((map as { heapId: string }).heapId) as JavaObject, ctx.heap)!;
+      if (contents.keys.some(k => k.kind === 'null')) throw new StdlibError('NullPointerException');
+      return immutableMap([...contents.keys], [...contents.values], false, ctx);
+    }
+    case 'mapping':
+      return collect(fields.get('downstream')!, items.map(v => applyFunction(fields.get('mapper'), 'apply', [v], ctx)), ctx);
+    case 'filtering':
+      return collect(fields.get('downstream')!, items.filter(v => javaValueToBoolean(applyFunction(fields.get('predicate'), 'test', [v], ctx))), ctx);
+    case 'minBy': case 'maxBy': {
+      // BinaryOperator.minBy/maxBy: of equal ones, the first.
+      const sign = kind === 'minBy' ? 1 : -1;
+      const best = items.reduce<JavaValue | undefined>((b, v) => (b === undefined || sign * compareWith(fields.get('comparator'), v, b, ctx) < 0 ? v : b), undefined);
+      if (best?.kind === 'null') throw new StdlibError('NullPointerException');
+      return makeOptional('Optional', best, ctx);
+    }
+    case 'collectingAndThen':
+      return applyFunction(fields.get('finisher'), 'apply', [collect(fields.get('downstream')!, items, ctx)], ctx);
+    case 'toCollection': {
+      const target = applyFunction(fields.get('collectionFactory'), 'get', [], ctx);
+      for (const v of items) add(target, v);
+      return target;
     }
     case 'groupingBy': {
       const map = fields.has('mapFactory') ? applyFunction(fields.get('mapFactory'), 'get', [], ctx) : newBuiltin('HashMap', [], ctx)!;

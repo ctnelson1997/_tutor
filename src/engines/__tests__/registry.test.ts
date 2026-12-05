@@ -31,6 +31,13 @@ describe('engine registry', () => {
     expect(isLanguageId('')).toBe(false);
   });
 
+  it("isLanguageId and getEngine take no name Object.prototype has, which a link's :lang can be (#55)", async () => {
+    for (const name of ['constructor', '__proto__', 'toString', 'valueOf', 'hasOwnProperty']) {
+      expect(isLanguageId(name), name).toBe(false);
+      await expect(getEngine(name as LanguageId), name).rejects.toThrow(`Unknown language: ${name}`);
+    }
+  });
+
   it('getEngine resolves for every supported language', async () => {
     for (const id of SUPPORTED_LANGUAGES) {
       const engine = await getEngine(id);

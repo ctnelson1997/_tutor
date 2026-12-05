@@ -3,6 +3,7 @@ import FramesView from './FramesView';
 import HeapView from './HeapView';
 import ConsolePanel from './ConsolePanel';
 import PointerArrows from './PointerArrows';
+import ErrorBoundary, { StepError } from './ErrorBoundary';
 import { useStore } from '../store/useStore';
 import { stepLabelTitle } from '../utils/stepLabel';
 
@@ -24,7 +25,22 @@ function StepLabel() {
   );
 }
 
+/**
+ * A step that can't be drawn (a hand-edited exported file, an engine's bad
+ * snapshot) says so in place of the drawing (#55); the editor and the other
+ * steps go on working.
+ */
 export default function VisualizationPanel() {
+  const snapshots = useStore((s) => s.snapshots);
+  const currentStep = useStore((s) => s.currentStep);
+  return (
+    <ErrorBoundary resetKeys={[snapshots, currentStep]} fallback={(error) => <StepError error={error} />}>
+      <Visualization />
+    </ErrorBoundary>
+  );
+}
+
+function Visualization() {
   const hasSnapshots = useStore((s) => s.snapshots.length > 0);
   const vizRef = useRef<HTMLDivElement>(null);
 

@@ -8,6 +8,7 @@ import { describe, it, expect } from 'vitest';
 import { parseJava } from '../parser';
 import { JavaInterpreter } from '../interpreter';
 import type { ExecutionSnapshot } from '../../../types/snapshot';
+import { runJava } from '../run';
 
 function run(source: string): ExecutionSnapshot {
   const result = new JavaInterpreter().execute(parseJava(source));
@@ -224,5 +225,42 @@ describe("Throwable's state (#64), traces checked against JDK 21's javac and jav
     expect(drawn('OtherEx')).toEqual(['Throwable.message="detail"', 'cause=ref', 'suppressed[0]=ref', 'message="field"']);
     expect(drawn('IllegalStateException')).toEqual(['message="inner"']);
     expect(drawn('Error')).toEqual(['message="s"']);
+  });
+});
+
+describe('the output cap (#56)', () => {
+  const runReply = (body: string) => runJava(`public class Main {\n  public static void main(String[] args) {\n${body}\n  }\n}`, '');
+
+  it('keeps 10,000 lines, then stops the run with a notice, the output that fitted on a last step', () => {
+    const reply = runReply('    System.out.print("x\\n".repeat(20000));\n    System.out.println("never");');
+    if (reply.type !== 'result') throw new Error(reply.message);
+    expect(reply.error).toMatchObject({ kind: 'limit', message: 'Stopped after 10000 lines of output, the most that can be shown.', line: 3 });
+    const last = reply.snapshots.at(-1)!;
+    expect(last.stdout).toHaveLength(10000);
+    expect(last.stdout.every(l => l === 'x')).toBe(true);
+  });
+
+  it('lets a program print exactly 10,000 lines and end normally', () => {
+    const reply = runReply('    System.out.print("x\\n".repeat(10000));');
+    if (reply.type !== 'result') throw new Error(reply.message);
+    expect(reply.error).toBeUndefined();
+    expect(reply.snapshots.at(-1)!.stdout).toHaveLength(10000);
+  });
+
+  it('keeps 1,000,000 characters, then stops with a notice that says so', () => {
+    const reply = runReply('    System.out.println("ab".repeat(400000));\n    System.out.println("c".repeat(300000));');
+    if (reply.type !== 'result') throw new Error(reply.message);
+    expect(reply.error).toMatchObject({ kind: 'limit', message: 'Stopped after 1000000 characters of output, the most that can be shown.' });
+    const out = reply.snapshots.at(-1)!.stdout;
+    expect(out.map(l => l.length)).toEqual([800000, 200000]);
+  });
+
+  it('counts both streams, and keeps the console in order up to the cap', () => {
+    const reply = runReply('    System.err.print("e\\n".repeat(6000));\n    System.out.print("o\\n".repeat(6000));');
+    if (reply.type !== 'result') throw new Error(reply.message);
+    expect(reply.error?.message).toBe('Stopped after 10000 lines of output, the most that can be shown.');
+    const last = reply.snapshots.at(-1)!;
+    expect(last.console).toHaveLength(10000);
+    expect(last.stdout).toHaveLength(4000);
   });
 });

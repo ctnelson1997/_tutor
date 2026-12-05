@@ -1,0 +1,8 @@
+{
+  "stdout": "",
+  "stderr": "Main.java:4: error: incompatible types: String is not a functional interface\n    String s = () -> \"x\";\n               ^\n1 error\nerror: compilation failed\n",
+  "exitCode": 1,
+  "exception": null,
+  "compileError": "Main.java:4: error: incompatible types: String is not a functional interface\n    String s = () -> \"x\";\n               ^\n1 error",
+  "sourceSha256": "0fcae1bad59231b6f26401205db96bbdf44593d6e77841ba57eff4f7ebee9302"
+}

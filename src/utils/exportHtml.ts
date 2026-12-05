@@ -2,6 +2,7 @@ import type { ExecutionSnapshot, RunError } from '../types/snapshot';
 import type { LanguageId } from '../types/engine';
 import type { ViewerExample } from '../types/viewer';
 import { CURRENT_EXAMPLE_SCHEMA_VERSION } from '../types/viewer';
+import { packSnapshots } from './snapshotPacking';
 
 const PLACEHOLDER_START = '/* EXPORT_PLACEHOLDER_START */';
 const PLACEHOLDER_END = '/* EXPORT_PLACEHOLDER_END */';
@@ -43,6 +44,34 @@ export interface ExportInput {
 }
 
 /**
+ * JSON for the inside of a <script> element (#54): the same value, but with
+ * `<`, `>` and `&` written as \u escapes, so the HTML tokenizer never sees
+ * `</script` or `<!--` in it (either would end the element early, or keep it
+ * from ending, and the rest would be parsed as HTML), and U+2028 and U+2029
+ * escaped too (line terminators to older JavaScript engines). JSON has those
+ * characters only inside strings, where the escapes mean the same characters.
+ */
+export function scriptSafeJson(value: unknown): string {
+  return JSON.stringify(value).replace(/[<>&\u2028\u2029]/g, (c) => {
+    return '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0');
+  });
+}
+
+/** The example as an exported file stores it in `window.__EXAMPLES__`: its steps packed (#55). */
+export function examplePayload(example: ExportInput): ViewerExample {
+  return {
+    schemaVersion: CURRENT_EXAMPLE_SCHEMA_VERSION,
+    title: example.title,
+    slug: example.slug,
+    language: example.language,
+    code: example.code,
+    packedSnapshots: packSnapshots(example.snapshots),
+    ...(example.stdin ? { stdin: example.stdin } : {}),
+    ...(example.error ? { error: example.error } : {}),
+  };
+}
+
+/**
  * Splice the example data into the viewer template by rewriting the contents
  * of the dedicated tutor-examples script block. The placeholder markers
  * inside that block are preserved so users can paste additional entries
@@ -66,18 +95,7 @@ export function buildExportHtml(template: string, example: ExportInput): string 
     throw new ExportTemplateError('Viewer template is missing the example placeholder markers.');
   }
 
-  const payload: ViewerExample = {
-    schemaVersion: CURRENT_EXAMPLE_SCHEMA_VERSION,
-    title: example.title,
-    slug: example.slug,
-    language: example.language,
-    code: example.code,
-    snapshots: example.snapshots,
-    ...(example.stdin ? { stdin: example.stdin } : {}),
-    ...(example.error ? { error: example.error } : {}),
-  };
-
-  const json = JSON.stringify(payload);
+  const json = scriptSafeJson(examplePayload(example));
   const newBody = [
     '',
     `      ${PLACEHOLDER_START}`,
@@ -90,6 +108,16 @@ export function buildExportHtml(template: string, example: ExportInput): string 
   ].join('\n');
 
   return template.slice(0, bodyStart) + newBody + template.slice(closeIdx);
+}
+
+/**
+ * About how many bytes the steps add to an exported file (#55): their packed
+ * table as the file writes it. The export dialog shows it when it opens, never
+ * while rendering, since it walks every step.
+ */
+export function exportedStepsBytes(snapshots: ExecutionSnapshot[]): number {
+  if (snapshots.length === 0) return 0;
+  return new Blob([scriptSafeJson(packSnapshots(snapshots))]).size;
 }
 
 /**

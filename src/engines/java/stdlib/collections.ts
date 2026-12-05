@@ -60,7 +60,7 @@ import { isExceptionClass, newException, exceptionMethod } from './exceptions';
 import { newScanner, scannerMethod, newStringTokenizer, tokenizerMethod } from './scanner';
 import { newRandom, randomMethod } from './random';
 import { FUNCTION_CLASSES, applyFunction, functionalMethod, isOptionalClass, optionalMethod } from './functional';
-import { isStreamClass, streamMethod, collectionStream } from './streams';
+import { isStreamClass, streamMethod, collectionStream, streamOf } from './streams';
 
 /** The collections' methods that take functions (#16). */
 const FUNCTIONAL_METHODS = new Set(['forEach', 'removeIf', 'replaceAll', 'computeIfAbsent', 'computeIfPresent', 'compute', 'merge']);
@@ -81,7 +81,7 @@ const MUTATORS = new Set([
   'poll', 'pollFirst', 'pollLast', 'remove', 'removeAll', 'retainAll', 'removeIf', 'removeFirst', 'removeLast',
   'removeFirstOccurrence', 'removeLastOccurrence', 'clear', 'set', 'sort', 'replaceAll',
   'put', 'putAll', 'putIfAbsent', 'replace', 'merge', 'compute', 'computeIfAbsent', 'computeIfPresent',
-  'pollFirstEntry', 'pollLastEntry', 'setValue',
+  'pollFirstEntry', 'pollLastEntry', 'setValue', 'putFirst', 'putLast',
 ]);
 
 // ── Errors ──
@@ -122,7 +122,7 @@ function modified(obj: JavaObject): void {
   state.modCount = (state.modCount ?? 0) + 1;
 }
 
-const viewTarget = (obj: JavaObject, ctx: StdlibContext) => builtinObject(obj.fields.get('__target__') ?? obj.fields.get('__unmodifiable__'), ctx);
+const viewTarget = (obj: JavaObject, ctx: StdlibContext) => builtinObject(obj.fields.get('__target__') ?? obj.fields.get('__unmodifiable__') ?? obj.fields.get('__reversed__'), ctx);
 
 /** The collection a view shows, through views of views; the collection itself if it isn't a view. */
 function rootOf(obj: JavaObject, ctx: StdlibContext): JavaObject {
@@ -265,6 +265,8 @@ export function immutableMap(keys: JavaValue[], values: JavaValue[], rejectDupli
  * that array: both are the same storage, so a change to either shows in the other.
  */
 export function fixedSizeList(array: JavaValue, ctx: StdlibContext): JavaValue {
+  const backing = array.kind === 'arrayRef' ? ctx.heap.get(array.heapId) : undefined;
+  if (backing && isJavaArray(backing)) backing.backsList = true;
   const heapId = ctx.allocObject('ArrayList', new Map<string, JavaValue>([['__data__', array]]));
   const list: JavaValue = { kind: 'objectRef', heapId, className: 'ArrayList' };
   stateOf(collOf(list, ctx)!.obj).restriction = 'fixedSize';
@@ -290,7 +292,7 @@ export function callInstanceMethod(
 ): JavaValue | undefined {
   if (ref.kind !== 'objectRef') return undefined;
   const cls = ref.className;
-  if (cls === 'Scanner') return scannerMethod(ref, method, ctx);
+  if (cls === 'Scanner') return scannerMethod(ref, method, args, ctx);
   if (cls === 'StringTokenizer') return tokenizerMethod(ref, method, args, ctx);
   if (cls === 'Random') return randomMethod(ref, method, args, ctx);
   if (cls === 'Comparator') return functionalMethod(ref, method, args, ctx) ?? comparatorMethod(ref, method, args, ctx);
@@ -300,7 +302,14 @@ export function callInstanceMethod(
     return functionalMethod(ref, method, args, ctx);
   }
   if (isStreamClass(cls)) return streamMethod(ref, method, args, ctx);
-  if (isOptionalClass(cls)) return optionalMethod(ref, method, args, ctx);
+  if (isOptionalClass(cls)) {
+    // Optional.stream() (Java 9, #75): its value, or nothing.
+    if (method === 'stream' && cls === 'Optional') {
+      const value = builtinObject(ref, ctx)?.fields.get('value');
+      return streamOf('ref', () => (value === undefined ? [] : [value]), 'Optional.stream()', ref, ctx);
+    }
+    return optionalMethod(ref, method, args, ctx);
+  }
   if (isExceptionClass(cls)) return exceptionMethod(ref, method, ctx);
   const c = collOf(ref, ctx);
   if (!c) return undefined;
@@ -310,6 +319,7 @@ export function callInstanceMethod(
     if (state?.restriction === 'immutable') throw unsupported();
     if (state?.snapshotOf) throw new StdlibError(`Changing the result of ${state.snapshotOf} isn't supported in JavaTutor yet, since it is a copy here, not a view`);
   }
+  if (c.obj.fields.has('__reversed__')) return reversedMethod(c, method, args);
   if (cls === 'MapEntry') return entryMethod(c, method, args);
   if (method === 'stream' && args.length === 0 && collectionElements(c.obj, ctx.heap)) return collectionStream(ref, ctx);
   if (FUNCTIONAL_METHODS.has(method)) {
@@ -343,6 +353,7 @@ function comparatorMethod(ref: JavaValue, method: string, args: JavaValue[], ctx
 /** Whether a collection contains a value, as its contains() decides: a hash or tree lookup for sets (and a map's keys), equals() for the rest. */
 function containsValue(c: Coll, v: JavaValue): boolean {
   if (c.obj.fields.has('__unmodifiable__')) return containsValue(collOf(c.obj.fields.get('__unmodifiable__'), c.ctx)!, v);
+  if (c.obj.fields.has('__reversed__')) return containsValue(collOf(c.obj.fields.get('__reversed__'), c.ctx)!, v);
   if (SET_LIKE.has(c.cls)) return setFind(c, v) >= 0;
   if (c.cls === 'KeySet') return mapFind(parentOf(c), v) >= 0;
   if (c.cls === 'EntrySet') return entryIndex(parentOf(c), v) >= 0;
@@ -624,6 +635,7 @@ function listMethod(c: Coll, method: string, args: JavaValue[]): JavaValue | und
     }
     case 'sort': requireChangeable(c, false); sortList(c, args[0]); return javaNull();
     case 'ensureCapacity': case 'trimToSize': return javaNull();
+    case 'reversed': return reversedView(c);
   }
   return collectionMethod(c, method, args);
 }
@@ -697,6 +709,7 @@ function dequeMethod(c: Coll, method: string, args: JavaValue[]): JavaValue | un
     case 'peekLast': return look(false, false);
     case 'element': case 'getFirst': return look(true, true);
     case 'getLast': return look(false, true);
+    case 'reversed': return reversedView(c);
     case 'removeFirstOccurrence': return removeOccurrence(false);
     case 'removeLastOccurrence': return removeOccurrence(true);
     case 'descendingIterator': return makeIterator(c, true);
@@ -896,6 +909,152 @@ function setMethod(c: Coll, method: string, args: JavaValue[]): JavaValue | unde
     const result = navigableSetMethod(c, c, data(c), method, args, i => setRemoveAt(c, i));
     if (result !== undefined) return result;
   }
+  if (c.cls === 'LinkedHashSet') {
+    const result = sequencedSetMethod(c, method, args);
+    if (result !== undefined) return result;
+  }
+  return collectionMethod(c, method, args);
+}
+
+/**
+ * Move the element (or entry) at index i of an insertion-ordered set or map
+ * to its front or end, its hash with it: addFirst/addLast of a
+ * LinkedHashSet, putFirst/putLast of a LinkedHashMap (#75).
+ */
+function moveTo(c: Coll, arrays: JavaValue[][], i: number, front: boolean): void {
+  const hashes = tableOf(c).hashes;
+  const last = arrays[0].length - 1;
+  if (i === (front ? 0 : last)) return;
+  for (const a of [...arrays, hashes] as unknown[][]) {
+    const [moved] = a.splice(i, 1);
+    if (front) a.unshift(moved);
+    else a.push(moved);
+  }
+  modified(c.obj);
+}
+
+/** A LinkedHashSet's SequencedSet methods (Java 21, #75): getFirst/getLast, removeFirst/removeLast, addFirst/addLast (moving an element already there), reversed(). */
+function sequencedSetMethod(c: Coll, method: string, args: JavaValue[]): JavaValue | undefined {
+  const els = data(c);
+  switch (method) {
+    case 'getFirst': case 'getLast':
+      if (!els.length) throw noSuchElement();
+      return els[method === 'getFirst' ? 0 : els.length - 1];
+    case 'removeFirst': case 'removeLast': {
+      if (!els.length) throw noSuchElement();
+      const i = method === 'removeFirst' ? 0 : els.length - 1;
+      const v = els[i];
+      setRemoveAt(c, i);
+      return v;
+    }
+    case 'addFirst': case 'addLast': {
+      const found = setFind(c, args[0]);
+      if (found < 0) setAdd(c, args[0]);
+      moveTo(c, [els], found < 0 ? els.length - 1 : found, method === 'addFirst');
+      return javaNull();
+    }
+    case 'reversed': return reversedView(c);
+  }
+  return undefined;
+}
+
+/** A LinkedHashMap's SequencedMap methods (Java 21, #75): the first and last entries (snapshots), polling them, putFirst/putLast, reversed(). */
+function sequencedMapMethod(c: Coll, method: string, args: JavaValue[]): JavaValue | undefined {
+  const ks = keysOf(c), vs = valuesOf(c);
+  const entryAt = (i: number) => (i >= 0 && i < ks.length ? immutableEntry(ks[i], vs[i], c.ctx) : javaNull());
+  switch (method) {
+    case 'firstEntry': return entryAt(0);
+    case 'lastEntry': return entryAt(ks.length - 1);
+    case 'pollFirstEntry': case 'pollLastEntry': {
+      if (!ks.length) return javaNull();
+      const i = method === 'pollFirstEntry' ? 0 : ks.length - 1;
+      const entry = entryAt(i);
+      mapRemoveAt(c, i);
+      return entry;
+    }
+    case 'putFirst': case 'putLast': {
+      // As put, then the entry moved to the front or the end, whether it was new or not.
+      const old = mapPut(c, args[0], args[1]);
+      moveTo(c, [ks, vs], mapFind(c, args[0]), method === 'putFirst');
+      return old;
+    }
+    case 'reversed': return reversedView(c);
+  }
+  return undefined;
+}
+
+// ── reversed() views (#75) ──
+
+/**
+ * `reversed()` of a list, a deque, a LinkedHashSet or a LinkedHashMap (Java
+ * 21's sequenced collections): a view of the collection backwards, always
+ * current (collectionElements and mapContents read it reversed). Reading
+ * works as on the collection; changing the collection through it isn't
+ * supported, and says so. A TreeSet's and TreeMap's are their descending
+ * views (copies, as descendingSet() and descendingMap() are).
+ */
+function reversedView(c: Coll): JavaValue {
+  // reversed() of a reversed view is the collection itself.
+  const target = c.obj.fields.get('__reversed__');
+  if (target) return target;
+  const heapId = c.ctx.allocObject(c.cls, new Map<string, JavaValue>([['__reversed__', c.ref]]));
+  return { kind: 'objectRef', heapId, className: c.cls };
+}
+
+function reversedMethod(c: Coll, method: string, args: JavaValue[]): JavaValue | undefined {
+  const { ctx } = c;
+  const target = collOf(c.obj.fields.get('__reversed__'), ctx)!;
+  if (method === 'reversed') return target.ref;
+  if (MUTATORS.has(method)) throw new StdlibError("Changing a collection through its reversed() view isn't supported in JavaTutor yet");
+  const map = mapContents(c.obj, ctx.heap);
+  if (map) {
+    // Copies stand in for the views of a reversed map's keys, values and entries.
+    const setOf = (items: JavaValue[], view: string) => {
+      const set = collOf(allocCollection('LinkedHashSet', [], 'Object', ctx), ctx)!;
+      stateOf(set.obj).table = newTable();
+      for (const e of items) setAdd(set, e);
+      return copyForView(set.ref, view, ctx);
+    };
+    switch (method) {
+      case 'firstEntry': return callInstanceMethod(target.ref, 'lastEntry', [], ctx);
+      case 'lastEntry': return callInstanceMethod(target.ref, 'firstEntry', [], ctx);
+      case 'size': return javaInt(map.keys.length);
+      case 'isEmpty': return javaBool(map.keys.length === 0);
+      case 'keySet': return setOf(map.keys, 'reversed().keySet()');
+      case 'values': return copyForView(allocCollection('ArrayList', map.values.slice(), 'Object', ctx), 'reversed().values()', ctx);
+      case 'entrySet': return setOf(map.keys.map((k, i) => immutableEntry(k, map.values[i], ctx)), 'reversed().entrySet()');
+      case 'forEach': return collectionFunctional(c.ref, 'forEach', args, true, ctx);
+      case 'toString': return javaString(text(c.ref, ctx));
+      case 'equals': return javaBool(valuesEqual(c.ref, args[0], ctx));
+      case 'hashCode': return javaInt(hashCodeOf(c.ref, ctx));
+    }
+    // get, getOrDefault, containsKey, containsValue: the same whichever way round.
+    return callInstanceMethod(target.ref, method, args, ctx);
+  }
+  const els = elements(c);
+  const n = els.length;
+  const end = (first: boolean, required: boolean) => {
+    if (!n) { if (required) throw noSuchElement(); return javaNull(); }
+    return els[first ? 0 : n - 1];
+  };
+  switch (method) {
+    case 'get': {
+      const i = javaValueToNumber(args[0]) | 0;
+      if (i < 0 || i >= n) throw failure('IndexOutOfBoundsException', `Index ${i} out of bounds for length ${n}`);
+      return els[i];
+    }
+    case 'getFirst': case 'element': return end(true, true);
+    case 'getLast': return end(false, true);
+    case 'peek': case 'peekFirst': return end(true, false);
+    case 'peekLast': return end(false, false);
+    case 'indexOf': return javaInt(indexOfValue(els, args[0], ctx));
+    case 'lastIndexOf':
+      for (let i = n - 1; i >= 0; i--) if (sameValue(els[i], args[0], ctx)) return javaInt(i);
+      return javaInt(-1);
+    case 'stream': return collectionStream(c.ref, ctx);
+    case 'forEach': return collectionFunctional(c.ref, 'forEach', args, false, ctx);
+    case 'subList': case 'descendingIterator': case 'listIterator': return undefined;
+  }
   return collectionMethod(c, method, args);
 }
 
@@ -979,7 +1138,17 @@ function navigableSetMethod(tree: Coll, owner: Coll, keys: JavaValue[], method: 
       const [start, end] = keyRange(tree, keys, method === 'headSet' ? 'head' : method === 'tailSet' ? 'tail' : 'sub', args);
       return copyForView(newTreeSet(comparatorOf(tree.ref, ctx), keys.slice(start, end), ctx), `${method}()`, ctx);
     }
-    case 'descendingSet': return copyForView(newTreeSet(reversedOrder(tree), keys.slice().reverse(), ctx), 'descendingSet()', ctx);
+    case 'descendingSet': case 'reversed': return copyForView(newTreeSet(reversedOrder(tree), keys.slice().reverse(), ctx), `${method}()`, ctx);
+    // SortedSet's sequenced methods (Java 21, #75); a sorted set can't put an element first or last.
+    case 'getFirst': case 'getLast': if (!keys.length) throw noSuchElement(); return keys[method === 'getFirst' ? 0 : keys.length - 1];
+    case 'removeFirst': case 'removeLast': {
+      if (!keys.length) throw noSuchElement();
+      const i = method === 'removeFirst' ? 0 : keys.length - 1;
+      const v = keys[i];
+      removeAt(i);
+      return v;
+    }
+    case 'addFirst': case 'addLast': throw unsupported();
     case 'descendingIterator': return makeIterator(owner, true);
     case 'comparator': return comparatorOf(tree.ref, ctx) ?? javaNull();
   }
@@ -1119,6 +1288,7 @@ function mapMethod(c: Coll, method: string, args: JavaValue[]): JavaValue | unde
     case 'equals': return javaBool(valuesEqual(c.ref, args[0], ctx));
     case 'hashCode': return javaInt(hashCodeOf(c.ref, ctx));
   }
+  if (c.cls === 'LinkedHashMap') return sequencedMapMethod(c, method, args);
   return c.cls === 'TreeMap' ? treeMapMethod(c, method, args) : undefined;
 }
 
@@ -1151,11 +1321,12 @@ function treeMapMethod(c: Coll, method: string, args: JavaValue[]): JavaValue | 
       setComparator(copy, comparatorOf(c.ref, ctx));
       return copyForView(copy.ref, `${method}()`, ctx);
     }
-    case 'descendingMap': {
+    case 'descendingMap': case 'reversed': {
       const copy = collOf(allocMap('TreeMap', ks.slice().reverse(), vs.slice().reverse(), ctx), ctx)!;
       setComparator(copy, reversedOrder(c));
-      return copyForView(copy.ref, 'descendingMap()', ctx);
+      return copyForView(copy.ref, `${method}()`, ctx);
     }
+    case 'putFirst': case 'putLast': throw unsupported();
     case 'descendingKeySet': return copyForView(newTreeSet(reversedOrder(c), ks.slice().reverse(), ctx), 'descendingKeySet()', ctx);
     case 'comparator': return comparatorOf(c.ref, ctx) ?? javaNull();
   }

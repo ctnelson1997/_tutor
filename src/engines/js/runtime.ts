@@ -150,6 +150,7 @@ var LIMIT_MESSAGES = {
   steps: 'Stopped after ' + MAX_SNAPSHOTS + ' steps, the most that can be shown. Your code may contain an infinite loop.',
   loop: 'Infinite loop detected (a loop ran ' + MAX_SILENT_ITERATIONS + ' times without a step)',
   output: 'Stopped after ' + MAX_CONSOLE_LINES + ' lines of output, the most that can be shown.',
+  outputChars: 'Stopped after ' + MAX_CONSOLE_CHARS + ' characters of output, the most that can be shown.',
 };
 var CLOSED_MESSAGE = 'The program called close(), which ends the worker: nothing after it runs.';
 
@@ -218,6 +219,56 @@ function outputOf(snap) {
   if (stderrUsed) snap.console = $slice(consoleLines, 0);
   if (nextLabel) { snap.label = nextLabel; nextLabel = null; }
   return snap;
+}
+
+// ── The reply as posted (#56) ──
+// A step's stdout holds all the output so far, and the reply's structured
+// clone would copy each line once for every later step (a 2,500-line loop
+// posted 230 MB). Posted, each step's stdout and console are what changed
+// since the step before, [keep, ...added], as postedOutput.ts's postOutput
+// writes them; the executor rebuilds the lists (receiveOutput).
+var NO_LINES = [];
+function outputChange(prev, next) {
+  var n = prev.length < next.length ? prev.length : next.length;
+  var keep = 0;
+  if (prev === next) keep = n;
+  else while (keep < n && prev[keep] === next[keep]) keep++;
+  var change = [keep];
+  for (var i = keep; i < next.length; i++) $push(change, next[i]);
+  return change;
+}
+function postable(msg) {
+  if (msg.type !== 'result' || msg.snapshots.length === 0) return msg;
+  var stdoutChanges = [], consoleChanges = [], anyConsole = false, posted = [];
+  var prevStdout = [], prevConsole = [];
+  for (var i = 0; i < msg.snapshots.length; i++) {
+    var snap = msg.snapshots[i];
+    $push(stdoutChanges, outputChange(prevStdout, snap.stdout));
+    prevStdout = snap.stdout;
+    if (snap.console) {
+      anyConsole = true;
+      $push(consoleChanges, outputChange(prevConsole, snap.console));
+      prevConsole = snap.console;
+    } else {
+      $push(consoleChanges, null);
+      prevConsole = [];
+    }
+    // no prototype: nothing the program put on Object.prototype runs
+    var copy = ObjectCreate(null);
+    var keys = ObjectKeys(snap);
+    for (var k = 0; k < keys.length; k++) if (keys[k] !== 'console') copy[keys[k]] = snap[keys[k]];
+    copy.stdout = NO_LINES;
+    $push(posted, copy);
+  }
+  var output = ObjectCreate(null);
+  output.stdout = stdoutChanges;
+  if (anyConsole) output.console = consoleChanges;
+  var reply = ObjectCreate(null);
+  reply.type = 'result';
+  reply.snapshots = posted;
+  reply.output = output;
+  if (msg.error) reply.error = msg.error;
+  return reply;
 }
 
 // The Global frame shows each top-level name's current value at every step,
@@ -322,6 +373,14 @@ function drawObject(obj, heapId, ctx) {
   }
   if (kind === 'map') {
     // The first 50 entries (and how many more), read from the map itself, not its forEach (#88, #93).
+    // Each entry's key text tells it apart (#57): a string quoted as Node writes it, so 1, '1' and 1n are three keys.
+    var mapKeyText = function (k, keyValue) {
+      if (keyValue.type === 'ref') return '#' + keyValue.heapId;
+      if (typeof k === 'symbol') return symbolToString(k);
+      if (typeof k === 'string') return "'" + k + "'";
+      if (typeof k === 'bigint') return String(k) + 'n';
+      return String(k);
+    };
     var mapIterator = mapEntries(obj);
     for (var m = 0; m < 50; m++) {
       var entry = mapIteratorNext(mapIterator);
@@ -330,7 +389,7 @@ function drawObject(obj, heapId, ctx) {
       // The key is drawn as a value too, so an object key is a reference to its object (#48).
       var keyValue = serializeValue(k, ctx);
       $push(properties, {
-        key: keyValue.type === 'ref' ? '#' + keyValue.heapId : typeof k === 'symbol' ? symbolToString(k) : String(k),
+        key: mapKeyText(k, keyValue),
         keyValue: keyValue,
         value: serializeValue(entry.value[1], ctx),
       });
@@ -818,6 +877,12 @@ if (typeof hostAddEventListener === 'function') {
 // Network requests in flight (#92): the event loop waits for them, up to the time budget.
 var pendingIO = 0;
 
+// Messages the program posted on ports of its own (a MessageChannel), and how many of them the event loop
+// has waited for: nothing orders their delivery with the runtime's own hops (on Linux, under Node, both hops
+// can come first), so before ending the run it gives them a moment, once per batch posted.
+var portPosts = 0, portPostsWaited = 0;
+var PORT_GRACE_MS = 50;
+
 // Run a function in a new task, once the current one's microtasks have run.
 var hop = (function () {
   if (typeof HostMessageChannel === 'function') {
@@ -848,7 +913,16 @@ function eventLoop(done) {
       hostSetTimeout(tick, 4);
       return;
     }
-    if (!t) { finalStep(); return finish(); }
+    if (!t) {
+      // A message to a port of the program's may still be on its way: its handler's steps and exception belong to the run.
+      if (portPosts > portPostsWaited) {
+        portPostsWaited = portPosts;
+        hostSetTimeout(tick, PORT_GRACE_MS);
+        return;
+      }
+      finalStep();
+      return finish();
+    }
     virtualNow = t.due;
     if (t.interval !== null) { t.due = virtualNow + t.interval; t.seq = ++timerSeq; }
     else clearTimer(t.id);
@@ -1020,6 +1094,17 @@ define(HostPromise.prototype, 'then', nativeLooking(function then(onFulfilled, o
 }));
 defineGlobal('Promise', TrackedPromise);
 
+// The program's posts on its own ports, counted for the event loop (portPosts). The runtime's hops post through
+// the method as it was before this (uncurried in hop), so they aren't counted.
+var HostMessagePort = global.MessagePort;
+if (typeof HostMessagePort === 'function' && HostMessagePort.prototype && typeof HostMessagePort.prototype.postMessage === 'function') {
+  var hostPortPost = HostMessagePort.prototype.postMessage;
+  define(HostMessagePort.prototype, 'postMessage', nativeLooking({ postMessage: function (message) {
+    portPosts++;
+    return ReflectApply(hostPortPost, this, arguments);
+  } }.postMessage));
+}
+
 // Requests in flight keep the event loop waiting (#92): fetch, and reading a response's body.
 function trackIO(start) {
   pendingIO++;
@@ -1132,25 +1217,35 @@ function prepareStackTrace(error, sites) {
 
 // The program's console prints as Node does (inspect.ts). Each call's text
 // becomes lines on its stream: log, info, debug, dir, table, count, group and
-// time write to stdout; warn, error, trace and assert to stderr. At most
-// MAX_CONSOLE_LINES lines and MAX_CONSOLE_CHARS characters, then the run stops (#91).
+// time write to stdout; warn, error, trace and assert to stderr. Output past
+// MAX_CONSOLE_LINES lines or MAX_CONSOLE_CHARS characters is cut off, and the
+// run stops there (#91; JavaTutor and PyTutor stop at the same cap, #56).
 ${CONSOLE_SOURCE}
 __tutorFormat__.hooks.now = function () { return (perfNow !== null ? perfNow(hostPerformance) : DateNow()) + virtualNow; };
 __tutorFormat__.hooks.promiseState = function (p) { return promiseStates.get(p); };
 __tutorFormat__.hooks.proxyTarget = function (v) { return proxyTargets.has(v) ? proxyTargets.get(v) : undefined; };
 function write(stream, text) {
   if (stopReason !== null) throw STOP;
+  if (stream === 'stderr') stderrUsed = true;
   var lines = $split(String(text), '\n');
   for (var i = 0; i < lines.length; i++) {
+    // Output past the cap is cut off there, and the run stops (as JavaTutor's and PyTutor's, #56).
+    if (consoleLines.length >= MAX_CONSOLE_LINES) stop('output');
     var line = lines[i];
-    if (outputChars + line.length > MAX_CONSOLE_CHARS) line = $slice(line, 0, MAX_CONSOLE_CHARS - outputChars);
+    var room = MAX_CONSOLE_CHARS - outputChars;
+    if (line.length > room) {
+      if (room > 0) {
+        line = $slice(line, 0, room);
+        outputChars += room;
+        $push(consoleLines, { text: line, stream: stream });
+        if (stream === 'stdout') $push(stdout, line);
+      }
+      stop('outputChars');
+    }
     outputChars += line.length;
     $push(consoleLines, { text: line, stream: stream });
     if (stream === 'stdout') $push(stdout, line);
-    if (consoleLines.length >= MAX_CONSOLE_LINES || outputChars >= MAX_CONSOLE_CHARS) break;
   }
-  if (stream === 'stderr') stderrUsed = true;
-  if (consoleLines.length >= MAX_CONSOLE_LINES || outputChars >= MAX_CONSOLE_CHARS) stop('output');
 }
 var programConsole = __makeConsole__(write);
 $forEach(ObjectKeys(programConsole), function (name) { if (typeof programConsole[name] === 'function') nativeLooking(programConsole[name]); });
@@ -1168,6 +1263,6 @@ $forEach(ObjectKeys(exposed), function (name) {
   ObjectDefineProperty(global, name, { value: exposed[name], writable: false, configurable: true, enumerable: false });
 });
 
-return { runResult: runResult, eventLoop: eventLoop };
+return { runResult: runResult, eventLoop: eventLoop, postable: postable };
 })()`;
 }

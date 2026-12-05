@@ -1,0 +1,36 @@
+# Lint, type-check, build all three sites and their viewers, and run every
+# test suite (#60): the differential corpora run against their committed
+# goldens, so no JDK, CPython or particular browser is needed. Node 24.21.0
+# exactly: the Node goldens were recorded with Node 24 (V8's own messages are
+# compared), and some suites compare with the running Node itself
+# (inspect.test.ts with util.inspect, which 24.22 changed: a Map subclass
+# named CountingMap prints with a [Map] tag there).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.21.0
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      # tsc -b, then each language's site and viewer (each main build empties docs/)
+      - run: npm run build:all
+      # the export integration test reads docs/viewer-js.html
+      - run: npm run build:viewer:js
+      # PyTutor's behavior comparison runs the tracer under a system python: CPython 3.12, as Pyodide's
+      # (the runner's own is newer, and the tracer isn't written for it)
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm test

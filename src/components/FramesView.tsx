@@ -32,7 +32,7 @@ function ValueDisplay({ value }: { value: RuntimeValue }) {
   const color = colorMap[value.type] || '#333';
 
   return (
-    <span style={{ color, fontFamily: 'monospace', fontSize: '0.85rem' }}>
+    <span className="primitive-value" style={{ color, fontFamily: 'monospace', fontSize: '0.85rem' }}>
       {primitiveText(value)}
     </span>
   );

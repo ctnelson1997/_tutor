@@ -7,13 +7,16 @@
  *
  * Protocol:
  *   Main → Worker:  { type: 'init', tracerCode }      → load Pyodide and the tracer, take the snapshot
- *   Main → Worker:  { type: 'run', source, stdin }    → run a program, input() reading stdin
+ *   Main → Worker:  { type: 'run', id, source, stdin } → run a program, input() reading stdin
  *   Worker → Main:  { type: 'ready' }                 → ready to run
- *   Worker → Main:  { type: 'result', snapshots, error? } (a syntax error: no steps, a compile error) or { type: 'error', message }
+ *   Worker → Main:  { type: 'error', message }        → loading failed
+ *   Worker → Main:  { type: 'reply', id, message }    → a run's result, with the run's id (#58): message is
+ *                   { type: 'result', snapshots, error? } (a syntax error: no steps, a compile error) or { type: 'error', message }
  */
 import { installSetImmediate } from './immediate';
 import { PYODIDE_VERSION } from './run';
 import { PySession, type SessionPyodide } from './session';
+import { postOutput } from '../postedOutput';
 
 // Worker globals — typed loosely to avoid needing the WebWorker lib
 // (this file is compiled under the app's tsconfig which uses DOM lib)
@@ -56,15 +59,17 @@ _self.onmessage = async (e: MessageEvent) => {
   }
 
   if (data.type === 'run') {
+    const reply = (message: unknown) => _self.postMessage({ type: 'reply', id: data.id, message });
     if (!session) {
-      _self.postMessage({ type: 'error', message: 'Python engine not loaded yet.' });
+      reply({ type: 'error', message: 'Python engine not loaded yet.' });
       return;
     }
     try {
-      _self.postMessage(await session.run(data.source, { stdin: data.stdin ?? '' }));
+      // each line of output once, not once per step after it (#56)
+      reply(postOutput(await session.run(data.source, { stdin: data.stdin ?? '' })));
     } catch (err) {
       // Making a fresh interpreter failed: with no snapshot, a full load needs the network.
-      _self.postMessage({ type: 'error', message: loadFailure(err) });
+      reply({ type: 'error', message: loadFailure(err) });
     }
     return;
   }

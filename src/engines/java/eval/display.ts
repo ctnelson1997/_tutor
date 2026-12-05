@@ -180,14 +180,125 @@ function drawEntry(id: string, entry: JavaHeapEntry, heap: Heap): HeapObject {
 export class HeapDrawing {
   private readonly heap: Heap;
   private readonly cache = new Map<string, { shows: JavaValue[]; drawn: HeapObject }>();
+  /** The last step's heap: the evaluator's heap version and the frames' references it was drawn for, the ids of its objects, and where each is in it (#98). */
+  private last?: { version: number; roots: string[]; ids: ReadonlySet<string>; objects: HeapObject[]; index?: Map<string, number> };
+  /**
+   * The objects reachable from each object a frame referred to (`of`), and
+   * the unions of several (`unions`, keyed by their roots), found while the
+   * heap version was `version`: no reference between objects has changed
+   * since, so they are still what they were (#98).
+   */
+  private readonly closures = { version: -1, of: new Map<string, ReadonlySet<string>>(), unions: new Map<string, ReadonlySet<string>>() };
+  /** The objects drawn for the step being recorded (a walk draws them, and then they are put in order). */
+  private readonly drawnNow = new Map<string, HeapObject>();
 
   constructor(heap: Heap) {
     this.heap = heap;
   }
 
-  /** The heap objects a step shows (see reachableHeap). */
-  reachable(callStack: StackFrame[]): HeapObject[] {
-    return reachableHeap(callStack, this.heap, (id, entry) => this.draw(id, entry));
+  /**
+   * The heap objects a step shows, those reachable from its frames (see
+   * reachableHeap), without walking the live heap at every step (#98: 3,000
+   * objects and 5,000 steps took 2.5 s, walking them all at each). While no
+   * reference between objects changes (the evaluator's `version`), what an
+   * object reaches stays the same: a step whose frames refer to the same
+   * objects shows the last step's, the ones `written` since (a number or a
+   * string stored in a field or an element) drawn again; one whose frames
+   * refer to others (a loop's variable moving along a list, a call's
+   * parameters) reaches what those objects reach, found once (`closures`),
+   * and a variable referring to an object another one reaches adds nothing.
+   * A step then costs what its frames hold and what it changed.
+   */
+  reachable(callStack: StackFrame[], version: number, written: ReadonlySet<string>): HeapObject[] {
+    const roots: string[] = [];
+    for (const frame of callStack) {
+      for (const v of frame.variables) if (v.value.type === 'ref') roots.push(v.value.heapId);
+      if (frame.thisArg?.type === 'ref') roots.push(frame.thisArg.heapId);
+    }
+    const last = this.last;
+    if (last && last.version === version && sameIds(last.roots, roots)) return this.rewritten(last, written);
+    this.drawnNow.clear();
+    const ids = this.reachableIds(roots, version);
+    if (last && last.version === version && sameSet(last.ids, ids)) {
+      last.roots = roots;
+      return this.rewritten(last, written);
+    }
+    // In creation order: the heap holds its objects so (ids count up, and none is removed); walking it beats sorting once a step shows a good part of it.
+    const order = ids.size * 8 < this.heap.size ? [...ids].sort((a, b) => Number(a) - Number(b)) : [...this.heap.keys()].filter(id => ids.has(id));
+    const objects = order.map(id => this.drawnNow.get(id) ?? this.draw(id, this.heap.get(id)!));
+    this.drawnNow.clear();
+    this.last = { version, roots, ids, objects };
+    return objects;
+  }
+
+  /** The last step's objects, those written since drawn again. */
+  private rewritten(last: NonNullable<HeapDrawing['last']>, written: ReadonlySet<string>): HeapObject[] {
+    if (written.size === 0) return last.objects;
+    const index = (last.index ??= new Map(last.objects.map((o, i) => [o.id, i])));
+    let objects = last.objects;
+    for (const id of written) {
+      const i = index.get(id);
+      if (i === undefined) continue; // not shown: garbage
+      const drawn = this.draw(id, this.heap.get(id)!);
+      if (drawn === objects[i]) continue;
+      if (objects === last.objects) objects = objects.slice();
+      objects[i] = drawn;
+    }
+    return objects;
+  }
+
+  /**
+   * The ids of the objects reachable from `roots` at heap version `version`:
+   * the union of what each root reaches, a root another one reaches (the
+   * list's element, the next node) adding nothing, so the roots whose
+   * objects were found at this version are taken first.
+   */
+  private reachableIds(roots: readonly string[], version: number): ReadonlySet<string> {
+    const c = this.closures;
+    if (c.version !== version) {
+      c.version = version;
+      c.of.clear();
+      c.unions.clear();
+    }
+    const unique = [...new Set(roots)].filter(id => this.heap.has(id));
+    const known = unique.filter(id => c.of.has(id));
+    const sets: ReadonlySet<string>[] = [];
+    const used: string[] = [];
+    for (const id of known.length === 0 ? unique : [...known, ...unique.filter(r => !c.of.has(r))]) {
+      if (sets.some(s => s.has(id))) continue;
+      let set = c.of.get(id);
+      if (!set) c.of.set(id, (set = this.walk(id)));
+      sets.push(set);
+      used.push(id);
+    }
+    if (sets.length === 1) return sets[0];
+    const key = used.join(' ');
+    let union = c.unions.get(key);
+    if (!union) {
+      const all = new Set<string>();
+      for (const s of sets) for (const id of s) all.add(id);
+      c.unions.set(key, (union = all));
+    }
+    return union;
+  }
+
+  /** The ids of the objects reachable from one, following the references each is drawn with. */
+  private walk(root: string): Set<string> {
+    const ids = new Set([root]);
+    const pending = [root];
+    while (pending.length > 0) {
+      const id = pending.pop()!;
+      let drawn = this.drawnNow.get(id);
+      if (!drawn) this.drawnNow.set(id, (drawn = this.draw(id, this.heap.get(id)!)));
+      for (const p of drawn.properties) {
+        const v = p?.value;
+        if (v?.type === 'ref' && !ids.has(v.heapId) && this.heap.has(v.heapId)) {
+          ids.add(v.heapId);
+          pending.push(v.heapId);
+        }
+      }
+    }
+    return ids;
   }
 
   /** Keep the objects a step was recorded with, as the sharer gave them back. */
@@ -196,6 +307,7 @@ export class HeapDrawing {
       const cached = this.cache.get(obj.id);
       if (cached) cached.drawn = obj;
     }
+    if (this.last) this.last.objects = objects;
   }
 
   private draw(id: string, entry: JavaHeapEntry): HeapObject {
@@ -228,6 +340,19 @@ export class HeapDrawing {
     if (map) return map.keys.some(k => k.kind === 'objectRef' || k.kind === 'arrayRef') ? undefined : [...map.keys, ...map.values];
     return collectionElements(entry, this.heap);
   }
+}
+
+function sameIds(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  if (a === b) return true;
+  if (a.size !== b.size) return false;
+  for (const id of b) if (!a.has(id)) return false;
+  return true;
 }
 
 function sameValues(a: readonly JavaValue[], b: readonly JavaValue[]): boolean {

@@ -474,4 +474,6 @@ export interface BProgram {
   /** The first class declaring `static void main(String[])`. */
   entry?: ClassSymbol;
   main?: MethodSymbol;
+  /** Without one, why `java` wouldn't run the program, in its launcher's words (#74). */
+  noMain?: string;
 }

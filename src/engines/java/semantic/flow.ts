@@ -36,6 +36,11 @@ interface State {
   da: Assigned;
   /** Possibly assigned: for final variables assigned twice. */
   pa: Set<LocalSymbol | FieldSymbol>;
+  /**
+   * Analyzed after an unreachable statement, as if it could run (javac's
+   * `Liveness.RECOVERY`, #74): a method ending so isn't missing a return.
+   */
+  recovery?: true;
 }
 
 interface Jump {
@@ -63,20 +68,26 @@ interface Lib {
 
 const dead = (): State => ({ da: 'dead', pa: new Set() });
 
+/** Statements whose completion javac works out afresh (AliveAnalyzer): one recovering from an unreachable statement ends recovered. */
+const FRESH_LIVENESS = new Set<B.BStmt['kind']>(['If', 'While', 'For', 'ForEach', 'SwitchStmt', 'Try']);
+
 function copy(s: State): State {
-  return { da: s.da === 'dead' ? 'dead' : new Set(s.da), pa: new Set(s.pa) };
+  return { da: s.da === 'dead' ? 'dead' : new Set(s.da), pa: new Set(s.pa), ...(s.recovery ? { recovery: true } : {}) };
 }
 
 function join(...states: State[]): State {
   let da: Assigned = 'dead';
   const pa = new Set<LocalSymbol | FieldSymbol>();
+  // Recovering only if every path that gets here is (javac's Liveness.or).
+  let recovery = true;
   for (const s of states) {
     for (const x of s.pa) pa.add(x);
     if (s.da === 'dead') continue;
+    if (!s.recovery) recovery = false;
     if (da === 'dead') da = new Set(s.da);
     else for (const x of da) if (!s.da.has(x)) da.delete(x);
   }
-  return { da, pa };
+  return da !== 'dead' && recovery ? { da, pa, recovery } : { da, pa };
 }
 
 function isSubclass(sym: ClassSymbol, target: ClassSymbol): boolean {
@@ -116,11 +127,11 @@ class Flow {
     this.source = source;
   }
 
-  private error(message: string, range: A.Range): void {
+  private error(message: string, range: A.Range, attribution = false): void {
     const key = `${range.start}:${message}`;
     if (this.reported.has(key)) return;
     this.reported.add(key);
-    this.diagnostics.push({ kind: 'error', message, range });
+    this.diagnostics.push({ kind: 'error', message, range, ...(attribution ? { attribution } : {}) });
   }
 
   program(p: B.BProgram): Diagnostic[] {
@@ -201,7 +212,7 @@ class Flow {
       if (afterInit) s = copyWith(s, afterInit);
     }
     const end = this.stmt(m.body, s);
-    if (end.da !== 'dead' && !sym.isConstructor && sym.returnType.tag !== 'void' && !isLoose(sym.returnType)) {
+    if (end.da !== 'dead' && !end.recovery && !sym.isConstructor && sym.returnType.tag !== 'void' && !isLoose(sym.returnType)) {
       this.error('missing return statement', endOf(m.body.range));
     }
     this.initializing = undefined;
@@ -212,6 +223,12 @@ class Flow {
   // ── Statements ──
 
   private stmt(st: B.BStmt, s: State): State {
+    const end = this.statement(st, s);
+    // javac works out afresh whether an if, a loop, a switch or a try completes: recovery ends there (#74).
+    return end.recovery && FRESH_LIVENESS.has(st.kind) ? { da: end.da, pa: end.pa } : end;
+  }
+
+  private statement(st: B.BStmt, s: State): State {
     switch (st.kind) {
       case 'Block': return this.block(st.statements, s);
       case 'LocalDecl': {
@@ -354,7 +371,7 @@ class Flow {
    */
   private reachable(branch: State, before: State): State {
     if (branch.da !== 'dead' || before.da === 'dead') return branch;
-    return { da: new Set([...before.da, ...this.ownLocals]), pa: new Set(branch.pa) };
+    return { da: new Set([...before.da, ...this.ownLocals]), pa: new Set(branch.pa), ...(before.recovery ? { recovery: true } : {}) };
   }
 
   private block(statements: B.BStmt[], s: State): State {
@@ -362,11 +379,12 @@ class Flow {
     let live = s;
     let reported = false;
     for (const st of statements) {
-      if (cur.da === 'dead' && !reported && st.kind !== 'Empty') {
-        // The first statement that can't be reached; the rest is analyzed as if it could be.
+      if (cur.da === 'dead' && st.kind !== 'Empty' && !(live.da === 'dead' && reported)) {
+        // A statement that can't be reached; what follows is analyzed as if it could be (javac's Liveness.RECOVERY, #74),
+        // with every variable assigned, as javac has them in dead code, until something ends it again.
         this.error('unreachable statement', st.range);
         reported = true;
-        cur = copy(live);
+        if (live.da !== 'dead') cur = { da: new Set([...live.da, ...this.ownLocals]), pa: new Set(live.pa), recovery: true };
       }
       if (cur.da !== 'dead') live = cur;
       cur = this.stmt(st, cur);
@@ -568,7 +586,9 @@ class Flow {
     if (t.kind === 'Local') {
       const local = t.local;
       if (local.isFinal) {
-        if (local.kind === 'param') this.error(`final parameter ${local.name} may not be assigned`, range);
+        // javac's words (#74): a catch parameter is a parameter, and a for-each variable is assigned at each iteration.
+        if (local.kind === 'param' || local.kind === 'catch') this.error(`final parameter ${local.name} may not be assigned`, range);
+        else if (local.kind === 'foreach') this.error(`variable ${local.name} might already have been assigned`, range);
         else if (local.kind !== 'local' || local.hasInit) this.error(`cannot assign a value to final variable ${local.name}`, range);
         else if ((this.loopDepthOf.get(local) ?? 0) < this.loopDepth) this.error(`variable ${local.name} might be assigned in loop`, range);
         else if (s.pa.has(local)) this.error(`variable ${local.name} might already have been assigned`, range);
@@ -585,7 +605,7 @@ class Flow {
   private assignField(f: FieldSymbol, s: State, range: A.Range, throughThis: boolean): State {
     if (f.isFinal && f.name !== 'this$0' && !f.name.startsWith('val$')) {
       const allowed = this.initializing && this.initializing.cls === f.owner && this.initializing.isStatic === f.isStatic && throughThis && this.isBlankFinalOrInit(f);
-      if (!allowed) this.error(`cannot assign a value to final variable ${f.name}`, range);
+      if (!allowed) this.error(`cannot assign a value to ${f.isStatic ? 'static final' : 'final'} variable ${f.name}`, range);
       else if (s.pa.has(f)) this.error(`variable ${f.name} might already have been assigned`, range);
       else if (this.loopDepth > 0) this.error(`variable ${f.name} might be assigned in loop`, range);
     }
@@ -620,7 +640,8 @@ class Flow {
       if (e.body.kind === 'Block') {
         const end = this.stmt(e.body as B.BBlock, start);
         if (end.da !== 'dead' && e.sam.returnType.tag !== 'void' && hasValueReturn(e.body as B.BBlock)) {
-          this.error('incompatible types: bad return type in lambda expression\n    missing return value', e.range);
+          // javac finds it while attributing the lambda, and then doesn't analyze the flow (#74).
+          this.error('incompatible types: bad return type in lambda expression\n    missing return value', e.range, true);
         }
       } else {
         this.expr(e.body as B.BExpr, start);

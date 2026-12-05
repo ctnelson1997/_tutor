@@ -1,0 +1,38 @@
+{
+ "console": [
+  {
+   "stream": "stdout",
+   "text": "12.57 open Ada"
+  }
+ ],
+ "calls": [
+  {
+   "method": "log",
+   "args": [
+    "str:12.57",
+    "str:open",
+    "str:Ada"
+   ]
+  }
+ ],
+ "uncaught": [],
+ "endless": false,
+ "pendingTimers": false,
+ "compileError": null,
+ "executedLines": [
+  2,
+  3,
+  5,
+  7,
+  8
+ ],
+ "statementRuns": 5,
+ "functionCalls": 1,
+ "finalGlobals": {
+  "π": "num:3.14159",
+  "café": "str:open",
+  "área": "fn:área",
+  "名前": "str:Ada"
+ },
+ "sourceSha256": "9d3f566d4b6b3debca1a853aac765cca6e08745f6f8a7c558416af3acbca6819"
+}

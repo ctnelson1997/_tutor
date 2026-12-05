@@ -6,8 +6,10 @@
  *   2. Through the tracer script (also via subprocess) which emits JSON
  *      snapshots; we compare the last snapshot's stdout.
  *
- * Requires a `python` (3.10+) interpreter on PATH. If Python is missing,
- * the whole suite is skipped (so CI without Python passes cleanly).
+ * Requires a `python` 3.10 to 3.12 on PATH: the tracer is written for
+ * Pyodide's CPython 3.12 (3.13 changed what a frame's f_locals is, and 3.14
+ * removed asyncio's BaseDefaultEventLoopPolicy, which its event loop
+ * subclasses). Without one the whole suite is skipped; CI installs 3.12.
  *
  * Add a case here whenever you find a tracer bug from real-world Python
  * code — this is the suite that catches semantic regressions across the
@@ -24,15 +26,21 @@ import { decodeReply } from '../run';
 let PYTHON: string | null = null;
 let TMP: string;
 
-const PYTHON_AVAILABLE =
-  spawnSync('python', ['--version']).status === 0 ||
-  spawnSync('python3', ['--version']).status === 0;
+/** `python` or `python3`, if it is CPython 3.10 to 3.12. */
+function findPython(): string | null {
+  for (const cmd of ['python', 'python3']) {
+    const r = spawnSync(cmd, ['-c', 'import sys; print(sys.version_info[0] * 100 + sys.version_info[1])'], { encoding: 'utf-8' });
+    const version = r.status === 0 ? Number(r.stdout.trim()) : 0;
+    if (version >= 310 && version <= 312) return cmd;
+  }
+  return null;
+}
+
+const FOUND_PYTHON = findPython();
+const PYTHON_AVAILABLE = FOUND_PYTHON !== null;
 
 beforeAll(() => {
-  for (const cmd of ['python', 'python3']) {
-    const r = spawnSync(cmd, ['--version'], { encoding: 'utf-8' });
-    if (r.status === 0) { PYTHON = cmd; break; }
-  }
+  PYTHON = FOUND_PYTHON;
   TMP = mkdtempSync(join(tmpdir(), 'pytutor-'));
 });
 

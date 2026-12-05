@@ -48,6 +48,17 @@ function nodes(n: CstNode, key: string): CstNode[] {
   return (n.children[key] ?? []).filter(isNode);
 }
 
+/** A method or field outside any class: Java 21's unnamed classes, a preview feature javac refuses (#74). */
+export const OUTSIDE_A_CLASS = 'Methods and fields outside a class';
+
+/** Where javac reports a member outside a class: its type (or `void`), after its annotations and modifiers. */
+function memberType(t: CstNode): CstNode | undefined {
+  const field = node(t, 'fieldDeclaration');
+  if (field) return node(field, 'unannType');
+  const header = node(node(t, 'methodDeclaration') ?? t, 'methodHeader');
+  return header && (node(header, 'typeParameters') ? header : node(header, 'result'));
+}
+
 function node(n: CstNode, key: string): CstNode | undefined {
   return nodes(n, key)[0];
 }
@@ -177,7 +188,7 @@ class Converter {
       const iface = node(t, 'interfaceDeclaration');
       if (cls) types.push(this.classDeclaration(cls));
       else if (iface) types.push(this.interfaceDeclaration(iface));
-      else if (!has(t, 'Semicolon')) types.push(this.unsupported('Methods and fields outside a class', t));
+      else if (!has(t, 'Semicolon')) types.push(this.unsupported(OUTSIDE_A_CLASS, memberType(t) ?? t));
     }
     return {
       kind: 'CompilationUnit',

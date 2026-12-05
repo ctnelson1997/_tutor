@@ -72,12 +72,14 @@ export class SnapshotSharer {
   share(next: ExecutionSnapshot): ExecutionSnapshot {
     const previous = this.previous;
     const callStack = shareArray(previous?.callStack, next.callStack, shareFrame);
-    const heap = shareArray(previous?.heap, next.heap, (_old, obj) => {
+    const heap = shareArray(previous?.heap, next.heap, (old, obj) => {
+      // The very object the step before had here: already its id's last version.
+      if (old === obj) return obj;
       const shared = shareHeapObject(this.heap.get(obj.id), obj);
       this.heap.set(obj.id, shared);
       return shared;
     });
-    const stdout = previous && previous.stdout.length === next.stdout.length && previous.stdout.every((line, i) => line === next.stdout[i])
+    const stdout = previous && (previous.stdout === next.stdout || (previous.stdout.length === next.stdout.length && previous.stdout.every((line, i) => line === next.stdout[i])))
       ? previous.stdout : next.stdout;
     const console = next.console && shareArray(previous?.console, next.console, shareConsoleLine);
     const shared = callStack === next.callStack && heap === next.heap && stdout === next.stdout && console === next.console

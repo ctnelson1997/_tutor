@@ -1,0 +1,49 @@
+{
+ "console": [
+  {
+   "stream": "stdout",
+   "text": "waiting"
+  },
+  {
+   "stream": "stdout",
+   "text": "one second later"
+  },
+  {
+   "stream": "stdout",
+   "text": "five seconds later"
+  }
+ ],
+ "calls": [
+  {
+   "method": "log",
+   "args": [
+    "str:waiting"
+   ]
+  },
+  {
+   "method": "log",
+   "args": [
+    "str:one second later"
+   ]
+  },
+  {
+   "method": "log",
+   "args": [
+    "str:five seconds later"
+   ]
+  }
+ ],
+ "uncaught": [],
+ "endless": false,
+ "pendingTimers": false,
+ "compileError": null,
+ "executedLines": [
+  2,
+  3,
+  4
+ ],
+ "statementRuns": 3,
+ "functionCalls": 2,
+ "finalGlobals": {},
+ "sourceSha256": "fef6e0ad5ab7e5b935f044dd12af782a14cc91c476689da86926bbfafed2c9e8"
+}

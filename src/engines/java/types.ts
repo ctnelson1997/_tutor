@@ -51,6 +51,8 @@ export type JavaValue = JavaPrimitive | JavaString | JavaNull | JavaArrayRef | J
 export interface JavaArray {
   elementType: JavaType;
   elements: JavaValue[];
+  /** A library list's storage as well (Arrays.asList of the program's array): a write to it changes the list's drawing too (#98). */
+  backsList?: true;
 }
 
 export interface JavaObject {
@@ -89,6 +91,8 @@ export interface ScannerInput {
 export interface ScannerState {
   input: ScannerInput;
   closed: boolean;
+  /** The Java pattern useDelimiter() set (#75); whitespace when unset. */
+  delimiter?: string;
 }
 
 /**
@@ -188,6 +192,8 @@ function unmodifiableTarget(obj: JavaObject, heap: Map<string, JavaHeapEntry>): 
  * view, its range of the parent list (a copy). Undefined for anything else.
  */
 export function collectionElements(obj: JavaObject, heap: Map<string, JavaHeapEntry>): JavaValue[] | undefined {
+  const reversed = reversedTarget(obj, heap);
+  if (reversed) return collectionElements(reversed, heap)?.slice().reverse();
   const data = obj.fields.get('__data__');
   if (data?.kind === 'arrayRef') {
     const arr = heap.get(data.heapId);
@@ -205,8 +211,20 @@ export function collectionElements(obj: JavaObject, heap: Map<string, JavaHeapEn
   return undefined;
 }
 
-/** A library map's keys and values, in iteration order (its `__keys__` and `__values__` arrays, or an unmodifiable view's map's). */
+/** The collection a reversed() view (#75) shows backwards. */
+function reversedTarget(obj: JavaObject, heap: Map<string, JavaHeapEntry>): JavaObject | undefined {
+  const target = obj.fields.get('__reversed__');
+  const entry = target?.kind === 'objectRef' ? heap.get(target.heapId) : undefined;
+  return entry && isJavaObject(entry) ? entry : undefined;
+}
+
+/** A library map's keys and values, in iteration order (its `__keys__` and `__values__` arrays, or an unmodifiable view's map's, or a reversed() view's map's backwards). */
 export function mapContents(obj: JavaObject, heap: Map<string, JavaHeapEntry>): { keys: JavaValue[]; values: JavaValue[] } | undefined {
+  const reversed = reversedTarget(obj, heap);
+  if (reversed) {
+    const contents = mapContents(reversed, heap);
+    return contents && { keys: contents.keys.slice().reverse(), values: contents.values.slice().reverse() };
+  }
   const k = obj.fields.get('__keys__'), v = obj.fields.get('__values__');
   if (k?.kind !== 'arrayRef' || v?.kind !== 'arrayRef') {
     const target = unmodifiableTarget(obj, heap);

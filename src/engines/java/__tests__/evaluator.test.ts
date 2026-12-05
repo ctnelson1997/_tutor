@@ -7,10 +7,14 @@
  * Java frames live on an explicit stack, so recursion depth doesn't depend on
  * JavaScript's. Expected outputs were checked against JDK 21.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { parseJava } from '../parser';
 import { JavaInterpreter, RETURN_VALUE, type RunLimits } from '../interpreter';
-import type { ExecutionSnapshot, RuntimeValue } from '../../../types/snapshot';
+import { HeapDrawing, reachableHeap } from '../eval/display';
+import type { JavaHeapEntry } from '../types';
+import type { ExecutionSnapshot, HeapObject, RuntimeValue, StackFrame } from '../../../types/snapshot';
+import { loadCases } from './jdk/corpus';
+import { HEAVY_PROGRAMS } from '../../../../scripts/java-payload';
 
 function run(source: string, limits: Partial<RunLimits> = {}) {
   const result = new JavaInterpreter('', limits).execute(parseJava(source));
@@ -269,6 +273,80 @@ public class Main {
     expect(object(at(14), 'a')).not.toBe(object(at(13), 'a'));
     // And keeps creation order.
     expect(at(21).heap.map(o => Number(o.id))).toEqual([...at(21).heap.map(o => Number(o.id))].sort((x, y) => x - y));
+  });
+});
+
+describe('a step costs what changed, not the live heap (#98)', () => {
+  type Drawing = { reachable: HeapDrawing['reachable']; walk(root: string): Set<string>; heap: Map<string, JavaHeapEntry>; draw(id: string, entry: JavaHeapEntry): HeapObject };
+  const drawing = HeapDrawing.prototype as unknown as Drawing;
+  const steps = (source: string, stdin = '') => new JavaInterpreter(stdin).execute(parseJava(source)).snapshots;
+
+  /** The steps with the whole heap walked at every step, as before #98. */
+  function walkingEveryStep(source: string, stdin: string): ExecutionSnapshot[] {
+    const reachable = drawing.reachable;
+    drawing.reachable = function (this: Drawing, callStack: StackFrame[]) {
+      return reachableHeap(callStack, this.heap, (id, entry) => this.draw(id, entry));
+    };
+    try {
+      return steps(source, stdin);
+    } finally {
+      drawing.reachable = reachable;
+    }
+  }
+
+  const cases = loadCases();
+  it.each([
+    'extra/heap-changes', 'extra/heap-queries', 'extra/collections-behavior', 'extra/library-collections', 'extra/exception-state',
+    'extra/lambdas-enums-records', 'realistic/real-doubly-linked', 'realistic/real-hash-table-chaining',
+    'realistic/real-bst', 'examples/linked-list',
+  ])('draws at each step what a walk of the whole heap draws: %s', id => {
+    const c = cases.find(k => k.id === id)!;
+    const reused = steps(c.source, c.stdin ?? '');
+    const walked = walkingEveryStep(c.source, c.stdin ?? '');
+    expect(reused.length).toBe(walked.length);
+    reused.forEach((s, i) => expect(JSON.stringify(s), `step ${i}`).toBe(JSON.stringify(walked[i])));
+  });
+
+  it.each(['3,000 objects, for-each sets a field', '3,000 objects read by get(i)', '3,000 int[] rows, a cell set a step'])(
+    'walks the heap a few times, not at every step, while no reference changes: %s',
+    name => {
+      const walk = vi.spyOn(drawing, 'walk');
+      try {
+        const snapshots = steps(HEAVY_PROGRAMS[name]);
+        expect(snapshots.length).toBeGreaterThan(4900);
+        expect(snapshots.at(-1)!.heap.length).toBeGreaterThanOrEqual(3000);
+        expect(walk.mock.calls.length).toBeLessThan(20);
+      } finally {
+        walk.mockRestore();
+      }
+    },
+  );
+
+  it('walks again after a library call that changes a collection, and not after one that only reads it', () => {
+    const walks = (loop: string) => {
+      const walk = vi.spyOn(drawing, 'walk');
+      try {
+        steps(`import java.util.*;
+public class Main {
+  public static void main(String[] args) {
+    List<int[]> rows = new ArrayList<>();
+    rows.add(new int[2]);
+    int n = 0;
+    for (int i = 0; i < 50; i++) {
+      ${loop}
+    }
+    System.out.println(n + rows.size());
+  }
+}`);
+        return walk.mock.calls.length;
+      } finally {
+        walk.mockRestore();
+      }
+    };
+    expect(walks('n += rows.size() + rows.get(0).length;')).toBeLessThan(5);
+    expect(walks('rows.add(new int[1]);')).toBeGreaterThanOrEqual(50);
+    expect(walks('rows.get(0)[1] = i;')).toBeLessThan(5);
+    expect(walks('rows.set(0, new int[i]);')).toBeGreaterThanOrEqual(50);
   });
 });
 

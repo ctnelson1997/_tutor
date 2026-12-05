@@ -1,0 +1,8 @@
+{
+  "stdout": "37 [9, 2, 7] {k=[4]} why Pair[a=2, b=5] 2 1 [[1], [3, 0]] ab [0, 5, 4]\n",
+  "stderr": "",
+  "exitCode": 0,
+  "exception": null,
+  "compileError": null,
+  "sourceSha256": "d2306cec8b07e95d8573af0e79f511642b03653d9c12caee162e4e6080d9bf71"
+}

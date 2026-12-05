@@ -1,0 +1,8 @@
+{
+  "stdout": "valueOf: 3889 999,998,997, ... ,3,2,1,0\nappend: 3889 999,998,997, ... ,3,2,1,0\nObjects.toString: 3889 999,998,997, ... ,3,2,1,0\nhash: 16445500 true\nequals: true true\nchanged: false\n0\n100\n200\n300\n400\n500\n600\n700\n800\n900\n\ndone\n",
+  "stderr": "",
+  "exitCode": 0,
+  "exception": null,
+  "compileError": null,
+  "sourceSha256": "624389d3fdd8da4544d32ed7c6f881870efc32740a29b46e8bea34f7c4e80ab6"
+}

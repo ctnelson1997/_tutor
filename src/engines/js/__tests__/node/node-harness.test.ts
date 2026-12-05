@@ -230,6 +230,19 @@ describe('checks', () => {
     expect(r.checks.frames).toEqual(['the run ended normally with frames left: Global > __capture__']);
     expect(r.verdict).toBe('wrong-state');
   });
+
+  it("takes any script's identifiers for the program's names (#61)", () => {
+    const s = snap({
+      callStack: [{ name: 'Global', variables: [{ name: 'π', value: num(3) }, { name: 'café', value: str('open') }, { name: '名前', value: str('Ada') }, { name: '$x_1', value: num(1) }] }],
+    });
+    const source = 'const π = 3; let café = "open"; const 名前 = "Ada"; var $x_1 = 1;';
+    expect(checkCase(nodeCase(source), golden(), result([s])).checks.names).toEqual([]);
+    // a name the program doesn't have is still flagged
+    expect(checkCase(nodeCase('const π = 3; let café;'), golden(), result([s])).checks.names).toEqual([
+      "step 0: variable Global.名前 isn't the program's",
+      "step 0: variable Global.$x_1 isn't the program's",
+    ]);
+  });
 });
 
 describe('validateKnownFailures', () => {
@@ -331,6 +344,34 @@ describe('golden recorder', () => {
       writeFileSync(file, 'let a = 1;\nconsole.log("x", a;\n');
       const bad = JSON.parse(spawnSync(process.execPath, ['--import', 'tsx', 'scripts/js-golden.ts', '--record', file], { encoding: 'utf8' }).stdout) as NodeGolden;
       expect(bad.compileError).toEqual({ message: 'missing ) after argument list', line: 2, column: 17 });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("records a printed stack as a browser worker's (the program's frames only), performance.now() and a timer past 3 s (#61)", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'js-golden-'));
+    try {
+      const file = join(dir, 'p.js');
+      writeFileSync(file, [
+        'function f() { return new Error("boom").stack; }',
+        'console.log(f());',
+        'console.log(Object.assign(new Error("coded"), { code: 7 }));',
+        'console.log(typeof performance.now());',
+        'setTimeout(() => console.log("after four seconds"), 4000);',
+      ].join('\n'));
+      const r = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/js-golden.ts', '--record', file], { encoding: 'utf8' });
+      const texts = (JSON.parse(r.stdout) as NodeGolden).console.map(l => l.text);
+      // no frame of Node's internals or a file on this machine (the recorder's own)
+      expect(texts.filter(t => /^\s+at /.test(t) && !/file:\/\/\/main\.js:\d+:\d+\)?( \{)?$/.test(t))).toEqual([]);
+      expect(texts[0]).toBe('Error: boom');
+      expect(texts[1]).toMatch(/^ {4}at f \(file:\/\/\/main\.js:1:23\)$/);
+      // the brace opening an error's own properties stays, on the last frame shown
+      const coded = texts.indexOf('Error: coded');
+      const brace = texts.findIndex((t, i) => i > coded && t.endsWith(' {'));
+      expect(texts[brace]).toMatch(/^ {4}at file:\/\/\/main\.js:3:\d+ \{$/);
+      expect(texts.slice(brace + 1, brace + 3)).toEqual(['  code: 7', '}']);
+      expect(texts.slice(-2)).toEqual(['number', 'after four seconds']);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

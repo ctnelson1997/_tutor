@@ -8,6 +8,7 @@
 import { UnsupportedSyntaxError, instrument } from './instrumenter';
 import { getRuntimeCode } from './runtime';
 import type { WorkerMessage } from '../../types/snapshot';
+import { receiveOutput, type PostedMessage } from '../postedOutput';
 
 export const WORKER_TIMEOUT = 10_000;
 
@@ -36,11 +37,14 @@ export const WORKER_SOURCE = `
       var revokeURL = urls.revokeObjectURL;
       var ScriptBlob = scope.Blob;
       var nonce = data.nonce;
-      var reply = function (message) { apply(post, scope, [{ tutorReply: nonce, message: message }]); };
+      // A result is posted with each line of output once (the runtime's postable, #56).
+      var postable = null;
+      var reply = function (message) { apply(post, scope, [{ tutorReply: nonce, message: postable ? postable(message) : message }]); };
 
       var runtime;
       try {
         runtime = (0, eval)(data.runtime);
+        postable = runtime.postable;
       } catch (err) {
         reply({ type: 'error', message: 'JSTutor could not start: ' + String(err) });
         return;
@@ -84,8 +88,8 @@ export interface PreparedProgram {
 }
 
 /** The worker's reply, as WORKER_SOURCE wraps it: only the one with this run's nonce counts. */
-function replyOf(data: unknown, nonce: string): WorkerMessage | null {
-  const reply = data as { tutorReply?: unknown; message?: WorkerMessage } | null;
+function replyOf(data: unknown, nonce: string): PostedMessage | null {
+  const reply = data as { tutorReply?: unknown; message?: PostedMessage } | null;
   return reply && typeof reply === 'object' && reply.tutorReply === nonce && reply.message ? reply.message : null;
 }
 
@@ -111,7 +115,8 @@ export function executeInWorker(prepared: PreparedProgram, makeWorker: () => Wor
       if (!reply) return;
       clearTimeout(timeout);
       worker.terminate();
-      resolve(reply);
+      // each step's output a list again (#56)
+      resolve(receiveOutput(reply));
     };
 
     worker.onerror = (e: ErrorEvent) => {

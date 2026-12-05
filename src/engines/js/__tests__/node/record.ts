@@ -23,9 +23,11 @@ import type { GoldenLine, GoldenUncaught, NodeGolden } from './corpus';
 
 /** The synchronous code is endless if it is still running after this long. */
 const ENDLESS_MS = 5000;
-/** How long to wait for the program's timers. */
-const DRAIN_MS = 3000;
+/** How long to wait for the program's timers (#61: 3 s missed a timer due at 5; JSTutor runs timers in virtual time, so any delay runs there). */
+const DRAIN_MS = 10_000;
 const SCRIPT_URL = 'file:///main.js';
+/** A stack frame in Node's internals or a file on this machine: the recorder's, never the program's (file:///main.js). */
+const HOST_FRAME = /^\s+at (?:.*\()?(?:node:|[A-Za-z]:\\|\/)[^)]*\)?(?: \{)?$/;
 /** Work counts are kept up to this: they only tell whether the step cap is expected, and past it they vary between runs (stack depth). */
 export const MAX_COUNTED = 10_000;
 
@@ -142,7 +144,15 @@ export async function recordGolden(source: string): Promise<Omit<NodeGolden, 'so
   // (Each write completes at once, so stdout and stderr lines keep the order they were written in.)
   const sink = (stream: GoldenLine['stream']) => new Writable({
     write(chunk: Buffer, _encoding, done) {
-      for (const text of chunk.toString('utf8').replace(/\n$/, '').split('\n')) lines.push({ stream, text });
+      for (const text of chunk.toString('utf8').replace(/\n$/, '').split('\n')) {
+        // A stack the program prints ends at its script, as a browser worker's does: not in the
+        // recorder's own frames below it (#61: they put this machine's paths and line numbers in the golden).
+        if (!HOST_FRAME.test(text)) lines.push({ stream, text });
+        // the brace opening an error's own properties goes on the last frame shown
+        else if (text.endsWith(' {') && lines.length > 0 && !lines[lines.length - 1].text.endsWith(' {')) {
+          lines[lines.length - 1] = { ...lines[lines.length - 1], text: `${lines[lines.length - 1].text} {` };
+        }
+      }
       done();
     },
   });
@@ -186,6 +196,8 @@ export async function recordGolden(source: string): Promise<Omit<NodeGolden, 'so
     clearInterval: (id: number) => { clearInterval(pending.get(id)); pending.delete(id); },
     queueMicrotask: (fn: unknown) => queueMicrotask(() => guarded(fn, [])),
     fetch,
+    // a worker has one (#61)
+    performance,
     TextEncoder,
     TextDecoder,
     URL,

@@ -1,58 +1,82 @@
 import { describe, it, expect } from 'vitest';
-import { encodeShareCode, decodeShareCode } from '../share';
+import { encodeShareCode, decodeShareCode, linkLanguage } from '../share';
 import { analyzeCode } from '../../engines/js/security';
+import { branding } from '../../config/branding';
+
+describe('linkLanguage (#55)', () => {
+  it("is the build's language for a legacy link without one, and the one a link names when this build runs it", () => {
+    expect(linkLanguage(undefined)).toBe(branding.languageId);
+    expect(linkLanguage(branding.languageId)).toBe(branding.languageId);
+  });
+
+  it("is null for a name Object.prototype has, or a language this build doesn't run", () => {
+    for (const lang of ['constructor', '__proto__', 'toString', 'valueOf', 'cobol', '']) {
+      expect(linkLanguage(lang), lang).toBeNull();
+    }
+    // tests run the JS build
+    expect(linkLanguage('py')).toBeNull();
+    expect(linkLanguage('java')).toBeNull();
+  });
+});
 
 describe('encodeShareCode / decodeShareCode', () => {
-  it('round-trips code correctly', () => {
+  it('round-trips code correctly, with no input', () => {
     const code = 'let x = 1;\nconsole.log(x);';
-    const encoded = encodeShareCode(code);
-    const decoded = decodeShareCode(encoded);
-    expect(decoded).toBe(code);
+    expect(decodeShareCode(encodeShareCode(code))).toEqual({ code, stdin: '' });
   });
 
   it('trims whitespace before encoding', () => {
     const code = '  let x = 1;  \n';
-    const encoded = encodeShareCode(code);
-    const decoded = decodeShareCode(encoded);
-    expect(decoded).toBe(code.trim());
+    expect(decodeShareCode(encodeShareCode(code))?.code).toBe(code.trim());
   });
 
-  it('encoded string starts with version prefix', () => {
-    const encoded = encodeShareCode('let x = 1;');
-    expect(encoded).toMatch(/^v1~/);
+  it('writes a program without input as v1, as links always were', () => {
+    expect(encodeShareCode('let x = 1;')).toMatch(/^v1~/);
+    expect(encodeShareCode('let x = 1;', '')).toBe(encodeShareCode('let x = 1;'));
   });
 
-  it('decodes legacy (no version prefix) links', async () => {
-    // Simulate a legacy link by encoding without the version prefix
+  it("carries the stdin panel's text, exactly, in a v2 link (#59)", () => {
+    const code = 'import java.util.*;\npublic class Main { }';
+    const stdin = '5 7\n  Ada Lovelace  \n\n';
+    const encoded = encodeShareCode(code, stdin);
+    expect(encoded).toMatch(/^v2~/);
+    expect(decodeShareCode(encoded)).toEqual({ code, stdin });
+  });
+
+  it('still opens the links made before #59: v1 and legacy ones, with no input', async () => {
     const { compressToEncodedURIComponent } = await import('lz-string');
-    const legacy = compressToEncodedURIComponent('let x = 1;');
-    const decoded = decodeShareCode(legacy);
-    expect(decoded).toBe('let x = 1;');
+    expect(decodeShareCode(`v1~${compressToEncodedURIComponent('print(1)')}`)).toEqual({ code: 'print(1)', stdin: '' });
+    expect(decodeShareCode(compressToEncodedURIComponent('let x = 1;'))).toEqual({ code: 'let x = 1;', stdin: '' });
+  });
+
+  it("refuses a v2 link whose payload isn't a program", async () => {
+    const { compressToEncodedURIComponent } = await import('lz-string');
+    const v2 = (payload: string) => `v2~${compressToEncodedURIComponent(payload)}`;
+    expect(decodeShareCode(v2('not json'))).toBeNull();
+    expect(decodeShareCode(v2('null'))).toBeNull();
+    expect(decodeShareCode(v2('{"code": 5}'))).toBeNull();
+    expect(decodeShareCode(v2('{"code": "x", "stdin": 7}'))).toBeNull();
+    expect(decodeShareCode(v2('{"code": "x"}'))).toEqual({ code: 'x', stdin: '' });
   });
 
   it('returns null for unknown version', () => {
-    const decoded = decodeShareCode('v999~garbage');
-    expect(decoded).toBeNull();
+    expect(decodeShareCode('v999~garbage')).toBeNull();
   });
 
   it('handles garbled input gracefully', () => {
+    // lz-string may return null, empty string, or garbage for invalid data: it doesn't throw.
     const decoded = decodeShareCode('v1~!!!invalid!!!');
-    // lz-string may return null, empty string, or garbage for invalid data.
-    // The key assertion: it does not throw.
-    expect(typeof decoded === 'string' || decoded === null).toBe(true);
+    expect(decoded === null || typeof decoded.code === 'string').toBe(true);
+    expect(() => decodeShareCode('v2~!!!invalid!!!')).not.toThrow();
   });
 
   it('handles empty string encoding', () => {
-    const encoded = encodeShareCode('');
-    const decoded = decodeShareCode(encoded);
-    expect(decoded).toBe('');
+    expect(decodeShareCode(encodeShareCode(''))).toEqual({ code: '', stdin: '' });
   });
 
   it('handles code with special characters', () => {
     const code = 'let x = "hello & world <script>";';
-    const encoded = encodeShareCode(code);
-    const decoded = decodeShareCode(encoded);
-    expect(decoded).toBe(code);
+    expect(decodeShareCode(encodeShareCode(code))?.code).toBe(code);
   });
 });
 

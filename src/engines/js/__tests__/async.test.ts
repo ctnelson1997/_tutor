@@ -197,4 +197,22 @@ console.log('posted');`);
     expect(last(r.snapshots).stdout).toEqual(['posted']);
     expect(r.error).toMatchObject({ kind: 'exception', message: 'Error: in handler' });
   });
+
+  it("waits for messages on the program's own ports, which nothing orders with the runtime's tasks", async () => {
+    // Twenty messages back and forth outlast the event loop's own two hops; each post keeps it waiting a moment.
+    const r = await run(`const channel = new MessageChannel();
+let rounds = 0;
+channel.port1.onmessage = e => {
+  rounds++;
+  if (rounds === 20) throw new Error('after ' + rounds);
+  channel.port1.postMessage(e.data + 1);
+};
+channel.port2.onmessage = e => channel.port2.postMessage(e.data + 1);
+channel.port2.postMessage(0);
+console.log('posted');`);
+    expect(r.error).toMatchObject({ kind: 'exception', message: 'Error: after 20' });
+    // The program sees postMessage as the browser's.
+    const native = await run('console.log(String(MessagePort.prototype.postMessage), MessagePort.prototype.postMessage.length);');
+    expect(last(native.snapshots).stdout).toEqual(['function postMessage() { [native code] } 1']);
+  });
 });

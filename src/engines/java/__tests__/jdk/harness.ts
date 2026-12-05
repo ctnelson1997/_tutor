@@ -249,7 +249,8 @@ export const JS_ERROR_PATTERNS: readonly RegExp[] = [
   /Cannot read propert(?:y|ies) of/,
   /Cannot set propert(?:y|ies) of/,
   /Maximum call stack size exceeded/,
-  /is not a function/,
+  // not javac's "String is not a functional interface" (#61)
+  /is not a function(?!al)/,
   /is not iterable/,
   /is not a constructor/,
   /Invalid array length/,

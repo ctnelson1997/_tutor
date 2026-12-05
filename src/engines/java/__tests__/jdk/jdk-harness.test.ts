@@ -159,7 +159,7 @@ describe('interpreter errors → exception class', () => {
   });
 
   it('treats engine failures as no exception', () => {
-    expect(interpreterExceptionClass('Unknown method: list.add()')).toBeNull();
+    expect(interpreterExceptionClass("Line 3: ArrayList.add() isn't supported in JavaTutor yet")).toBeNull();
     expect(interpreterExceptionClass("Line 4: Variable 'size' is not defined")).toBeNull();
     expect(interpreterExceptionClass('Execution exceeded 5000 steps. Your code may contain an infinite loop.')).toBeNull();
     expect(interpreterExceptionClass('Maximum call stack size exceeded')).toBeNull();
@@ -185,16 +185,16 @@ describe('compareOutput', () => {
   });
 
   it('reports an interpreter failure on a program Java runs cleanly as "error"', () => {
-    const v = compareOutput(golden({ stdout: '6\n' }), run([], 'Unknown method: nums.stream()'));
+    const v = compareOutput(golden({ stdout: '6\n' }), run([], "Line 2: ArrayList.stream() isn't supported in JavaTutor yet"));
     expect(v.kind).toBe('error');
-    expect(v.problems.some(p => p.includes('Unknown method'))).toBe(true);
+    expect(v.problems.some(p => p.includes("isn't supported"))).toBe(true);
   });
 
   it('requires the same uncaught exception class', () => {
     const g = golden({ stdout: 'before\n', exitCode: 1, exception: { class: 'java.lang.ArithmeticException', message: '/ by zero' } });
     expect(compareOutput(g, run(['before'], 'ArithmeticException: / by zero')).kind).toBe('pass');
     expect(compareOutput(g, run(['before'], 'Line 3: NullPointerException')).kind).toBe('error');
-    expect(compareOutput(g, run(['before'], 'Unknown method: x()')).kind).toBe('error');
+    expect(compareOutput(g, run(['before'], "Line 2: Main.x() isn't supported in JavaTutor yet")).kind).toBe('error');
     expect(compareOutput(g, run(['before'])).kind).toBe('wrong'); // Java threw, the interpreter didn't
   });
 
@@ -272,7 +272,7 @@ describe('invariant: js-errors', () => {
   });
 
   it('accepts Java-level errors', () => {
-    for (const e of ['Exception in thread "main" IllegalStateException: Stack full', "Line 4: Variable 'size' is not defined", 'Unknown method: list.add()']) {
+    for (const e of ['Exception in thread "main" IllegalStateException: Stack full', "Line 4: Variable 'size' is not defined", "Line 3: ArrayList.add() isn't supported in JavaTutor yet"]) {
       expect(checkInvariant('js-errors', c, withError(e)), e).toEqual([]);
     }
     expect(checkInvariant('js-errors', c, { snapshots: [], error: null, phase: 'run' })).toEqual([]);

@@ -10,15 +10,18 @@ import { serialize } from 'node:v8';
 import { describe, expect, it } from 'vitest';
 import type { ExecutionSnapshot } from '../../../types/snapshot';
 import { HEAVY_JS_PROGRAMS } from '../../../../scripts/js-payload';
-import { runJsTutor } from './node/harness';
+import { runJsTutor, runJsTutorPosted } from './node/harness';
+import { shareSnapshots } from '../../../utils/snapshotSharing';
+import { packedRoundTrip } from '../../../utils/__tests__/packingCheck';
 
 const MB = 1e6;
 const HEAVY = { timeout: 30_000 };
 
+/** A run's steps, and the size of what the worker posted (each line of output once, #56). */
 async function posted(source: string): Promise<{ snapshots: ExecutionSnapshot[]; bytes: number }> {
-  const reply = await runJsTutor(source, 60_000);
+  const { reply, postedBytes } = await runJsTutorPosted(source, 60_000);
   if (reply.type !== 'result') throw new Error(reply.message);
-  return { snapshots: reply.snapshots, bytes: serialize(reply).length };
+  return { snapshots: reply.snapshots, bytes: postedBytes };
 }
 
 describe('JS snapshot payload (#49)', () => {
@@ -26,6 +29,19 @@ describe('JS snapshot payload (#49)', () => {
     const { snapshots, bytes } = await posted(HEAVY_JS_PROGRAMS['insertion sort of 300 numbers']);
     expect(snapshots).toHaveLength(5000);
     expect(bytes).toBeLessThan(5 * MB);
+  });
+
+  it('posts a 2,500-line print loop in under 5 MB, each line once (#56: 233 MB before)', HEAVY, async () => {
+    const { snapshots, bytes } = await posted(HEAVY_JS_PROGRAMS['2,500-line print loop']);
+    expect(snapshots.at(-1)!.stdout).toHaveLength(2500);
+    expect(snapshots.at(-1)!.stdout[2499]).toBe(`line 2499 ${'x'.repeat(60)}`);
+    expect(bytes).toBeLessThan(5 * MB);
+  });
+
+  it('exports the 50 x 50 grid filled cell by cell (hundreds of MB as JSON) in under 5 MB, every shared part once (#55)', HEAVY, async () => {
+    const { snapshots } = await posted(HEAVY_JS_PROGRAMS['50 x 50 grid filled cell by cell']);
+    expect(snapshots.at(-1)!.stdout).toEqual(['2401']);
+    expect(packedRoundTrip(shareSnapshots(snapshots)).chars).toBeLessThan(5 * MB);
   });
 
   it('posts 1,000 objects in an array in under 5 MB, and recursion 1,000 deep in under 10 MB', HEAVY, async () => {
@@ -88,10 +104,24 @@ while (true) s++;`, 60_000);
   });
 
   it('stops at 10,000 lines of console output, keeping its steps', async () => {
-    const reply = await runJsTutor('setInterval(console.log, 0, "tick");');
+    const { reply, postedBytes } = await runJsTutorPosted('setInterval(console.log, 0, "tick");');
     if (reply.type !== 'result') throw new Error(reply.message);
     expect(reply.error).toEqual({ kind: 'limit', message: 'Stopped after 10000 lines of output, the most that can be shown.' });
     expect(reply.snapshots[reply.snapshots.length - 1].stdout).toHaveLength(10000);
-    expect(serialize(reply).length).toBeLessThan(5 * MB);
+    expect(postedBytes).toBeLessThan(1 * MB);
+  });
+
+  it('lets a program print exactly 10,000 lines and end normally, as JavaTutor and PyTutor (#56)', async () => {
+    const reply = await runJsTutor('console.log("x\\n".repeat(9999) + "x");');
+    if (reply.type !== 'result') throw new Error(reply.message);
+    expect(reply.error).toBeUndefined();
+    expect(reply.snapshots.at(-1)!.stdout).toHaveLength(10000);
+  });
+
+  it('keeps 1,000,000 characters, then stops with a notice that says so (#56)', async () => {
+    const reply = await runJsTutor('console.log("ab".repeat(400000));\nconsole.log("c".repeat(300000));');
+    if (reply.type !== 'result') throw new Error(reply.message);
+    expect(reply.error).toEqual({ kind: 'limit', message: 'Stopped after 1000000 characters of output, the most that can be shown.' });
+    expect(reply.snapshots.at(-1)!.stdout.map(l => l.length)).toEqual([800000, 200000]);
   });
 });

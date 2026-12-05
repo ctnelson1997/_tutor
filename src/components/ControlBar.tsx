@@ -4,6 +4,7 @@ import { useLocation } from 'react-router-dom';
 import { useStore } from '../store/useStore';
 import { runCode } from '../engine/executor';
 import { encodeShareCode } from '../utils/share';
+import { useEngine } from '../engines/useEngine';
 import { runEndLabel } from '../utils/runError';
 import { branding } from '../config/branding';
 import ExportModal from './ExportModal';
@@ -87,9 +88,13 @@ export default function ControlBar({ embed = false, viewer = false }: { embed?: 
   const hideFunctions = useStore((s) => s.hideFunctions);
 
   const language = useStore((s) => s.language);
+  const stdinText = useStore((s) => s.stdin);
+  const engine = useEngine(language);
+  // The stdin panel's text goes with the code when the engine reads it (#59).
+  const sharedStdin = engine?.stdin ? stdinText : '';
 
   const handleShare = () => {
-    const encoded = encodeShareCode(code);
+    const encoded = encodeShareCode(code, sharedStdin);
     const opts = hideFunctions ? '?hf=1' : '';
     const url = `${window.location.origin}${window.location.pathname}#/share/${language}/${encoded}${opts}`;
     setShareUrl(url);
@@ -107,7 +112,7 @@ export default function ControlBar({ embed = false, viewer = false }: { embed?: 
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [code]);
+  }, [code, sharedStdin]);
 
   const handleCopy = async () => {
     try {
@@ -121,7 +126,7 @@ export default function ControlBar({ embed = false, viewer = false }: { embed?: 
   };
 
   const handleEmbed = () => {
-    const encoded = encodeShareCode(code);
+    const encoded = encodeShareCode(code, sharedStdin);
     const opts = hideFunctions ? '?hf=1' : '';
     const embedUrl = `${window.location.origin}${window.location.pathname}#/embed/${language}/${encoded}${opts}`;
     const lines = code.split('\n').length;
@@ -315,7 +320,8 @@ export default function ControlBar({ embed = false, viewer = false }: { embed?: 
         </Modal.Body>
       </Modal>
 
-      <ExportModal show={showExportModal} onHide={() => setShowExportModal(false)} />
+      {/* mounted only while shown (#55): it walks every step to size the file */}
+      {showExportModal && <ExportModal show onHide={() => setShowExportModal(false)} />}
     </div>
   );
 }

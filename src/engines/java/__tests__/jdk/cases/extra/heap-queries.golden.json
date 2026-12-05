@@ -1,0 +1,8 @@
+{
+  "stdout": "174 {x=1, y=2} [K3, K5] 4 2 ab2 a [K1, K2, K3] [3, 2, 1] 1\n",
+  "stderr": "",
+  "exitCode": 0,
+  "exception": null,
+  "compileError": null,
+  "sourceSha256": "9d10379dd3a7e9e48c7148f496c32c86382255875d162b8976487af1761559bc"
+}

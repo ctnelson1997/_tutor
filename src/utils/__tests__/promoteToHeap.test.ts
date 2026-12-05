@@ -48,6 +48,11 @@ describe('promoteToHeap (Python reference mode)', () => {
     expect(object('s').label).toBe('"hi"');
   });
 
+  it("labels a str card as its value is shown, escaped: 'a\\nb' and 'a b' apart (#57)", () => {
+    const { object } = promoted({ nl: { type: 'string', value: 'a\nb' }, sp: { type: 'string', value: 'a b' }, q: { type: 'string', value: 'say "hi"' } });
+    expect([object('nl').label, object('sp').label, object('q').label]).toEqual(['"a\\nb"', '"a b"', '"say \\"hi\\""']);
+  });
+
   it('shares one object between equal values, but not between 5 and 5.0', () => {
     const { byName } = promoted({ a: num(5), b: num(5), c: num(5, '5.0') });
     expect(byName.a).toEqual(byName.b);
