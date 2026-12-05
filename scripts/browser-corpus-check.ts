@@ -113,7 +113,12 @@ try {
         }
         differences++;
         langDiffs++;
-        console.log(`  DIFFERS   ${lang} ${c.id}\n    browser: ${JSON.stringify(inBrowser).slice(0, 400)}\n    node:    ${JSON.stringify(inNode).slice(0, 400)}`);
+        // Where the two first differ, with some of what comes before.
+        const [b, n] = [JSON.stringify(compared(lang, inBrowser)), JSON.stringify(compared(lang, inNode))];
+        let at = 0;
+        while (at < b.length && b[at] === n[at]) at++;
+        const from = Math.max(0, at - 150);
+        console.log(`  DIFFERS   ${lang} ${c.id} (at character ${at})\n    browser: …${b.slice(from, at + 250)}\n    node:    …${n.slice(from, at + 250)}`);
       }
       console.log(`${lang}: ${cases.length - langDiffs} of ${cases.length} cases as in Node${page.exceptions.length ? `; page exceptions: ${page.exceptions.slice(0, 3).join(' | ')}` : ''}`);
     } finally {

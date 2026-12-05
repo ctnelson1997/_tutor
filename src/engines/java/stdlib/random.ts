@@ -2,6 +2,7 @@
 
 import { type JavaValue, type JavaObject, isJavaObject, javaValueToBoolean, javaValueToNumber, javaInt, javaDouble, javaLong, javaFloat, javaBool, javaNull } from '../types';
 import { type StdlibContext, StdlibError } from './context';
+import { strictLog } from './numbers';
 
 /** A long argument exactly (#75: a seed above 2^53 lost its low bits as a number). */
 function longArg(v: JavaValue): bigint {
@@ -89,7 +90,8 @@ export function randomMethod(ref: JavaValue, method: string, args: JavaValue[], 
         v2 = 2 * nextDouble() - 1;
         s = v1 * v1 + v2 * v2;
       } while (s >= 1 || s === 0);
-      const multiplier = Math.sqrt(-2 * Math.log(s) / s);
+      // StrictMath.log, as Random has it: fdlibm's, not the browser's (#75).
+      const multiplier = Math.sqrt(-2 * strictLog(s) / s);
       rng.fields.set('__nextNextGaussian__', javaDouble(v2 * multiplier));
       rng.fields.set('__haveNextNextGaussian__', javaBool(true));
       return javaDouble(v1 * multiplier);

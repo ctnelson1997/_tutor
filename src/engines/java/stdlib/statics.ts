@@ -89,6 +89,12 @@ import {
   unsignedOp,
   parseUnsigned,
   decode,
+  strictExpm1,
+  strictLog1p,
+  strictAsin,
+  strictAcos,
+  strictAtan,
+  strictAtan2,
 } from './numbers';
 import { streamStatic } from './streams';
 import { timSort } from './timsort';
@@ -245,11 +251,12 @@ function mathMethod(method: string, args: JavaValue[]): JavaValue | undefined {
     case 'cbrt': return javaDouble(strictCbrt(a));
     // fdlibm's, as StrictMath has it (V8's Math.hypot rounds otherwise, #75).
     case 'hypot': return javaDouble(hypot(a, b));
-    // StrictMath's fdlibm (V8's log1p and expm1 are ports of it; its exp, under sinh, cosh and tanh, rounds otherwise).
+    // StrictMath's fdlibm, which these are in the JDK too: a browser's own (Chrome 151's) differ in the last bit for 1 to 2% of inputs (#75).
     case 'sinh': return javaDouble(strictSinh(a));
     case 'cosh': return javaDouble(strictCosh(a));
     case 'tanh': return javaDouble(strictTanh(a));
-    case 'log1p': case 'expm1': return javaDouble(Math[method](a));
+    case 'log1p': return javaDouble(strictLog1p(a));
+    case 'expm1': return javaDouble(strictExpm1(a));
     case 'IEEEremainder': return javaDouble(ieeeRemainder(a, b));
     case 'ulp': case 'nextUp': case 'nextDown': case 'nextAfter': case 'copySign': case 'getExponent': case 'scalb': {
       // A float's own versions for a float (nextAfter(float, double) too).
@@ -296,13 +303,15 @@ function mathMethod(method: string, args: JavaValue[]): JavaValue | undefined {
       : javaLong(convertNumber(Math.round(a), 'long') as bigint);
     case 'signum': return numericTypeOf(args[0]) === 'float' ? javaFloat(Math.sign(a)) : javaDouble(Math.sign(a));
     case 'random': return javaDouble(Math.random());
+    // HotSpot's intrinsics, which aren't fdlibm: the browser's own come closest (Chrome 151's, on 3,313 of 3,324 inputs and more, #75).
     case 'sin': return javaDouble(Math.sin(a));
     case 'cos': return javaDouble(Math.cos(a));
     case 'tan': return javaDouble(Math.tan(a));
-    case 'asin': return javaDouble(Math.asin(a));
-    case 'acos': return javaDouble(Math.acos(a));
-    case 'atan': return javaDouble(Math.atan(a));
-    case 'atan2': return javaDouble(Math.atan2(a, b));
+    // StrictMath's, as the JDK's Math has them.
+    case 'asin': return javaDouble(strictAsin(a));
+    case 'acos': return javaDouble(strictAcos(a));
+    case 'atan': return javaDouble(strictAtan(a));
+    case 'atan2': return javaDouble(strictAtan2(a, b));
     // The JDK multiplies by these constants (#75): a * Math.PI / 180 is off in the last digit for some angles.
     case 'toRadians': return javaDouble(a * 0.017453292519943295);
     case 'toDegrees': return javaDouble(a * 57.29577951308232);

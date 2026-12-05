@@ -1,7 +1,9 @@
 /**
  * Math's and the wrappers' methods that work on a number's bits or need
  * exact integer arithmetic (#75), ported from JDK 21's sources: fdlibm's
- * hypot (Math.hypot is StrictMath's), ulp/nextUp/getExponent/scalb, IEEE
+ * exp, expm1, log, log1p, sinh, cosh, tanh, cbrt, hypot, asin, acos, atan and
+ * atan2 (StrictMath's, so every browser gives the JDK's bits; Math.hypot is
+ * StrictMath's), ulp/nextUp/getExponent/scalb, IEEE
  * remainders, Double.toHexString and the bit views, the *Exact methods,
  * clamp, ceilDiv, and Integer's and Long's bit twiddling and unsigned
  * arithmetic. Each works on JavaScript numbers for int, float and double and
@@ -65,6 +67,13 @@ function setHi(d: number, h: number): number {
   return view.getFloat64(0);
 }
 
+/** A double with its low 32 bits replaced, as fdlibm's __LO(d, l) makes it. */
+function setLo(d: number, l: number): number {
+  view.setFloat64(0, d);
+  view.setInt32(4, l);
+  return view.getFloat64(0);
+}
+
 /** A hex float literal, 0x1.<mantissa>p<exponent> (JavaScript has none): FdLibm's constants exactly. */
 const hexDouble = (mantissa: string, exponent: number, negative = false) =>
   bitsToDouble((negative ? 1n << 63n : 0n) | (BigInt(exponent + 1023) << 52n) | BigInt(`0x${mantissa.padEnd(13, '0')}`));
@@ -119,6 +128,173 @@ export function strictExp(x: number): number {
   return setHi(y, (hi(y) + ((k + 1000) << 20)) | 0) * 2 ** -1000;
 }
 
+/** ln 2 in two parts, FdLibm's ln2_hi and ln2_lo: n·LN2_HI is exact for |n| < 2000. */
+const LN2_HI = EXP.ln2Hi[0], LN2_LO = EXP.ln2Lo[0];
+
+/** FdLibm.Expm1's scaled coefficients, Q1 to Q5. */
+const EXPM1 = [hexDouble('11111111110f4', -5, true), hexDouble('a01a019fe5585', -10), hexDouble('4ce199eaadbb7', -14, true), hexDouble('0cfca86e65239', -18), hexDouble('afdb76e09c32d', -23, true)];
+
+/**
+ * FdLibm.Expm1, StrictMath.expm1 (#75), which Math.expm1 calls and the JDK's
+ * sinh, cosh and tanh build on: e^x - 1, exact near 0.
+ */
+export function strictExpm1(x: number): number {
+  let hx = hi(x);
+  const negative = hx < 0;
+  hx &= 0x7fffffff;
+  if (hx >= 0x4043687a) { // |x| >= 56 ln2
+    if (hx >= 0x40862e42) { // |x| >= 709.78...
+      if (hx >= 0x7ff00000) return Number.isNaN(x) ? x + x : negative ? -1 : x;
+      if (x > EXP.overflow) return Infinity;
+    }
+    if (negative) return -1; // x < -56 ln2: -1 to the last bit
+  }
+  let k = 0, c = 0;
+  if (hx > 0x3fd62e42) { // |x| > 0.5 ln2
+    let high: number, low: number;
+    if (hx < 0x3ff0a2b2) { // and |x| < 1.5 ln2
+      high = negative ? x + LN2_HI : x - LN2_HI;
+      low = negative ? -LN2_LO : LN2_LO;
+      k = negative ? -1 : 1;
+    } else {
+      k = Math.trunc(EXP.invLn2 * x + (negative ? -0.5 : 0.5));
+      high = x - k * LN2_HI; // exact here
+      low = k * LN2_LO;
+    }
+    x = high - low;
+    c = (high - x) - low;
+  } else if (hx < 0x3c900000) { // |x| < 2^-54
+    return x;
+  }
+  // x is now in [-0.5 ln2, 0.5 ln2]
+  const [q1, q2, q3, q4, q5] = EXPM1;
+  const hfx = 0.5 * x;
+  const hxs = x * hfx;
+  const r1 = 1 + hxs * (q1 + hxs * (q2 + hxs * (q3 + hxs * (q4 + hxs * q5))));
+  let t = 3 - r1 * hfx;
+  let e = hxs * ((r1 - t) / (6 - x * t));
+  if (k === 0) return x - (x * e - hxs); // c is 0
+  e = x * (e - c) - c;
+  e -= hxs;
+  if (k === -1) return 0.5 * (x - e) - 0.5;
+  if (k === 1) return x < -0.25 ? -2 * (e - (x + 0.5)) : 1 + 2 * (x - e);
+  let y: number;
+  if (k <= -2 || k > 56) { // exp(x) - 1 is enough
+    y = 1 - (e - x);
+    return setHi(y, (hi(y) + (k << 20)) | 0) - 1; // add k to y's exponent
+  }
+  if (k < 20) {
+    t = withHi(0x3ff00000 - (0x200000 >> k)); // 1 - 2^-k
+    y = t - (e - x);
+  } else {
+    t = withHi((0x3ff - k) << 20); // 2^-k
+    y = x - (e + t);
+    y += 1;
+  }
+  return setHi(y, (hi(y) + (k << 20)) | 0); // add k to y's exponent
+}
+
+/** FdLibm.Log's Lg1 to Lg7, which are also FdLibm.Log1p's Lp1 to Lp7. */
+const LOG = [hexDouble('5555555555593', -1), hexDouble('999999997fa04', -2), hexDouble('2492494229359', -2), hexDouble('c71c51d8e78af', -3), hexDouble('7466496cb03de', -3), hexDouble('39a09d078c69f', -3), hexDouble('2f112df3e5244', -3)];
+
+/**
+ * FdLibm.Log, StrictMath.log (#75). Java's Math.log may be HotSpot's
+ * intrinsic; StrictMath.log, and so this, is fdlibm's on every platform.
+ */
+export function strictLog(x: number): number {
+  let hx = hi(x);
+  let k = 0;
+  if (hx < 0x00100000) { // x < 2^-1022
+    if (((hx & 0x7fffffff) | lo(x)) === 0) return -Infinity; // log(±0)
+    if (hx < 0) return NaN; // log of a negative number
+    k -= 54;
+    x *= 2 ** 54; // a subnormal x scaled up
+    hx = hi(x);
+  }
+  if (hx >= 0x7ff00000) return x + x;
+  k += (hx >> 20) - 1023;
+  hx &= 0x000fffff;
+  let i = (hx + 0x95f64) & 0x100000;
+  x = setHi(x, hx | (i ^ 0x3ff00000)); // x or x/2 normalized
+  k += i >> 20;
+  const f = x - 1;
+  if ((0x000fffff & (2 + hx)) < 3) { // |f| < 2^-20
+    if (f === 0) return k === 0 ? 0 : k * LN2_HI + k * LN2_LO;
+    const r = f * f * (0.5 - (1 / 3) * f); // fdlibm's 0.33333333333333333, 1/3 rounded
+    return k === 0 ? f - r : k * LN2_HI - ((r - k * LN2_LO) - f);
+  }
+  const [lg1, lg2, lg3, lg4, lg5, lg6, lg7] = LOG;
+  const s = f / (2 + f);
+  const z = s * s;
+  i = hx - 0x6147a;
+  const w = z * z;
+  const j = 0x6b851 - hx;
+  const t1 = w * (lg2 + w * (lg4 + w * lg6));
+  const t2 = z * (lg1 + w * (lg3 + w * (lg5 + w * lg7)));
+  i |= j;
+  const r = t2 + t1;
+  if (i > 0) {
+    const hfsq = 0.5 * f * f;
+    return k === 0 ? f - (hfsq - s * (hfsq + r)) : k * LN2_HI - ((hfsq - (s * (hfsq + r) + k * LN2_LO)) - f);
+  }
+  return k === 0 ? f - s * (f - r) : k * LN2_HI - ((s * (f - r) - k * LN2_LO) - f);
+}
+
+/** FdLibm.Log1p, StrictMath.log1p (#75), which Math.log1p calls: ln(1 + x), exact near 0. */
+export function strictLog1p(x: number): number {
+  const hx = hi(x), ax = hx & 0x7fffffff;
+  let k = 1, f = 0, c = 0, hu = 0;
+  if (hx < 0x3fda827a) { // x < 0.41422
+    if (ax >= 0x3ff00000) return x === -1 ? -Infinity : NaN; // x <= -1
+    if (ax < 0x3e200000) return ax < 0x3c900000 ? x : x - x * x * 0.5; // |x| < 2^-29, then 2^-54
+    if (hx > 0 || hx <= (0xbfd2bec3 | 0)) { // -0.2929 < x < 0.41422
+      k = 0;
+      f = x;
+      hu = 1;
+    }
+  }
+  if (hx >= 0x7ff00000) return x + x;
+  if (k !== 0) {
+    let u: number;
+    if (hx < 0x43400000) {
+      u = 1 + x;
+      hu = hi(u);
+      k = (hu >> 20) - 1023;
+      c = k > 0 ? 1 - (u - x) : x - (u - 1); // the correction term
+      c /= u;
+    } else {
+      u = x;
+      hu = hi(u);
+      k = (hu >> 20) - 1023;
+      c = 0;
+    }
+    hu &= 0x000fffff;
+    if (hu < 0x6a09e) {
+      u = setHi(u, hu | 0x3ff00000); // u normalized
+    } else {
+      k += 1;
+      u = setHi(u, hu | 0x3fe00000); // u/2 normalized
+      hu = (0x00100000 - hu) >> 2;
+    }
+    f = u - 1;
+  }
+  const hfsq = 0.5 * f * f;
+  if (hu === 0) { // |f| < 2^-20
+    if (f === 0) {
+      if (k === 0) return 0;
+      c += k * LN2_LO;
+      return k * LN2_HI + c;
+    }
+    const r = hfsq * (1 - (2 / 3) * f); // fdlibm's 0.66666666666666666, 2/3 rounded
+    return k === 0 ? f - r : k * LN2_HI - ((r - (k * LN2_LO + c)) - f);
+  }
+  const [lp1, lp2, lp3, lp4, lp5, lp6, lp7] = LOG;
+  const s = f / (2 + f);
+  const z = s * s;
+  const r = z * (lp1 + z * (lp2 + z * (lp3 + z * (lp4 + z * (lp5 + z * (lp6 + z * lp7))))));
+  return k === 0 ? f - (hfsq - s * (hfsq + r)) : k * LN2_HI - ((hfsq - (s * (hfsq + r) + (k * LN2_LO + c))) - f);
+}
+
 const CBRT = {
   c: hexDouble('15f15f15f15f1', -1), // 19/35
   d: hexDouble('691de2532c834', -1, true), // -864/1225
@@ -161,7 +337,7 @@ export function strictSinh(x: number): number {
   const h = jx < 0 ? -0.5 : 0.5;
   if (ix < 0x40360000) { // |x| < 22
     if (ix < 0x3e300000) return x; // |x| < 2^-28
-    const t = Math.expm1(Math.abs(x));
+    const t = strictExpm1(Math.abs(x));
     return ix < 0x3ff00000 ? h * (2 * t - t * t / (t + 1)) : h * (t + t / (t + 1));
   }
   if (ix < 0x40862e42) return h * strictExp(Math.abs(x));
@@ -178,7 +354,7 @@ export function strictCosh(x: number): number {
   const ix = hi(x) & 0x7fffffff;
   if (ix >= 0x7ff00000) return x * x;
   if (ix < 0x3fd62e43) { // |x| < 0.5 ln2
-    const t = Math.expm1(Math.abs(x));
+    const t = strictExpm1(Math.abs(x));
     const w = 1 + t;
     return ix < 0x3c800000 ? w : 1 + (t * t) / (w + w);
   }
@@ -203,10 +379,10 @@ export function strictTanh(x: number): number {
   if (ix < 0x40360000) { // |x| < 22
     if (ix < 0x3c800000) return x * (1 + x); // |x| < 2^-55
     if (ix >= 0x3ff00000) { // |x| >= 1
-      const t = Math.expm1(2 * Math.abs(x));
+      const t = strictExpm1(2 * Math.abs(x));
       z = 1 - 2 / (t + 2);
     } else {
-      const t = Math.expm1(-2 * Math.abs(x));
+      const t = strictExpm1(-2 * Math.abs(x));
       z = -t / (t + 2);
     }
   } else {
@@ -255,6 +431,175 @@ export function hypot(x: number, y: number): number {
     w = Math.sqrt(t1 * y1 - (w * (-w) - (t1 * y2 + t2 * b)));
   }
   return k !== 0 ? 2 ** k * w : w;
+}
+
+/** π/2 and π/4 in two parts, FdLibm's pio2_hi and pio2_lo, pio4_hi and atan(1.0)lo. */
+const PIO2_HI = hexDouble('921fb54442d18', 0), PIO2_LO = hexDouble('1a62633145c07', -54);
+const PIO4_HI = hexDouble('921fb54442d18', -1), PIO4_LO = hexDouble('1a62633145c07', -55);
+
+/** FdLibm.Asin's (and Acos's) pS0 to pS5 and qS1 to qS4. */
+const ASIN = {
+  p: [hexDouble('5555555555555', -3), hexDouble('4d61203eb6f7d', -2, true), hexDouble('9c1550e884455', -3), hexDouble('48228b5688f3b', -5, true), hexDouble('9efe07501b288', -11), hexDouble('23de10dfdf709', -15)],
+  q: [hexDouble('33a271c8a2d4b', 1, true), hexDouble('02ae59c598ac8', 1), hexDouble('6066c1b8d0159', -1, true), hexDouble('3b8c5b12e9282', -4)],
+};
+
+/** R(t) = p/q, the rational approximation of (asin(x) - x) / x³ in t = x², as FdLibm.Asin and Acos compute it. */
+function asinRatio(t: number): number {
+  const [p0, p1, p2, p3, p4, p5] = ASIN.p, [q1, q2, q3, q4] = ASIN.q;
+  const p = t * (p0 + t * (p1 + t * (p2 + t * (p3 + t * (p4 + t * p5)))));
+  const q = 1 + t * (q1 + t * (q2 + t * (q3 + t * q4)));
+  return p / q;
+}
+
+/** FdLibm.Asin (StrictMath.asin, which Math.asin calls, #75). */
+export function strictAsin(x: number): number {
+  const hx = hi(x), ix = hx & 0x7fffffff;
+  if (ix >= 0x3ff00000) { // |x| >= 1
+    if (((ix - 0x3ff00000) | lo(x)) === 0) return x * PIO2_HI + x * PIO2_LO; // asin(±1) = ±π/2
+    return NaN; // |x| > 1
+  }
+  if (ix < 0x3fe00000) { // |x| < 0.5
+    if (ix < 0x3e400000) return x; // |x| < 2^-27
+    return x + x * asinRatio(x * x);
+  }
+  // 0.5 <= |x| < 1
+  const t = (1 - Math.abs(x)) * 0.5;
+  const s = Math.sqrt(t);
+  let y: number;
+  if (ix >= 0x3fef3333) { // |x| > 0.975
+    y = PIO2_HI - (2 * (s + s * asinRatio(t)) - PIO2_LO);
+  } else {
+    const w = setLo(s, 0);
+    const c = (t - w * w) / (s + w);
+    const p = 2 * s * asinRatio(t) - (PIO2_LO - 2 * c);
+    const q = PIO4_HI - 2 * w;
+    y = PIO4_HI - (p - q);
+  }
+  return hx > 0 ? y : -y;
+}
+
+/** FdLibm.Acos (StrictMath.acos, which Math.acos calls, #75). */
+export function strictAcos(x: number): number {
+  const hx = hi(x), ix = hx & 0x7fffffff;
+  if (ix >= 0x3ff00000) { // |x| >= 1
+    if (((ix - 0x3ff00000) | lo(x)) === 0) return hx > 0 ? 0 : Math.PI + 2 * PIO2_LO; // acos(1) = 0, acos(-1) = π
+    return NaN; // |x| > 1
+  }
+  if (ix < 0x3fe00000) { // |x| < 0.5
+    if (ix <= 0x3c600000) return PIO2_HI + PIO2_LO; // |x| < 2^-57
+    return PIO2_HI - (x - (PIO2_LO - x * asinRatio(x * x)));
+  }
+  if (hx < 0) { // x < -0.5
+    const z = (1 + x) * 0.5;
+    const s = Math.sqrt(z);
+    const w = asinRatio(z) * s - PIO2_LO;
+    return Math.PI - 2 * (s + w);
+  }
+  // x > 0.5
+  const z = (1 - x) * 0.5;
+  const s = Math.sqrt(z);
+  const df = setLo(s, 0);
+  const c = (z - df * df) / (s + df);
+  const w = asinRatio(z) * s + c;
+  return 2 * (df + w);
+}
+
+const ATAN = {
+  hi: [hexDouble('dac670561bb4f', -2), PIO4_HI, hexDouble('f730bd281f69b', -1), PIO2_HI], // atan(0.5), atan(1), atan(1.5), atan(∞)
+  lo: [hexDouble('a2b7f222f65e2', -56), PIO4_LO, hexDouble('007887af0cbbd', -56), PIO2_LO],
+  t: [
+    hexDouble('555555555550d', -2), hexDouble('999999998ebc4', -3, true), hexDouble('24924920083ff', -3), hexDouble('c71c6fe231671', -4, true),
+    hexDouble('745cdc54c206e', -4), hexDouble('3b0f2af749a6d', -4, true), hexDouble('10d66a0d03d51', -4), hexDouble('dde2d52defd9a', -5, true),
+    hexDouble('97b4b24760deb', -5), hexDouble('2b4442c6a6c2f', -5, true), hexDouble('0ad3ae322da11', -6),
+  ],
+};
+
+/** FdLibm.Atan (StrictMath.atan, which Math.atan calls, #75). */
+export function strictAtan(x: number): number {
+  const hx = hi(x), ix = hx & 0x7fffffff;
+  let id: number;
+  if (ix >= 0x44100000) { // |x| >= 2^66
+    if (Number.isNaN(x)) return x + x;
+    return hx > 0 ? ATAN.hi[3] + ATAN.lo[3] : -ATAN.hi[3] - ATAN.lo[3];
+  }
+  if (ix < 0x3fdc0000) { // |x| < 0.4375
+    if (ix < 0x3e200000) return x; // |x| < 2^-29
+    id = -1;
+  } else {
+    x = Math.abs(x);
+    if (ix < 0x3ff30000) { // |x| < 1.1875
+      if (ix < 0x3fe60000) { // 7/16 <= |x| < 11/16
+        id = 0;
+        x = (2 * x - 1) / (2 + x);
+      } else { // 11/16 <= |x| < 19/16
+        id = 1;
+        x = (x - 1) / (x + 1);
+      }
+    } else if (ix < 0x40038000) { // |x| < 2.4375
+      id = 2;
+      x = (x - 1.5) / (1 + 1.5 * x);
+    } else { // 2.4375 <= |x| < 2^66
+      id = 3;
+      x = -1 / x;
+    }
+  }
+  // The sum of t[i]·z^(i+1), its odd and even terms apart.
+  const a = ATAN.t;
+  const z = x * x;
+  const w = z * z;
+  const s1 = z * (a[0] + w * (a[2] + w * (a[4] + w * (a[6] + w * (a[8] + w * a[10])))));
+  const s2 = w * (a[1] + w * (a[3] + w * (a[5] + w * (a[7] + w * a[9]))));
+  if (id < 0) return x - x * (s1 + s2);
+  const y = ATAN.hi[id] - ((x * (s1 + s2) - ATAN.lo[id]) - x);
+  return hx < 0 ? -y : y;
+}
+
+/** FdLibm.Atan2's tiny and pi_lo (π - Math.PI). */
+const TINY = 1e-300, PI_LO = hexDouble('1a62633145c07', -53);
+
+/** FdLibm.Atan2 (StrictMath.atan2, #75): the angle of the point (x, y), in (-π, π]. */
+export function strictAtan2(y: number, x: number): number {
+  if (Number.isNaN(x) || Number.isNaN(y)) return x + y;
+  const hx = hi(x), ix = hx & 0x7fffffff, lx = lo(x);
+  const hy = hi(y), iy = hy & 0x7fffffff, ly = lo(y);
+  if (((hx - 0x3ff00000) | lx) === 0) return strictAtan(y); // x = 1
+  const m = ((hy >> 31) & 1) | ((hx >> 30) & 2); // 2·sign(x) + sign(y)
+  if ((iy | ly) === 0) { // y = 0
+    switch (m) {
+      case 0: case 1: return y; // atan(±0, +anything) = ±0
+      case 2: return Math.PI + TINY; // atan(+0, -anything) = π
+      default: return -Math.PI - TINY; // atan(-0, -anything) = -π
+    }
+  }
+  if ((ix | lx) === 0) return hy < 0 ? -PIO2_HI - TINY : PIO2_HI + TINY; // x = 0
+  if (ix === 0x7ff00000) { // x = ±∞
+    if (iy === 0x7ff00000) {
+      switch (m) {
+        case 0: return PIO4_HI + TINY; // atan(+∞, +∞)
+        case 1: return -PIO4_HI - TINY; // atan(-∞, +∞)
+        case 2: return 3 * PIO4_HI + TINY; // atan(+∞, -∞)
+        default: return -3 * PIO4_HI - TINY; // atan(-∞, -∞)
+      }
+    }
+    switch (m) {
+      case 0: return 0; // atan(+finite, +∞)
+      case 1: return -0; // atan(-finite, +∞)
+      case 2: return Math.PI + TINY; // atan(+finite, -∞)
+      default: return -Math.PI - TINY; // atan(-finite, -∞)
+    }
+  }
+  if (iy === 0x7ff00000) return hy < 0 ? -PIO2_HI - TINY : PIO2_HI + TINY; // y = ±∞
+  const k = (iy - ix) >> 20;
+  let z: number;
+  if (k > 60) z = PIO2_HI + 0.5 * PI_LO; // |y / x| > 2^60
+  else if (hx < 0 && k < -60) z = 0; // |y| / x < -2^60
+  else z = strictAtan(Math.abs(y / x));
+  switch (m) {
+    case 0: return z; // atan(+, +)
+    case 1: return -z; // atan(-, +)
+    case 2: return Math.PI - (z - PI_LO); // atan(+, -)
+    default: return (z - PI_LO) - Math.PI; // atan(-, -)
+  }
 }
 
 /** fdlibm's e_remainder (Math.IEEEremainder): x - n·y for the integer n nearest x / y, ties to even. */

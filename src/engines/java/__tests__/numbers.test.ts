@@ -23,9 +23,16 @@ import {
   parseUnsigned,
   radixString,
   scalb,
+  strictAcos,
+  strictAsin,
+  strictAtan,
+  strictAtan2,
   strictCbrt,
   strictCosh,
   strictExp,
+  strictExpm1,
+  strictLog,
+  strictLog1p,
   strictSinh,
   strictTanh,
   ulp,
@@ -33,7 +40,8 @@ import {
   unsignedString,
 } from '../stdlib/numbers';
 import { compensatedSum } from '../stdlib/streams';
-import { JDK_NUMBERS } from './numbersJdk';
+import { runJava } from '../run';
+import { JDK_GAUSSIAN, JDK_NUMBERS, JDK_STRICT } from './numbersJdk';
 
 const double = (hex: string) => bitsToDouble(BigInt.asIntN(64, BigInt(`0x${hex}`)));
 const bits = (d: number) => BigInt.asUintN(64, doubleBits(d)).toString(16);
@@ -87,6 +95,42 @@ describe('numbers.ts against JDK 21, bit for bit', () => {
     expect(strictCbrt(3.9315578589498124)).not.toBe(Math.cbrt(3.9315578589498124));
     expect(hypot(0.1, 0.7)).toBe(0.7071067811865475);
     expect(Math.hypot(0.1, 0.7)).toBe(0.7071067811865476);
+  });
+
+  it(`gives StrictMath's log, log1p, expm1, asin, acos, atan and atan2 on all ${JDK_STRICT.length} recorded inputs, without the browser's own`, () => {
+    // Chrome 151's Math.log, log1p, expm1, asin, acos and atan differ from fdlibm for 1 to 2% of inputs; the ports never call them.
+    const names = ['log', 'log1p', 'expm1', 'asin', 'acos', 'atan', 'atan2', 'exp', 'sinh', 'cosh', 'tanh'] as const;
+    const saved = names.map(n => Math[n]);
+    for (const n of names) (Math as unknown as Record<string, unknown>)[n] = () => { throw new Error(`Math.${n} called`); };
+    const mismatches: string[] = [];
+    try {
+      for (const [xs, ys, ...want] of JDK_STRICT.map(r => r.split(' '))) {
+        const x = double(xs), y = double(ys);
+        const got: [string, number][] = [
+          ['log', strictLog(x)], ['log1p', strictLog1p(x)], ['expm1', strictExpm1(x)], ['asin', strictAsin(x)],
+          ['acos', strictAcos(x)], ['atan', strictAtan(x)], ['atan2', strictAtan2(y, x)],
+        ];
+        got.forEach(([name, g], i) => {
+          if (!same(bits(g), want[i], doubleNaN)) mismatches.push(`${name}(${x}, ${y}): JDK ${want[i]}, here ${bits(g)}`);
+        });
+        // sinh, cosh and tanh build on the ported expm1, never the browser's.
+        for (const f of [strictSinh, strictCosh, strictTanh]) f(x);
+      }
+    } finally {
+      names.forEach((n, i) => ((Math as unknown as Record<string, unknown>)[n] = saved[i]));
+    }
+    expect(mismatches).toEqual([]);
+  });
+
+  it("gives new Random(42)'s nextGaussian()s as the JDK does (Random takes StrictMath.log)", () => {
+    const reply = runJava(`import java.util.Random;
+public class Main {
+  public static void main(String[] args) {
+    Random g = new Random(42);
+    for (int i = 0; i < ${JDK_GAUSSIAN.length}; i++) System.out.println(Long.toHexString(Double.doubleToRawLongBits(g.nextGaussian())));
+  }
+}`);
+    expect(reply.type === 'result' && reply.snapshots.at(-1)?.stdout).toEqual(JDK_GAUSSIAN);
   });
 });
 
