@@ -25,4 +25,9 @@ jobs:
       - run: npm run build:all
       # the export integration test reads docs/viewer-js.html
       - run: npm run build:viewer:js
+      # PyTutor's behavior comparison runs the tracer under a system python: CPython 3.12, as Pyodide's
+      # (the runner's own is newer, and the tracer isn't written for it)
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - run: npm test
