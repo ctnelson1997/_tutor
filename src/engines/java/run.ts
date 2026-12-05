@@ -6,7 +6,7 @@
  */
 
 import { parseJava, type CstNode } from './parser';
-import { describeParseError, compileFailure } from './compileErrors';
+import { syntaxErrors, compileFailure } from './compileErrors';
 import { JavaInterpreter, type RunLimits } from './interpreter';
 import type { WorkerMessage } from '../../types/snapshot';
 
@@ -16,8 +16,8 @@ export function runJava(source: string, stdin = '', limits?: Partial<RunLimits>)
     cst = parseJava(source);
   } catch (err) {
     // A syntax error is a compile error: nothing runs, and the console lists it as javac does (#23).
-    const error = describeParseError(err instanceof Error ? err.message : String(err), source);
-    return { type: 'result', snapshots: [], error: compileFailure([error], source) };
+    const errors = syntaxErrors(err instanceof Error ? err.message : String(err), source, parseJava);
+    return { type: 'result', snapshots: [], error: compileFailure(errors, source) };
   }
   try {
     const result = new JavaInterpreter(stdin, limits).execute(cst);

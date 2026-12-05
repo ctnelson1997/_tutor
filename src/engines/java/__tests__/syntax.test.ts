@@ -56,8 +56,8 @@ describe('unsupported constructs stop the program with a clear message', () => {
     expect(execute(source).error).toBe(message);
   });
 
-  it('rejects methods outside a class, which Java 21 only allows as a preview feature', () => {
-    expect(execute('void main() { System.out.println("x"); }').error).toBe("Line 1: Methods and fields outside a class aren't supported in JavaTutor yet");
+  it('rejects methods outside a class with javac 21\'s error, a preview feature there (#74)', () => {
+    expect(execute('void main() { System.out.println("x"); }').error).toBe('Line 1: unnamed classes are a preview feature and are disabled by default.\n  (use --enable-preview to enable unnamed classes)');
   });
 
   it('rejects a declaration before running anything, and an expression only when it is reached', () => {

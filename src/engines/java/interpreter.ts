@@ -48,9 +48,11 @@ export class JavaInterpreter {
     const errors = bound.diagnostics.filter(d => d.kind === 'error');
     if (errors.length > 0) {
       const file = bound.program.entry ? `${bound.program.entry.name}.java` : javaFileName(source);
-      const failure = compileFailure(errors.map(d => ({ message: d.message, line: d.range.line, column: d.range.column, simplified: d.simplified })), source, file);
+      const failure = compileFailure(errors.map(d => ({ message: d.message, line: d.range.line, column: d.range.column, simplified: d.simplified })), source, file, bound.unchecked);
       return { snapshots: [], error: `Line ${errors[0].range.line}: ${errors[0].message}`, failure };
     }
+    const noMain = bound.program.noMain;
+    if (noMain) return { snapshots: [], error: noMain, failure: { kind: 'error', message: noMain, stderr: `error: ${noMain}` } };
     return new Evaluator(bound.program, source, this.stdin, this.limits).execute();
   }
 }
