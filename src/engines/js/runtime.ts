@@ -877,6 +877,12 @@ if (typeof hostAddEventListener === 'function') {
 // Network requests in flight (#92): the event loop waits for them, up to the time budget.
 var pendingIO = 0;
 
+// Messages the program posted on ports of its own (a MessageChannel), and how many of them the event loop
+// has waited for: nothing orders their delivery with the runtime's own hops (on Linux, under Node, both hops
+// can come first), so before ending the run it gives them a moment, once per batch posted.
+var portPosts = 0, portPostsWaited = 0;
+var PORT_GRACE_MS = 50;
+
 // Run a function in a new task, once the current one's microtasks have run.
 var hop = (function () {
   if (typeof HostMessageChannel === 'function') {
@@ -907,7 +913,16 @@ function eventLoop(done) {
       hostSetTimeout(tick, 4);
       return;
     }
-    if (!t) { finalStep(); return finish(); }
+    if (!t) {
+      // A message to a port of the program's may still be on its way: its handler's steps and exception belong to the run.
+      if (portPosts > portPostsWaited) {
+        portPostsWaited = portPosts;
+        hostSetTimeout(tick, PORT_GRACE_MS);
+        return;
+      }
+      finalStep();
+      return finish();
+    }
     virtualNow = t.due;
     if (t.interval !== null) { t.due = virtualNow + t.interval; t.seq = ++timerSeq; }
     else clearTimer(t.id);
@@ -1078,6 +1093,17 @@ define(HostPromise.prototype, 'then', nativeLooking(function then(onFulfilled, o
   ]);
 }));
 defineGlobal('Promise', TrackedPromise);
+
+// The program's posts on its own ports, counted for the event loop (portPosts). The runtime's hops post through
+// the method as it was before this (uncurried in hop), so they aren't counted.
+var HostMessagePort = global.MessagePort;
+if (typeof HostMessagePort === 'function' && HostMessagePort.prototype && typeof HostMessagePort.prototype.postMessage === 'function') {
+  var hostPortPost = HostMessagePort.prototype.postMessage;
+  define(HostMessagePort.prototype, 'postMessage', nativeLooking({ postMessage: function (message) {
+    portPosts++;
+    return ReflectApply(hostPortPost, this, arguments);
+  } }.postMessage));
+}
 
 // Requests in flight keep the event loop waiting (#92): fetch, and reading a response's body.
 function trackIO(start) {
