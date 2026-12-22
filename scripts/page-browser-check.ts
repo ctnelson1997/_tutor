@@ -285,7 +285,7 @@ const CHECKS: Check[] = [
     },
   },
   {
-    name: 'Ctrl+S shares the current "Hide functions" setting', lang: 'js', issue: 126,
+    name: 'Ctrl+S gives the link the Share button gives', lang: 'js',
     async problem(app) {
       await app.run('function f() { return 1; }\nf();');
       const url = () => app.page.evaluate(`document.getElementById('share-url-input')?.value ?? ''`);
@@ -294,7 +294,26 @@ const CHECKS: Check[] = [
       await sleep(300);
       const link = await url();
       if (!link) throw new Error('Ctrl+S opened no share dialog');
-      return link.endsWith('hf=1') ? undefined : `the link ends in ${link.slice(-12)}`;
+      if (!link.endsWith('hf=1')) return `with functions hidden the link ends in ${link.slice(-12)}`;
+      await app.click('.modal .btn-close');
+      await sleep(500);
+      await app.click('button', 'Share');
+      await sleep(300);
+      return same("Ctrl+S's link", link, await url());
+    },
+  },
+  {
+    name: 'an embed leaves Ctrl+S to the browser, and links to what it shows', lang: 'js', path: `${embedOf('function f() { return 1; }\nf();')}?hf=1`,
+    async problem(app, server) {
+      if (!(await app.page.waitFor(`/Step 1 of/.test(${CONTROL_BAR})`, 10_000))) throw new Error('the embed never ran');
+      await app.key('s', true);
+      await sleep(300);
+      if (await app.page.evaluate(`!!document.querySelector('.modal')`)) return 'Ctrl+S opened a dialog';
+      const link = () => app.page.evaluate(`document.querySelector('.control-bar a').href`);
+      const linkOf = (code: string) => `${server}#/share/js/${encodeShareCode(code)}?hf=1`;
+      const before = same('the link', await link(), linkOf('function f() { return 1; }\nf();'));
+      await app.setCode('let edited = 1;');
+      return before ?? same('the link after an edit', await link(), linkOf('let edited = 1;'));
     },
   },
   {

@@ -2,7 +2,8 @@
  * The app's keyboard shortcuts (#58): → and ← step through the run, and
  * Shift+Enter runs the code. Where the keystroke goes decides: in text
  * someone is typing (the stdin panel, a dialog's fields) the keys edit the
- * text, and only the code editor also runs on Shift+Enter.
+ * text, and only the code editor also runs on Shift+Enter. Ctrl+S (⌘S)
+ * shares from anywhere on the page, where the page has a Share button (#126).
  */
 export type Shortcut = 'run' | 'back' | 'forward';
 
@@ -38,4 +39,9 @@ export function shortcutFor(press: KeyPress, focus: FocusKind): Shortcut | null 
   if (press.key === 'ArrowRight') return 'forward';
   if (press.key === 'ArrowLeft') return 'back';
   return null;
+}
+
+/** Whether a key press is Ctrl+S or ⌘S, with Caps Lock on or not (Ctrl+Shift+S is the browser's own). */
+export function isShareShortcut(press: KeyPress): boolean {
+  return press.key.toLowerCase() === 's' && !!(press.ctrlKey || press.metaKey) && !press.altKey && !press.shiftKey;
 }

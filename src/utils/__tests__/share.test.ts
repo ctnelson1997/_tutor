@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { encodeShareCode, decodeShareCode, linkLanguage } from '../share';
+import { encodeShareCode, decodeShareCode, linkLanguage, linkTo } from '../share';
 import { analyzeCode } from '../../engines/js/security';
 import { branding } from '../../config/branding';
 
@@ -77,6 +77,22 @@ describe('encodeShareCode / decodeShareCode', () => {
   it('handles code with special characters', () => {
     const code = 'let x = "hello & world <script>";';
     expect(decodeShareCode(encodeShareCode(code))?.code).toBe(code);
+  });
+});
+
+describe('linkTo (#126)', () => {
+  const program = { language: 'java' as const, code: 'int x = 1;', stdin: '5', hideFunctions: false };
+
+  it('links to the program, its input and its language', () => {
+    const link = linkTo('share', program);
+    expect(link).toMatch(/^#\/share\/java\/v2~[\w+$-]+$/);
+    expect(decodeShareCode(link.split('/')[3])).toEqual({ code: 'int x = 1;', stdin: '5' });
+    expect(linkTo('embed', program)).toBe(link.replace('/share/', '/embed/'));
+  });
+
+  it('says when functions are hidden, as both pages read it', () => {
+    const link = linkTo('share', { ...program, hideFunctions: true });
+    expect(new URLSearchParams(link.slice(link.indexOf('?'))).get('hf')).toBe('1');
   });
 });
 
