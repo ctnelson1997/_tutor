@@ -110,7 +110,7 @@ describe('snapshot payload', () => {
     expect(steps(reply).map(s => s.line)).toEqual([1, 2]);
   });
 
-  it.fails('takes no real time for time.sleep(), so a countdown runs to its end (#119)', () => {
+  it('takes no real time for time.sleep(), so a countdown runs to its end (#119)', () => {
     const reply = runProgram(py, 'import time\nfor i in range(3, 0, -1):\n    print(i)\n    time.sleep(0.2)\nprint("liftoff")', { timeBudgetSeconds: 0.3 });
     expect(reply.type === 'result' && reply.error).toBeUndefined();
     expect(steps(reply).at(-1)!.stdout).toEqual(['3', '2', '1', 'liftoff']);

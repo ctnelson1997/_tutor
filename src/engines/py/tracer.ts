@@ -93,6 +93,8 @@ _MAX_DICT_PROPS = 50
 _TIME_BUDGET = 8.5
 _stop_reason = None   # "steps", "time", "work", "output-lines" or "output-chars" once the tracer has stopped the run
 _start_time = 0.0
+_skipped = 0.0         # the seconds the program waited without waiting (#119): the clocks are ahead by them
+_move_clocks = None    # in Pyodide, the function that puts them ahead (clock.ts)
 _events = 0
 # The work done so far, in units of about a microsecond under Node (#39: a
 # step 10, a frame drawn 1, a heap object drawn 5, a value serialized 2), and
@@ -135,7 +137,8 @@ class _TutorUnsupported(BaseException):
 #
 # asyncio.run() gets an event loop of its own: CPython's scheduling
 # (BaseEventLoop), with a clock that jumps to the next timer instead of
-# waiting (asyncio.sleep(2) takes no time) and nothing else to wait for.
+# waiting (asyncio.sleep(2) takes no time) and nothing else to wait for: the
+# clock time.sleep() moves too (#119).
 # Pyodide's own loop (always running, which asyncio.run() refuses) comes back
 # after the run. Starting a thread stops the run with PyTutor's message
 # (Pyodide has none), and breakpoint() and pdb.set_trace() do nothing: the
@@ -146,16 +149,15 @@ class _UnixSelectorEventLoop(_aio_base_events.BaseEventLoop):
 
     def __init__(self):
         super().__init__()
-        self._clock = 0.0
         self._selector = self
 
     def time(self):
-        return self._clock
+        return _skipped
 
     def select(self, timeout):
         # What a selector would wait for: only time, which passes at once.
         if timeout:
-            self._clock += timeout
+            _skip(timeout)
         return []
 
     def _process_events(self, event_list):
@@ -170,6 +172,41 @@ class _UnixDefaultEventLoopPolicy(_aio_events.BaseDefaultEventLoopPolicy):
 for _aio_class in (_UnixSelectorEventLoop, _UnixDefaultEventLoopPolicy):
     _aio_class.__module__ = 'asyncio.unix_events'
 del _aio_class
+
+def _skip(seconds):
+    """Let time pass at once: the program's clocks are that much later (#119)."""
+    global _skipped
+    _skipped += seconds
+    if _move_clocks is not None:
+        _move_clocks(seconds)
+
+def _out_of_time():
+    # The time the run has really taken: _now() is ahead by what was skipped.
+    return _now() - _start_time - _skipped > _TIME_BUDGET
+
+_real_sleep = time.sleep
+_MAX_SLEEP = 2 ** 63 / 10 ** 9   # what fits in CPython's C clock, in nanoseconds
+
+def _sleep(*args, **kwargs):
+    # time.sleep() (#119): a step-by-step view has nothing to show for the
+    # wait, which would use up the run's time. Anything but a length CPython
+    # sleeps for is for CPython's own to refuse, in its own words.
+    if len(args) == 1 and not kwargs:
+        seconds = args[0]
+        if isinstance(seconds, float):
+            seconds = float.__float__(seconds)
+        else:
+            try:
+                seconds = _operator.index(seconds)
+            except TypeError:
+                seconds = -1
+        if 0 <= seconds < _MAX_SLEEP:
+            _skip(seconds)
+            return
+    return _real_sleep(*args, **kwargs)
+
+_sleep.__name__ = _sleep.__qualname__ = 'sleep'
+_sleep.__module__ = 'time'
 
 def _no_threads(*args, **kwargs):
     raise _TutorUnsupported("Threads aren't supported in PyTutor yet")
@@ -1350,6 +1387,8 @@ def _function_label(f, skip=0):
     # (its qualified name, without the functions it was defined in), and its
     # parameters, as pythontutor.com shows them (#82): fee(self, amount=…)
     # as fee(self, amount). A bound method's first (self) is left out (skip).
+    if f is _sleep:
+        return 'sleep'   # as time's own, a built-in function, is drawn
     try:
         name = _function_qualname(f)
     except Exception:
@@ -1885,7 +1924,7 @@ def _check_budgets():
     # budget, or the work budget the CPython suite sets instead.
     if _WORK_BUDGET is not None and _work > _WORK_BUDGET:
         _stop("work")
-    if _now() - _start_time > _TIME_BUDGET:
+    if _out_of_time():
         _stop("time")
 
 def _capture_snapshot(line, return_value=None, has_return=False, column_range=None, condition=None, return_name=None, exception=None):
@@ -2047,7 +2086,7 @@ def _trace_event(frame, event, arg):
     if _step_counter >= _MAX_SNAPSHOTS:
         _stop("steps")
     _events += 1
-    if _events % 1024 == 0 and _now() - _start_time > _TIME_BUDGET:
+    if _events % 1024 == 0 and _out_of_time():
         _stop("time")
 
     if event == 'call':
@@ -2269,15 +2308,17 @@ def _compile_error(e, source_code):
         error["lines"] = [line]
     return error
 
-def run_traced(source_code, stdin_text=''):
+def run_traced(source_code, stdin_text='', move_clocks=None):
     global _snapshots, _call_stack, _heap_map, _heap_counter, _step_counter, _continuation_lines, _module_order, _source_words
-    global _stop_reason, _start_time, _events, _raised_at, _work
+    global _stop_reason, _start_time, _events, _raised_at, _work, _skipped, _move_clocks
     global _out_lines, _console, _console_live, _console_open, _stderr_used, _stdin_used, _output_count, _output_seen
     global _output_breaks, _output_chars
     global _parts, _heap_cache, _output_parts, _stdout_last, _console_last, _console_lines, _kinds, _slots_of
     global _limit, _base, _refused, _program_trace, _program_local
     _stop_reason = None
     _start_time = _now()
+    _skipped = 0.0
+    _move_clocks = move_clocks
     _events = 0
     _work = 0
     _raised_at = {}
@@ -2346,7 +2387,7 @@ def run_traced(source_code, stdin_text=''):
     sys.stderr = sys.__stderr__ = _output_stream('stderr', 'backslashreplace')
     saved_sys_functions = (sys.getrecursionlimit, sys.setrecursionlimit, sys.settrace, sys.gettrace, sys._getframe,
                            _traceback._walk_tb_with_full_positions, _traceback.walk_stack, sys.breakpointhook,
-                           _threading._start_new_thread, _thread.start_new_thread)
+                           _threading._start_new_thread, _thread.start_new_thread, time.sleep)
     saved_loop = (_aio_events._get_running_loop(), _aio_events.get_event_loop_policy())
     pdb = saved_pdb = None
     saved_main = (sys.modules.get('__main__'), sys.argv, sys.path)
@@ -2375,6 +2416,8 @@ def run_traced(source_code, stdin_text=''):
         _traceback.walk_stack = _program_walk_stack
         sys.breakpointhook = _no_breakpoint
         _threading._start_new_thread = _thread.start_new_thread = _no_threads
+        if move_clocks is not None:
+            time.sleep = _sleep
         _aio_events._set_running_loop(None)
         _aio_events.set_event_loop_policy(_UnixDefaultEventLoopPolicy())
         pdb = sys.modules.get('pdb')
@@ -2425,7 +2468,7 @@ def run_traced(source_code, stdin_text=''):
         sys.stdin, sys.stdout, sys.stderr, sys.__stdin__, sys.__stdout__, sys.__stderr__ = saved_streams
         (sys.getrecursionlimit, sys.setrecursionlimit, sys.settrace, sys.gettrace, sys._getframe,
          _traceback._walk_tb_with_full_positions, _traceback.walk_stack, sys.breakpointhook,
-         _threading._start_new_thread, _thread.start_new_thread) = saved_sys_functions
+         _threading._start_new_thread, _thread.start_new_thread, time.sleep) = saved_sys_functions
         _aio_events.set_event_loop_policy(saved_loop[1])
         _aio_events._set_running_loop(saved_loop[0])
         if saved_pdb is not None:
@@ -2456,6 +2499,7 @@ def run_traced(source_code, stdin_text=''):
     _call_stack = []
     _program_local = {}
     _parts = []
+    _move_clocks = None
     return result + '}'
 `;
 }

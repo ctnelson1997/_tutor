@@ -4,6 +4,7 @@
  * The CPython differential suite (#29) calls it with a Pyodide loaded in Node,
  * so the suite runs exactly what the browser runs.
  */
+import { moveClocks } from './clock';
 import type { ConsoleLine, ExecutionSnapshot, HeapObject, Property, RunError, StackFrame, Variable, WorkerMessage } from '../../types/snapshot';
 
 /** The Pyodide release the worker loads from the CDN, and the suite's goldens come from (CPython 3.12). */
@@ -156,9 +157,12 @@ export function runProgram(pyodide: PyodideApi, source: string, options: RunOpti
     // The source goes to run_traced as a str (data), never into Python code:
     // a program ending in a quote or a backslash runs as written.
     const runTraced = pyodide.globals.get('run_traced') as PyCallable;
+    // time.sleep() moves the clocks instead of waiting (#119).
+    const clocks = moveClocks();
     try {
-      return decodeReply(runTraced(source, options.stdin ?? '') as string);
+      return decodeReply(runTraced(source, options.stdin ?? '', clocks.skip) as string);
     } finally {
+      clocks.restore();
       runTraced.destroy?.();
     }
   } catch (err) {
