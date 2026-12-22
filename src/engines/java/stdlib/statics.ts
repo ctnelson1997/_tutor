@@ -568,7 +568,8 @@ function stringStatic(method: string, args: JavaValue[], ctx: StdlibContext): Ja
 function systemMethod(method: string, args: JavaValue[], ctx: StdlibContext): JavaValue | undefined {
   switch (method) {
     case 'currentTimeMillis': return javaLong(BigInt(Date.now()));
-    case 'nanoTime': return javaLong(BigInt(Date.now()) * 1000000n + BigInt(Math.trunc(ctx.random() * 1e6)));
+    // Never goes backwards (#133), from an origin of its own as Java's; browsers round it to 5 or 100 microseconds.
+    case 'nanoTime': return javaLong(BigInt(Math.round(performance.now() * 1e6)));
     case 'lineSeparator': return javaString('\n');
     case 'exit': throw new HaltSignal();
     case 'arraycopy':

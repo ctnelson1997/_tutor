@@ -285,7 +285,7 @@ int x = 1;;
 ; ; ;
 { { } }
 [#118] DecimalFormat df = new DecimalFormat("0.00"); System.out.println(df.format(1234.5)); ## ## import java.text.*;
-[#133] int back = 0; long last = System.nanoTime(); for (int i = 0; i < 200; i++) { long now = System.nanoTime(); if (now < last) back++; last = now; } System.out.println(back);
+int back = 0; long last = System.nanoTime(); for (int i = 0; i < 200; i++) { long now = System.nanoTime(); if (now < last) back++; last = now; } System.out.println(back);
 [#117] System.out.println("aaa".replaceAll("b", "$1") + " " + "aba".replaceFirst("c", "$"));
 [#117] try { new TreeMap<String, Integer>().put(null, 2); } catch (NullPointerException e) { System.out.println(e.getMessage()); }
 [#114] System.out.println(String.format("%#.0e", 100.0));
