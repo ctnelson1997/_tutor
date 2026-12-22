@@ -262,8 +262,9 @@ export default memo(function FramesView() {
 
   return (
     <div>
-      {reversed.map((group, i) => (
-        <DraggableCard key={`${group.frame.name}-${i}`}>
+      {/* By its place from the bottom of the stack, which it keeps while calls come and go above it (#129). */}
+      {reversed.map((group) => (
+        <DraggableCard key={`${group.index}-${group.frame.name}`}>
           <FrameCard group={group} changedKeys={changedKeys} step={currentStep} />
         </DraggableCard>
       ))}

@@ -36,11 +36,6 @@ export interface TutorState {
   showReferences: boolean;
   setShowReferences: (show: boolean) => void;
 
-  // ── Heap layout ──
-  heapPositions: Record<string, { x: number; y: number }>;
-  setHeapPosition: (heapId: string, x: number, y: number) => void;
-  clearHeapPositions: () => void;
-
   // ── Actions ──
   setSnapshots: (snapshots: ExecutionSnapshot[]) => void;
   setCurrentStep: (step: number) => void;
@@ -98,13 +93,6 @@ export const useStore = create<TutorState>((set, get) => ({
   setHideFunctions: (hide) => set({ hideFunctions: hide }),
   showReferences: false,
   setShowReferences: (show) => set({ showReferences: show }),
-
-  // ── Heap layout ──
-  heapPositions: {},
-  setHeapPosition: (heapId, x, y) => set((state) => ({
-    heapPositions: { ...state.heapPositions, [heapId]: { x, y } },
-  })),
-  clearHeapPositions: () => set({ heapPositions: {} }),
 
   // ── Actions ──
   // Clears the error: a run that stopped early sets its snapshots first, then its error.

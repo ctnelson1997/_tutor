@@ -354,20 +354,26 @@ const CHECKS: Check[] = [
     },
   },
   {
-    name: 'a frame card stays where it was dragged when a function is called', lang: 'js', issue: 129,
+    name: 'a frame card stays where it was dragged when a function is called', lang: 'js',
     async problem(app) {
       await app.run('let a = 1;\nfunction g(q) {\n  let z = q;\n  return z;\n}\nlet r = g(5);\nlet t = 3;');
-      const x = () => app.page.evaluate(`Math.round(document.querySelector('.frame-card').getBoundingClientRect().x)`);
-      const start = await x();
+      // The Global card, wherever it is in the list: a call's card comes above it.
+      const xs = (): Promise<[number, number]> => app.page.evaluate(`(() => {
+        const cards = [...document.querySelectorAll('.frame-card')];
+        const x = card => Math.round(card.getBoundingClientRect().x);
+        return [x(cards.find(card => card.textContent.startsWith('Global'))), x(cards[0])];
+      })()`);
+      const [start] = await xs();
       await app.drag('.frame-card .card-header', 70, 40);
-      const dragged = await x();
+      const [dragged] = await xs();
       if (dragged - start < 50) throw new Error("the drag didn't move the card");
-      const after: number[] = [];
-      for (let i = 0; i < 4; i++) {
+      const after: [number, number][] = [];
+      for (let i = 0; i < 6; i++) {
         await app.key('ArrowRight');
-        after.push(await x());
+        after.push(await xs());
       }
-      return after.every(at => Math.abs(at - dragged) < 5) ? undefined : `dragged to x = ${dragged}, then ${after.join(', ')}`;
+      if (!after.some(([, top]) => top === start)) return "the called function's card isn't at its own place";
+      return after.every(([global]) => Math.abs(global - dragged) < 5) ? undefined : `dragged to x = ${dragged}, then ${after.map(([global]) => global).join(', ')}`;
     },
   },
 ];
