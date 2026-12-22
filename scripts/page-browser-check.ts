@@ -197,7 +197,7 @@ const CHECKS: Check[] = [
     },
   },
   {
-    name: 'no marker is left in the editor after Stop Visualization', lang: 'js', issue: 124,
+    name: 'no marker is left in the editor after Stop Visualization', lang: 'js',
     async problem(app) {
       await app.run(COUNT);
       await app.key('ArrowRight');
