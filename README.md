@@ -192,6 +192,7 @@ src/
 │   │   ├── runtime.ts          # The runtime, in a closure of its own: __capture__, serialization, heap registry, event loop
 │   │   ├── primordials.ts      # The built-ins the runtime uses, captured before the program runs
 │   │   ├── inspect.ts          # The console: Node's util.inspect and util.format
+│   │   ├── iterators.ts        # What a Map's or Set's iterator has left, for the console
 │   │   ├── executor.ts         # instrument → worker (the runtime, then the program as a script of its own) → snapshots
 │   │   ├── examples.ts         # Built-in JS example snippets
 │   │   ├── security.ts         # Shared-link check: which browser features the program's syntax tree reaches

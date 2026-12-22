@@ -22,6 +22,7 @@
  */
 
 import { CONSOLE_SOURCE } from './inspect';
+import { ITERATORS_SOURCE } from './iterators';
 import { PRIMORDIALS_SOURCE } from './primordials';
 import { SHARER_SOURCE } from './sharer';
 
@@ -194,7 +195,7 @@ function uncaughtText(err) {
       return { message: message, trace: trace };
     }
     if (typeof err === 'symbol') message = symbolToString(err);
-    else if (err !== null && (typeof err === 'object' || typeof err === 'function')) message = __inspect__(err);
+    else if (err !== null && (typeof err === 'object' || typeof err === 'function')) message = __inspect__(err, { safe: true });
     else message = String(err);
   } catch (e) {
     try { message = objectToString(err); } catch (e2) { message = 'a value that can\'t be shown'; }
@@ -1221,6 +1222,9 @@ function prepareStackTrace(error, sites) {
 // MAX_CONSOLE_LINES lines or MAX_CONSOLE_CHARS characters is cut off, and the
 // run stops there (#91; JavaTutor and PyTutor stop at the same cap, #56).
 ${CONSOLE_SOURCE}
+${ITERATORS_SOURCE}
+trackIterators(function (target, name, method) { define(target, name, nativeLooking(method)); });
+__tutorFormat__.hooks.iteratorItems = iteratorItems;
 __tutorFormat__.hooks.now = function () { return (perfNow !== null ? perfNow(hostPerformance) : DateNow()) + virtualNow; };
 __tutorFormat__.hooks.promiseState = function (p) { return promiseStates.get(p); };
 __tutorFormat__.hooks.proxyTarget = function (v) { return proxyTargets.has(v) ? proxyTargets.get(v) : undefined; };
