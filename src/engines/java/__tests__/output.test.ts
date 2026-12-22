@@ -228,6 +228,44 @@ describe("Throwable's state (#64), traces checked against JDK 21's javac and jav
   });
 });
 
+describe('output written after the last step (#105)', () => {
+  const run = (body: string) => {
+    const reply = runJava(`public class Main {
+  static int f(int a) {
+    try { return a / 0; } finally {
+      System.out.println("finally");
+    }
+  }
+  public static void main(String[] args) {
+    ${body}
+  }
+}`);
+    if (reply.type !== 'result') throw new Error(reply.message);
+    return reply;
+  };
+
+  it('gets a last step: the one before it, with the output as it is now', () => {
+    const { snapshots, error } = run('f(1);');
+    expect(error?.message).toBe('java.lang.ArithmeticException: / by zero');
+    const [before, last] = snapshots.slice(-2);
+    expect(before.stdout).toEqual([]);
+    expect(last).toEqual({ ...before, step: before.step + 1, stdout: ['finally'] });
+  });
+
+  it('shows what is printed on the line that ends the program, to stderr too', () => {
+    expect(run('System.out.print("bye"); System.exit(0);').snapshots.at(-1)!.stdout).toEqual(['bye']);
+    const last = run('System.err.println("fatal"); throw new IllegalStateException();').snapshots.at(-1)!;
+    expect(last.stdout).toEqual([]);
+    expect(last.console).toEqual([{ text: 'fatal', stream: 'stderr' }]);
+  });
+
+  it('adds no step when nothing was printed since the last one, or only an empty text', () => {
+    const steps = (body: string) => run(body).snapshots.length;
+    expect(steps('System.exit(0);')).toBe(1);
+    expect(steps('System.out.print(""); System.exit(0);')).toBe(1);
+  });
+});
+
 describe('the output cap (#56)', () => {
   const runReply = (body: string) => runJava(`public class Main {\n  public static void main(String[] args) {\n${body}\n  }\n}`, '');
 

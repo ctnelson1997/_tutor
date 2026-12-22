@@ -48,18 +48,6 @@
       ],
       "reason": "mapToObj(Integer::toString) rejected as ambiguous"
     },
-    "extra/output-after-last-step": {
-      "issues": [
-        105
-      ],
-      "reason": "what the finally block prints after the last step is lost"
-    },
-    "extra/output-then-exit": {
-      "issues": [
-        105
-      ],
-      "reason": "println and System.exit on one line: the output is lost"
-    },
     "extra/regex-code-points": {
       "issues": [
         117

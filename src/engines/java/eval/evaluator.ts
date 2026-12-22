@@ -735,6 +735,7 @@ export class Evaluator {
    * JSTutor's console keeps (#91). A program printing more can't be shown.
    */
   private fitOutput(text: string): string {
+    if (text === '') return text;
     this.shownStdout = null;
     this.shownConsole = null;
     for (let i = 0; i < text.length; i++) {
@@ -749,18 +750,26 @@ export class Evaluator {
   /** Output past the cap: a last step shows what fitted, and the run stops there. */
   private outputCutOff(): never {
     const line = this.top()?.line ?? this.snapshots.at(-1)?.line ?? 0;
-    const last = this.snapshots.at(-1);
-    if (last && this.snapshots.length < this.limits.maxSteps) {
-      this.snapshots.push(this.sharer.share({
-        ...last,
-        step: this.step++,
-        stdout: this.snapshotStdout(),
-        ...(this.stderrUsed ? { console: this.snapshotConsole() } : {}),
-      }));
-    }
+    this.recordOutput();
     throw new ExecutionLimit(this.outputBreaks >= MAX_OUTPUT_LINES
       ? `Stopped after ${MAX_OUTPUT_LINES} lines of output, the most that can be shown.`
       : `Stopped after ${MAX_OUTPUT_CHARS} characters of output, the most that can be shown.`, line);
+  }
+
+  /**
+   * A last step for what was printed after the last one, which shows the
+   * output from before its line ran (#105): by a finally block or a
+   * resource's close() on an uncaught exception's way out, or on the line
+   * that ends the program (`System.out.println("bye"); System.exit(0);`).
+   * It is the last step again, with the output as it is now.
+   */
+  private recordOutput(): void {
+    const last = this.snapshots.at(-1);
+    if (!last || this.shownStdout !== null || this.snapshots.length >= this.limits.maxSteps) return;
+    const step: ExecutionSnapshot = { ...last, step: this.step++, stdout: this.snapshotStdout() };
+    if (this.stderrUsed) step.console = this.snapshotConsole();
+    delete step.label;
+    this.snapshots.push(this.sharer.share(step));
   }
 
   private writeConsole(text: string, stream: ConsoleLine['stream']): void {
@@ -826,6 +835,12 @@ export class Evaluator {
   // ── How a run ends ──
 
   private endedBy(thrown: unknown): ExecuteResult {
+    const result = this.ending(thrown);
+    this.recordOutput();
+    return result;
+  }
+
+  private ending(thrown: unknown): ExecuteResult {
     const snapshots = this.snapshots;
     if (thrown instanceof HaltSignal) return { snapshots };
     if (thrown instanceof ExecutionLimit) {
