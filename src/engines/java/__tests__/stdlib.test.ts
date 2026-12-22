@@ -375,6 +375,33 @@ describe('Scanner', () => {
     expect(() => callInstanceMethod(scan(''), 'nextLine', [], ctx)).toThrow('NoSuchElementException: No line found');
   });
 
+  it("reads the delimiters before a token that doesn't match, so nextLine() returns the token (#107)", () => {
+    const call = (sc: JavaValue, method: string, ...args: JavaValue[]) => callInstanceMethod(sc, method, args, ctx)!;
+    const ctx = makeCtx();
+    const scan = (text: string) => newBuiltin('Scanner', [javaString(text)], ctx)!;
+    const rest = (sc: JavaValue) => javaValueToString(call(sc, 'nextLine'), ctx.heap);
+    for (const method of ['nextInt', 'nextDouble', 'nextBoolean']) {
+      const sc = scan('  \n abc def\n');
+      expect(() => call(sc, method)).toThrow(/^InputMismatchException$/);
+      expect(rest(sc)).toBe('abc def');
+    }
+    const big = scan(' \n99999999999 x');
+    expect(() => call(big, 'nextInt')).toThrow('InputMismatchException: For input string: "99999999999"');
+    expect(rest(big)).toBe('99999999999 x');
+    // hasNextInt() leaves them; next() at the end of the input reads them, so no line is left.
+    const blank = scan(' \n ');
+    expect(bool(call(blank, 'hasNextInt'))).toBe(false);
+    expect(bool(call(blank, 'hasNextLine'))).toBe(true);
+    expect(() => call(blank, 'next')).toThrow(/^NoSuchElementException$/);
+    expect(bool(call(blank, 'hasNextLine'))).toBe(false);
+    // A delimiter of its own: each refused token skips one more comma.
+    const commas = scan(',,x');
+    call(commas, 'useDelimiter', javaString(','));
+    expect(() => call(commas, 'nextInt')).toThrow(/^InputMismatchException$/);
+    expect(() => call(commas, 'nextInt')).toThrow(/^InputMismatchException$/);
+    expect(rest(commas)).toBe('x');
+  });
+
   it('shares System.in between its Scanners, as typed input is (#65), and refuses a closed one', () => {
     const ctx = makeCtx('5\n7\n');
     // A helper that makes a new Scanner(System.in) for each number reads the next one.

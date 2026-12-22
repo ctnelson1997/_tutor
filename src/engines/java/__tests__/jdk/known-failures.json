@@ -78,12 +78,6 @@
       ],
       "reason": "regexes split surrogate pairs, $ misses a final line break, quantified anchors are refused"
     },
-    "extra/scanner-retry-after-mismatch": {
-      "issues": [
-        107
-      ],
-      "reason": "a failed nextInt() leaves the whitespace before the token"
-    },
     "extra/stream-peek-skipped": {
       "issues": [
         115
