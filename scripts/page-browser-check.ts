@@ -317,11 +317,11 @@ const CHECKS: Check[] = [
     },
   },
   {
-    name: 'picking the example that is open again restores it', lang: 'js', path: '#/examples/closures', issue: 127,
+    name: 'picking the example that is open again restores it', lang: 'js', path: '#/examples/closures',
     async problem(app) {
       await sleep(400);
       const original = await app.code();
-      await app.setCode('// a broken edit');
+      await app.run('// a broken edit\nlet x = 1;');
       await app.page.evaluate(`document.querySelector('#nav-examples').click()`);
       await sleep(150);
       const picked = await app.page.evaluate(`(async () => {
@@ -335,7 +335,7 @@ const CHECKS: Check[] = [
       })()`);
       if (!picked) throw new Error("the menu has no Closures example");
       await sleep(400);
-      return (await app.code()) === original ? undefined : `the editor still has ${JSON.stringify(await app.code())}`;
+      return (await app.code()) === original ? same('steps', await app.steps(), null) : `the editor still has ${JSON.stringify(await app.code())}`;
     },
   },
   {
