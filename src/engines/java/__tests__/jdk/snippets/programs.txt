@@ -245,8 +245,8 @@ double avg = avg(1, 2, 4); System.out.println(avg); System.out.println(avg()); #
 int[] r = divmod(17, 5); System.out.println(r[0] + " " + r[1]); swap(r); System.out.println(r[0]); ## static int[] divmod(int a, int b) { return new int[]{a / b, a % b}; } static void swap(int[] a) { int t = a[0]; a[0] = a[1]; a[1] = t; }
 System.out.println(Objects.requireNonNullElseGet(null, () -> "x")); System.out.println(Stream.of(1, 2).anyMatch(Objects::nonNull)); System.out.println(Stream.of("a", null).filter(Objects::nonNull).toList()); System.out.println(Stream.of("a", "b").collect(Collectors.toUnmodifiableList()).size());
 System.out.println(Collections.unmodifiableMap(new TreeMap<>(Map.of(1, 2)))); System.out.println(Collections.emptyMap().size()); System.out.println(Collections.disjoint(List.of(1), List.of(2))); List<Integer> l = new ArrayList<>(Collections.nCopies(3, 0)); l.set(1, 5); System.out.println(l); Collections.fill(l, 7); System.out.println(l); System.out.println(Collections.addAll(l, 1, 2)); System.out.println(l);
-[#104] PriorityQueue<Integer> p = new PriorityQueue<>(List.of(0, 4, 1, 8, 5, 3, 2, 9)); p.removeIf(x -> x % 4 == 0); System.out.println(p);
-[#104] PriorityQueue<Integer> p = new PriorityQueue<>(List.of(0, 4, 1, 8, 5, 3, 2, 9)); p.removeIf(x -> x < 3); System.out.println(p.size()); while (!p.isEmpty()) System.out.println(p.poll());
+PriorityQueue<Integer> p = new PriorityQueue<>(List.of(0, 4, 1, 8, 5, 3, 2, 9)); p.removeIf(x -> x % 4 == 0); System.out.println(p);
+PriorityQueue<Integer> p = new PriorityQueue<>(List.of(0, 4, 1, 8, 5, 3, 2, 9)); p.removeIf(x -> x < 3); System.out.println(p.size()); while (!p.isEmpty()) System.out.println(p.poll());
 PriorityQueue<Integer> p = new PriorityQueue<>(List.of(0, 4, 1, 8, 5, 3, 2, 9)); p.removeAll(List.of(0, 1, 8)); System.out.println(p);
 PriorityQueue<Integer> p = new PriorityQueue<>(List.of(0, 4, 1, 8, 5, 3, 2, 9)); p.retainAll(List.of(9, 5, 3)); System.out.println(p);
 PriorityQueue<Integer> p = new PriorityQueue<>(List.of(0, 4, 1, 8, 5, 3, 2, 9)); Iterator<Integer> it = p.iterator(); while (it.hasNext()) if (it.next() % 4 == 0) it.remove(); System.out.println(p);

@@ -414,20 +414,51 @@ function clearAll(c: Coll): void {
   modified(c.obj);
 }
 
-/** Remove the elements a test picks (removeAll, retainAll): true if any were. */
+/** The classes whose bulk removals test every element before they remove one (their bulkRemove or removeIf); the others remove as they go, as AbstractCollection does. */
+const TESTS_FIRST = new Set(['ArrayList', 'Vector', 'Stack', 'ArrayDeque', 'PriorityQueue']);
+
+/**
+ * Remove the elements a test picks (removeIf, removeAll, retainAll): true if
+ * any were. The test may be the program's code (#104): what it sees of the
+ * collection, and what is gone if it throws, is what the class's own method
+ * leaves, and a change it makes is a ConcurrentModificationException.
+ */
 function removeWhere(c: Coll, test: (e: JavaValue) => boolean): boolean {
+  if (!TESTS_FIRST.has(rootOf(c.obj, c.ctx).className)) {
+    const it = startIteration(c);
+    let removed = false;
+    while (hasNext(c, it)) {
+      if (!test(next(c, it))) continue;
+      removeCurrent(c, it);
+      removed = true;
+    }
+    return removed;
+  }
+  // PriorityQueue.bulkRemove counts as a change even when nothing goes.
+  if (c.cls === 'PriorityQueue') modified(c.obj);
+  const before = modCountOf(c.obj, c.ctx);
   const els = elements(c).slice();
   const doomed = els.map(test);
+  if (modCountOf(c.obj, c.ctx) !== before) throw concurrentModification();
   if (!doomed.includes(true)) return false;
   if (c.cls === 'PriorityQueue') {
-    // PriorityQueue.removeAll keeps the others in their order, then heapifies.
+    // The others keep their order in the array, which is then made a heap again.
     data(c).splice(0, els.length, ...els.filter((_, i) => !doomed[i]));
     heapify(c);
-    modified(c.obj);
     return true;
   }
   for (let i = els.length - 1; i >= 0; i--) if (doomed[i]) removeAtIndex(c, i);
   return true;
+}
+
+/** removeAll(other). A set larger than `other` removes each of its elements by its own lookup (AbstractSet.removeAll), so by its comparator if it has one. */
+function removeAll(c: Coll, other: Coll): boolean {
+  if ((SET_LIKE.has(c.cls) || c.cls === 'KeySet' || c.cls === 'EntrySet') && sizeOf(c) > sizeOf(other)) {
+    let removed = false;
+    for (const e of elements(other).slice()) removed = javaValueToBoolean(callInstanceMethod(c.ref, 'remove', [e], c.ctx) ?? javaBool(false)) || removed;
+    return removed;
+  }
+  return removeWhere(c, e => containsValue(other, e));
 }
 
 /** toArray() is an Object[]; toArray(T[] a) fills a if it is big enough (a null after the last), else a new T[]. */
@@ -458,7 +489,7 @@ function collectionMethod(c: Coll, method: string, args: JavaValue[]): JavaValue
       for (const e of elements(collArg(args[0], ctx)).slice()) changed = addValue(c, e) || changed;
       return javaBool(changed);
     }
-    case 'removeAll': { const other = collArg(args[0], ctx); return javaBool(removeWhere(c, e => containsValue(other, e))); }
+    case 'removeAll': return javaBool(removeAll(c, collArg(args[0], ctx)));
     case 'retainAll': { const other = collArg(args[0], ctx); return javaBool(removeWhere(c, e => !containsValue(other, e))); }
     case 'clear': clearAll(c); return javaNull();
     case 'iterator': return makeIterator(c);
@@ -1656,19 +1687,7 @@ export function collectionFunctional(ref: JavaValue, method: string, args: JavaV
     }
     case 'removeIf': {
       if (args[0]?.kind === 'null') throw nullPointer();
-      // Every element is tested first, in order, then the matching ones are removed (as ArrayList.removeIf does).
-      const it = call('iterator', []);
-      const remove: boolean[] = [];
-      for (const e of [...(collectionElements(obj, ctx.heap) ?? [])]) remove.push(javaValueToBoolean(applyFunction(args[0], 'test', [e], ctx)));
-      let removed = false;
-      for (const r of remove) {
-        callInstanceMethod(it, 'next', [], ctx);
-        if (r) {
-          callInstanceMethod(it, 'remove', [], ctx);
-          removed = true;
-        }
-      }
-      return javaBool(removed);
+      return javaBool(removeWhere(collOf(ref, ctx)!, e => javaValueToBoolean(applyFunction(args[0], 'test', [e], ctx))));
     }
     case 'replaceAll': {
       const elements = [...(collectionElements(obj, ctx.heap) ?? [])];

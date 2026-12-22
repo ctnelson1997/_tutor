@@ -66,12 +66,6 @@
       ],
       "reason": "println and System.exit on one line: the output is lost"
     },
-    "extra/priorityqueue-remove-if": {
-      "issues": [
-        104
-      ],
-      "reason": "removeIf removes the wrong elements of a PriorityQueue, and other collections test every element first"
-    },
     "extra/regex-code-points": {
       "issues": [
         117

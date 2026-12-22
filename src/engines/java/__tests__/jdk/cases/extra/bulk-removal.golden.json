@@ -1,0 +1,8 @@
+{
+  "stdout": "ArrayList at 3, size 5 [1, 2, 3, 4, 5]\nVector at 3, size 5 [1, 2, 3, 4, 5]\nArrayDeque at 3, size 5 [1, 2, 3, 4, 5]\nPriorityQueue at 3, size 5 [1, 2, 3, 4, 5]\nLinkedList at 3, size 3 [3, 4, 5]\nHashSet at 3, size 3 [3, 4, 5]\nLinkedHashSet at 3, size 3 [3, 4, 5]\nTreeSet at 3, size 3 [3, 4, 5]\nvalues at 3, size 3 [3, 4, 5]\ntrue {a=1, c=3}\nConcurrentModificationException\ntrue [2, 3, 7, 8, 6]\ntrue [3, 7, 8]\ntrue [cat]\nfalse [cat]\n",
+  "stderr": "",
+  "exitCode": 0,
+  "exception": null,
+  "compileError": null,
+  "sourceSha256": "7a31b34efaf083fdaf806da9e84612c401270681b836792549b18c8a49d469ec"
+}
