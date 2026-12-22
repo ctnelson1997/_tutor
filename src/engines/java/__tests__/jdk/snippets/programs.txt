@@ -432,3 +432,8 @@ System.out.println(new R(3)); ## record R(int x) { static int y = 1; }
 System.out.println(new R(3)); ## record R(int x) { class Q { } }
 int y = switch (args.length) { case 0: { int z = 5; yield z; } default: throw new RuntimeException(); }; System.out.println(y); outer: for (int i = 0; i < 2; i++) { int w = switch (i) { case 0 -> { for (int j = 0; j < 5; j++) if (j == 3) break; yield 1; } default -> 2; }; System.out.println(w); if (i == 1) break outer; }
 final class L { } abstract class K { } record P(int x) { } enum Z { A } interface W { } System.out.println(new P(1)); new L();
+double x = 09.5;
+double x = 08f;
+int x = - - 2147483648;
+String s = "é"; char c = 'é'; int é = 5; int 名 = 6; System.out.println(é + 名);
+int x = 0; x = 00; x = 0_0; System.out.println(x + 0x0 + 0b0 + 00L);

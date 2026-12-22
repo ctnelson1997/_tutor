@@ -1,6 +1,6 @@
 /**
  * javac's checks of declarations that need no types (#111): modifiers
- * (`private private int x`, a top-level `static class`), annotations
+ * (`public private int x`, a top-level `static class`), annotations
  * (`@Overide`, `@Override` on a field), and what a record or a sealed class
  * may declare. The binder calls them and reports what they find; the
  * messages and their order of preference are javac 21's (`Check.checkFlags`,
@@ -8,15 +8,14 @@
  */
 
 import type * as A from '../ast/ast';
-import type { ClassSymbol, MethodSymbol } from './symbols';
+import type { ClassKind, ClassSymbol, MethodSymbol } from './symbols';
 import { erasure, sameType } from './types';
 
 /** Something javac refuses: its message, and where it points. */
 export interface Problem {
   message: string;
   range: A.Range;
-  /** Its parser reports it, so javac reports nothing else. */
-  syntax?: boolean;
+
 }
 
 // ── Modifiers ──
@@ -29,67 +28,38 @@ const FLAGS: Flag[] = [
   'public', 'private', 'protected', 'static', 'final', 'synchronized', 'volatile', 'transient', 'native',
   'interface', 'abstract', 'strictfp', 'default', 'sealed', 'non-sealed',
 ];
-const MODIFIER_WORDS = new Set<string>(FLAGS.filter(f => f !== 'interface'));
 const ACCESS: Flag[] = ['public', 'private', 'protected'];
 
-const BLANK = /(?:\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/)*/y;
-const WORD = /non-sealed\b|[a-z]+\b/y;
-
-/** A declaration's modifiers, each with its place in the source (the AST keeps only their names); none without the source. */
-export function modifierTokens(decl: { modifiers: A.ModifierItem[]; range: A.Range }, source: string): { name: string; range: A.Range }[] {
-  const annotations = decl.modifiers.filter((m): m is A.Annotation => typeof m === 'object');
-  const out: { name: string; range: A.Range }[] = [];
-  let at = decl.range.start, { line, column } = decl.range;
-  const moveTo = (to: number) => {
-    for (; at < to; at++) {
-      if (source[at] === '\n') { line++; column = 1; } else column++;
-    }
-  };
-  while (at < source.length) {
-    BLANK.lastIndex = at;
-    moveTo(at + BLANK.exec(source)![0].length);
-    const annotation = annotations.find(a => a.range.start === at);
-    if (annotation) {
-      moveTo(annotation.range.end);
-      continue;
-    }
-    WORD.lastIndex = at;
-    const word = WORD.exec(source)?.[0];
-    if (!word || !MODIFIER_WORDS.has(word)) return out;
-    out.push({ name: word, range: { start: at, end: at + word.length, line, column, endLine: line, endColumn: column + word.length - 1 } });
-    moveTo(at + word.length);
-  }
-  return out;
+/** Where a declaration is: what decides which modifiers it may have. */
+export interface Place {
+  kind: 'field' | 'method' | 'constructor' | 'type';
+  /** What kind of class a member is in, or a type is itself. */
+  of: ClassKind;
+  /** Inside another class. */
+  nested: boolean;
 }
 
-/** Where a declaration is: what decides which modifiers it may have. */
-export type Place =
-  | { kind: 'field' | 'method' | 'constructor'; owner: ClassSymbol }
-  | { kind: 'type'; decl: A.TypeDecl; nested: boolean };
-
-function allowed(place: Place, flags: Set<Flag>): Flag[] {
-  if (place.kind === 'field') return place.owner.isInterface ? ['public', 'static', 'final'] : [...ACCESS, 'final', 'static', 'volatile', 'transient'];
-  if (place.kind === 'constructor') return place.owner.kind === 'enum' ? ['private'] : ACCESS;
-  if (place.kind === 'method') {
-    if (place.owner.isInterface) {
+function allowed({ kind, of, nested }: Place, flags: Set<Flag>): Flag[] {
+  const inInterface = of === 'interface' || of === 'annotation';
+  if (kind === 'field') return inInterface ? ['public', 'static', 'final'] : [...ACCESS, 'final', 'static', 'volatile', 'transient'];
+  if (kind === 'constructor') return of === 'enum' ? ['private'] : ACCESS;
+  if (kind === 'method') {
+    if (inInterface) {
       return flags.has('default') || flags.has('static') || flags.has('private')
         ? ['abstract', 'private', 'static', 'public', 'strictfp', 'default'] : ['abstract', 'public'];
     }
-    return [...ACCESS, 'abstract', 'static', 'synchronized', 'final', 'strictfp', ...(place.owner.kind === 'record' ? [] : ['native' as const])];
+    return [...ACCESS, 'abstract', 'static', 'synchronized', 'final', 'strictfp', ...(of === 'record' ? [] : ['native' as const])];
   }
-  if (place.kind !== 'type') return [];
-  const { decl } = place;
-  let ok: Flag[] = ['final', 'abstract', 'strictfp', 'interface', 'public', 'sealed', 'non-sealed', ...(place.nested ? [...ACCESS, 'static' as const] : [])];
-  if (decl.kind === 'EnumDecl') ok = ok.filter(f => !['abstract', 'final', 'sealed', 'non-sealed'].includes(f));
-  if (decl.kind === 'RecordDecl') ok = ok.filter(f => f !== 'abstract');
-  return ok;
+  const ok: Flag[] = ['final', 'abstract', 'strictfp', 'interface', 'public', 'sealed', 'non-sealed', ...(nested ? [...ACCESS, 'static' as const] : [])];
+  const never = of === 'enum' ? ['abstract', 'final', 'sealed', 'non-sealed'] : of === 'record' ? ['abstract'] : [];
+  return ok.filter(f => !never.includes(f));
 }
 
 /** What is wrong with a declaration's modifiers together, as `Check.checkFlags` says it. */
 export function modifierProblem(modifiers: A.ModifierItem[], place: Place): string | undefined {
   const flags = new Set<Flag>(modifiers.filter((m): m is A.Modifier => typeof m === 'string'));
   const isType = place.kind === 'type';
-  if (isType && (place.decl.kind === 'InterfaceDecl' || place.decl.kind === 'AnnotationTypeDecl')) flags.add('interface');
+  if (isType && (place.of === 'interface' || place.of === 'annotation')) flags.add('interface');
   const ok = allowed(place, flags);
   const illegal = FLAGS.filter(f => flags.has(f) && !ok.includes(f));
   if (illegal.length) return `modifier ${illegal.join(',')} not allowed here`;
@@ -107,18 +77,6 @@ export function modifierProblem(modifiers: A.ModifierItem[], place: Place): stri
     ?? (isType ? undefined : both(['abstract', 'native'], ['strictfp']))
     ?? both(['final'], ['sealed', 'non-sealed'])
     ?? both(['sealed'], ['final', 'non-sealed']);
-}
-
-/** A modifier written twice: javac's parser reports it, at the second one. */
-export function repeatedModifier(decl: { modifiers: A.ModifierItem[]; range: A.Range }, source: string): Problem | undefined {
-  const names = decl.modifiers.filter(m => typeof m === 'string');
-  if (new Set(names).size === names.length) return undefined;
-  const seen = new Set<string>();
-  for (const { name, range } of modifierTokens(decl, source)) {
-    if (seen.has(name)) return { message: 'repeated modifier', range, syntax: true };
-    seen.add(name);
-  }
-  return undefined;
 }
 
 // ── Annotations ──

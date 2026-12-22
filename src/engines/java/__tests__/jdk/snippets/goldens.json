@@ -1877,6 +1877,372 @@
   },
   "E.A.f(); ## enum E { A { void f() { h(); } }; abstract void f(); }": {
    "javac": "Main.java:7: error: cannot find symbol\n  enum E { A { void f() { h(); } }; abstract void f(); }\n                          ^\n  symbol: method h()\n1 error"
+  },
+  "var x = {1}, y = 2;": {
+   "javac": "Main.java:9: error: 'var' is not allowed in a compound declaration\n    var x = {1}, y = 2;\n    ^\n1 error"
+  },
+  "int x = 2147483648;": {
+   "javac": "Main.java:9: error: integer number too large\n    int x = 2147483648;\n            ^\n1 error"
+  },
+  "int x = -2147483648; int y = - 2147483648; int z = -(2147483648);": {
+   "javac": "Main.java:9: error: integer number too large\n    int x = -2147483648; int y = - 2147483648; int z = -(2147483648);\n                                                         ^\n1 error"
+  },
+  "int x = 0xFFFFFFFFF; int y = 0b111111111111111111111111111111111; int z = 077777777777777; long w = 0xFFFFFFFFFFFFFFFFFL;": {
+   "javac": "Main.java:9: error: integer number too large\n    int x = 0xFFFFFFFFF; int y = 0b111111111111111111111111111111111; int z = 077777777777777; long w = 0xFFFFFFFFFFFFFFFFFL;\n            ^\nMain.java:9: error: integer number too large\n    int x = 0xFFFFFFFFF; int y = 0b111111111111111111111111111111111; int z = 077777777777777; long w = 0xFFFFFFFFFFFFFFFFFL;\n                                 ^\nMain.java:9: error: integer number too large\n    int x = 0xFFFFFFFFF; int y = 0b111111111111111111111111111111111; int z = 077777777777777; long w = 0xFFFFFFFFFFFFFFFFFL;\n                                                                              ^\nMain.java:9: error: integer number too large\n    int x = 0xFFFFFFFFF; int y = 0b111111111111111111111111111111111; int z = 077777777777777; long w = 0xFFFFFFFFFFFFFFFFFL;\n                                                                                                        ^\n4 errors"
+  },
+  "int x = 0x; int y = 0b; int z = 0b12; int w = 1__0; int v = 1_; int u = 09;": {
+   "javac": "Main.java:9: error: hexadecimal numbers must contain at least one hexadecimal digit\n    int x = 0x; int y = 0b; int z = 0b12; int w = 1__0; int v = 1_; int u = 09;\n            ^\nMain.java:9: error: binary numbers must contain at least one binary digit\n    int x = 0x; int y = 0b; int z = 0b12; int w = 1__0; int v = 1_; int u = 09;\n                        ^\nMain.java:9: error: ';' expected\n    int x = 0x; int y = 0b; int z = 0b12; int w = 1__0; int v = 1_; int u = 09;\n                                       ^\nMain.java:9: error: illegal underscore\n    int x = 0x; int y = 0b; int z = 0b12; int w = 1__0; int v = 1_; int u = 09;\n                                                                 ^\nMain.java:9: error: ';' expected\n    int x = 0x; int y = 0b; int z = 0b12; int w = 1__0; int v = 1_; int u = 09;\n                                                                             ^\n5 errors"
+  },
+  "double d = 1e; double e = 1e400; float f = 1e40f; double g = 1e-400; double h = 0x1.8; double i = 0x1p3; float j = 1e-50f;": {
+   "javac": "Main.java:9: error: malformed floating-point literal\n    double d = 1e; double e = 1e400; float f = 1e40f; double g = 1e-400; double h = 0x1.8; double i = 0x1p3; float j = 1e-50f;\n               ^\nMain.java:9: error: floating-point number too large\n    double d = 1e; double e = 1e400; float f = 1e40f; double g = 1e-400; double h = 0x1.8; double i = 0x1p3; float j = 1e-50f;\n                              ^\nMain.java:9: error: floating-point number too large\n    double d = 1e; double e = 1e400; float f = 1e40f; double g = 1e-400; double h = 0x1.8; double i = 0x1p3; float j = 1e-50f;\n                                               ^\nMain.java:9: error: floating-point number too small\n    double d = 1e; double e = 1e400; float f = 1e40f; double g = 1e-400; double h = 0x1.8; double i = 0x1p3; float j = 1e-50f;\n                                                                 ^\nMain.java:9: error: malformed floating-point literal\n    double d = 1e; double e = 1e400; float f = 1e40f; double g = 1e-400; double h = 0x1.8; double i = 0x1p3; float j = 1e-50f;\n                                                                                    ^\nMain.java:9: error: floating-point number too small\n    double d = 1e; double e = 1e400; float f = 1e40f; double g = 1e-400; double h = 0x1.8; double i = 0x1p3; float j = 1e-50f;\n                                                                                                                       ^\n6 errors"
+  },
+  "double d = 1.; double e = .5; double f = 1.e3; float g = 1f; double h = 1d; double i = 1_0.5_0; double j = 1._5;": {
+   "javac": "Main.java:9: error: illegal underscore\n    double d = 1.; double e = .5; double f = 1.e3; float g = 1f; double h = 1d; double i = 1_0.5_0; double j = 1._5;\n                                                                                                                 ^\n1 error"
+  },
+  "char c = ''; char d = 'ab'; char e = '\\q'; String s = \"a\\qb\"; String t = \"a\\u00zz\";": {
+   "javac": "Main.java:9: error: empty character literal\n    char c = ''; char d = 'ab'; char e = '\\q'; String s = \"a\\qb\"; String t = \"a\\u00zz\";\n             ^\nMain.java:9: error: unclosed character literal\n    char c = ''; char d = 'ab'; char e = '\\q'; String s = \"a\\qb\"; String t = \"a\\u00zz\";\n                          ^\nMain.java:9: error: unclosed character literal\n    char c = ''; char d = 'ab'; char e = '\\q'; String s = \"a\\qb\"; String t = \"a\\u00zz\";\n                             ^\nMain.java:9: error: not a statement\n    char c = ''; char d = 'ab'; char e = '\\q'; String s = \"a\\qb\"; String t = \"a\\u00zz\";\n                            ^\nMain.java:9: error: illegal escape character\n    char c = ''; char d = 'ab'; char e = '\\q'; String s = \"a\\qb\"; String t = \"a\\u00zz\";\n                                           ^\nMain.java:9: error: unclosed character literal\n    char c = ''; char d = 'ab'; char e = '\\q'; String s = \"a\\qb\"; String t = \"a\\u00zz\";\n                                         ^\nMain.java:9: error: unclosed character literal\n    char c = ''; char d = 'ab'; char e = '\\q'; String s = \"a\\qb\"; String t = \"a\\u00zz\";\n                                            ^\nMain.java:9: error: illegal escape character\n    char c = ''; char d = 'ab'; char e = '\\q'; String s = \"a\\qb\"; String t = \"a\\u00zz\";\n                                                             ^\nMain.java:9: error: illegal unicode escape\n    char c = ''; char d = 'ab'; char e = '\\q'; String s = \"a\\qb\"; String t = \"a\\u00zz\";\n                                                                                   ^\n9 errors"
+  },
+  "String s = \"abc; int x = 1;": {
+   "javac": "Main.java:9: error: unclosed string literal\n    String s = \"abc; int x = 1;\n               ^\n1 error"
+  },
+  "char c = 'a; int x = 1;": {
+   "javac": "Main.java:9: error: unclosed character literal\n    char c = 'a; int x = 1;\n             ^\n1 error"
+  },
+  "int x = 1 # 2;": {
+   "javac": "Main.java:9: error: illegal character: '#'\n    int x = 1 # 2;\n              ^\n1 error"
+  },
+  "String s = “hello”;": {
+   "javac": "Main.java:9: error: illegal character: '\\u201c'\n    String s = “hello”;\n               ^\nMain.java:9: error: illegal character: '\\u201d'\n    String s = “hello”;\n                     ^\nMain.java:9: error: not a statement\n    String s = “hello”;\n                ^\n3 errors"
+  },
+  "int x = 5 % % 2;": {
+   "javac": "Main.java:9: error: illegal start of expression\n    int x = 5 % % 2;\n                ^\n1 error"
+  },
+  "int 2x = 5;": {
+   "javac": "Main.java:9: error: not a statement\n    int 2x = 5;\n    ^\nMain.java:9: error: ';' expected\n    int 2x = 5;\n       ^\n2 errors"
+  },
+  "int x-y = 5;": {
+   "javac": "Main.java:9: error: ';' expected\n    int x-y = 5;\n         ^\n1 error"
+  },
+  "int class = 5;": {
+   "javac": "Main.java:9: error: not a statement\n    int class = 5;\n    ^\nMain.java:9: error: ';' expected\n    int class = 5;\n       ^\nMain.java:9: error: <identifier> expected\n    int class = 5;\n             ^\n3 errors"
+  },
+  "String s = 'hello';": {
+   "javac": "Main.java:9: error: unclosed character literal\n    String s = 'hello';\n               ^\nMain.java:9: error: unclosed character literal\n    String s = 'hello';\n                     ^\nMain.java:9: error: not a statement\n    String s = 'hello';\n                 ^\n3 errors"
+  },
+  "System.out.println('hello world');": {
+   "javac": "Main.java:9: error: unclosed character literal\n    System.out.println('hello world');\n                       ^\nMain.java:9: error: unclosed character literal\n    System.out.println('hello world');\n                                   ^\n2 errors"
+  },
+  "System.out.println(\"a\" + \"b\";": {
+   "javac": "Main.java:9: error: ')' or ',' expected\n    System.out.println(\"a\" + \"b\";\n                                ^\n1 error"
+  },
+  "System.out.println \"a\";": {
+   "javac": "Main.java:9: error: not a statement\n    System.out.println \"a\";\n              ^\nMain.java:9: error: ';' expected\n    System.out.println \"a\";\n                      ^\n2 errors"
+  },
+  "if (args.length > 0 { }": {
+   "javac": "Main.java:9: error: ')' expected\n    if (args.length > 0 { }\n                       ^\n1 error"
+  },
+  "if args.length > 0 { }": {
+   "javac": "Main.java:9: error: '(' expected\n    if args.length > 0 { }\n      ^\nMain.java:9: error: ')' expected\n    if args.length > 0 { }\n                      ^\n2 errors"
+  },
+  "while (true { }": {
+   "javac": "Main.java:9: error: ')' expected\n    while (true { }\n               ^\n1 error"
+  },
+  "for (int i = 0; i < 5; i++ { }": {
+   "javac": "Main.java:9: error: ')' expected\n    for (int i = 0; i < 5; i++ { }\n                              ^\n1 error"
+  },
+  "for (int i = 0; i < 5) { }": {
+   "javac": "Main.java:9: error: ';' expected\n    for (int i = 0; i < 5) { }\n                         ^\n1 error"
+  },
+  "for (int i : ) { }": {
+   "javac": "Main.java:9: error: illegal start of expression\n    for (int i : ) { }\n                 ^\n1 error"
+  },
+  "int[] a = new int[5; a[0 = 1;": {
+   "javac": "Main.java:9: error: ']' expected\n    int[] a = new int[5; a[0 = 1;\n                       ^\nMain.java:9: error: ']' expected\n    int[] a = new int[5; a[0 = 1;\n                                ^\nMain.java:9: error: not a statement\n    int[] a = new int[5; a[0 = 1;\n                          ^\n3 errors"
+  },
+  "int[] a = {1, 2, 3; int b = 1;": {
+   "javac": "Main.java:9: error: '}' expected\n    int[] a = {1, 2, 3; int b = 1;\n                      ^\n1 error"
+  },
+  "String[] s = new String[\"a\", \"b\"];": {
+   "javac": "Main.java:9: error: ']' expected\n    String[] s = new String[\"a\", \"b\"];\n                               ^\nMain.java:9: error: <identifier> expected\n    String[] s = new String[\"a\", \"b\"];\n                                ^\n2 errors"
+  },
+  "do { } while (true)": {
+   "javac": "Main.java:9: error: ';' expected\n    do { } while (true)\n                       ^\n1 error"
+  },
+  "return": {
+   "javac": "Main.java:10: error: illegal start of expression\n  }\n  ^\n1 error"
+  },
+  "int x = (5 + 3;": {
+   "javac": "Main.java:9: error: ')' expected\n    int x = (5 + 3;\n                  ^\n1 error"
+  },
+  "int x = 5 + 3);": {
+   "javac": "Main.java:9: error: ';' expected\n    int x = 5 + 3);\n                 ^\n1 error"
+  },
+  "{ int x = 1;": {
+   "javac": "Main.java:11: error: reached end of file while parsing\n}\n ^\n1 error"
+  },
+  "switch (args.length) { case 1 System.out.println(); }": {
+   "javac": "Main.java:9: error: : or -> expected\n    switch (args.length) { case 1 System.out.println(); }\n                                 ^\n1 error"
+  },
+  "switch (args.length) { case 1: System.out.println() break; }": {
+   "javac": "Main.java:9: error: ';' expected\n    switch (args.length) { case 1: System.out.println() break; }\n                                                       ^\n1 error"
+  },
+  "switch args.length { case 1: break; }": {
+   "javac": "Main.java:9: error: '(' expected\n    switch args.length { case 1: break; }\n          ^\nMain.java:9: error: ')' expected\n    switch args.length { case 1: break; }\n                      ^\n2 errors"
+  },
+  "int i = 0; i++ ++; ++i++; i+++; 5++; i = = 1; i == 1; i + 1; -i; !true; \"a\"; (i); i;": {
+   "javac": "Main.java:9: error: illegal start of expression\n    int i = 0; i++ ++; ++i++; i+++; 5++; i = = 1; i == 1; i + 1; -i; !true; \"a\"; (i); i;\n                                  ^\nMain.java:9: error: not a statement\n    int i = 0; i++ ++; ++i++; i+++; 5++; i = = 1; i == 1; i + 1; -i; !true; \"a\"; (i); i;\n                                 ^\nMain.java:9: error: illegal start of expression\n    int i = 0; i++ ++; ++i++; i+++; 5++; i = = 1; i == 1; i + 1; -i; !true; \"a\"; (i); i;\n                                             ^\nMain.java:9: error: not a statement\n    int i = 0; i++ ++; ++i++; i+++; 5++; i = = 1; i == 1; i + 1; -i; !true; \"a\"; (i); i;\n                                                    ^\nMain.java:9: error: not a statement\n    int i = 0; i++ ++; ++i++; i+++; 5++; i = = 1; i == 1; i + 1; -i; !true; \"a\"; (i); i;\n                                                            ^\nMain.java:9: error: not a statement\n    int i = 0; i++ ++; ++i++; i+++; 5++; i = = 1; i == 1; i + 1; -i; !true; \"a\"; (i); i;\n                                                                 ^\nMain.java:9: error: not a statement\n    int i = 0; i++ ++; ++i++; i+++; 5++; i = = 1; i == 1; i + 1; -i; !true; \"a\"; (i); i;\n                                                                     ^\nMain.java:9: error: not a statement\n    int i = 0; i++ ++; ++i++; i+++; 5++; i = = 1; i == 1; i + 1; -i; !true; \"a\"; (i); i;\n                                                                            ^\nMain.java:9: error: not a statement\n    int i = 0; i++ ++; ++i++; i+++; 5++; i = = 1; i == 1; i + 1; -i; !true; \"a\"; (i); i;\n                                                                                 ^\nMain.java:9: error: not a statement\n    int i = 0; i++ ++; ++i++; i+++; 5++; i = = 1; i == 1; i + 1; -i; !true; \"a\"; (i); i;\n                                                                                      ^\n10 errors"
+  },
+  "void f() { }": {
+   "javac": "Main.java:9: error: illegal start of expression\n    void f() { }\n    ^\nMain.java:9: error: ';' expected\n    void f() { }\n          ^\n2 errors"
+  },
+  "int f(int x) { return x; }": {
+   "javac": "Main.java:9: error: ';' expected\n    int f(int x) { return x; }\n         ^\nMain.java:9: error: ';' expected\n    int f(int x) { return x; }\n               ^\n2 errors"
+  },
+  "int x y;": {
+   "javac": "Main.java:9: error: ';' expected\n    int x y;\n         ^\nMain.java:9: error: not a statement\n    int x y;\n          ^\n2 errors"
+  },
+  "int x = 1 int y = 2;": {
+   "javac": "Main.java:9: error: ';' expected\n    int x = 1 int y = 2;\n             ^\n1 error"
+  },
+  "Int x = 1; string s = \"a\"; int x;": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Int x = 1; string s = \"a\"; int x;\n    ^\n  symbol:   class Int\n  location: class Main\nMain.java:9: error: cannot find symbol\n    Int x = 1; string s = \"a\"; int x;\n               ^\n  symbol:   class string\n  location: class Main\n2 errors"
+  },
+  "try { int x = 1; } finally": {
+   "javac": "Main.java:9: error: '{' expected\n    try { int x = 1; } finally\n                              ^\nMain.java:11: error: reached end of file while parsing\n}\n ^\n2 errors"
+  },
+  "try { int x = 1; } catch (Exception) { }": {
+   "javac": "Main.java:9: error: <identifier> expected\n    try { int x = 1; } catch (Exception) { }\n                                       ^\n1 error"
+  },
+  "throw;": {
+   "javac": "Main.java:9: error: illegal start of expression\n    throw;\n         ^\n1 error"
+  },
+  "break": {
+   "javac": "Main.java:9: error: ';' expected\n    break\n         ^\n1 error"
+  },
+  "new int[5]; new int[]{1}; new Object();": {
+   "javac": "Main.java:9: error: not a statement\n    new int[5]; new int[]{1}; new Object();\n    ^\nMain.java:9: error: not a statement\n    new int[5]; new int[]{1}; new Object();\n                ^\n2 errors"
+  },
+  "int x = if (true) 1 else 2;": {
+   "javac": "Main.java:9: error: illegal start of expression\n    int x = if (true) 1 else 2;\n            ^\nMain.java:9: error: not a statement\n    int x = if (true) 1 else 2;\n                      ^\nMain.java:9: error: ';' expected\n    int x = if (true) 1 else 2;\n                       ^\nMain.java:9: error: not a statement\n    int x = if (true) 1 else 2;\n                             ^\n4 errors"
+  },
+  "int x = true ? 1;": {
+   "javac": "Main.java:9: error: : expected\n    int x = true ? 1;\n                    ^\n1 error"
+  },
+  "int x = true ? 1 : ;": {
+   "javac": "Main.java:9: error: illegal start of expression\n    int x = true ? 1 : ;\n                       ^\n1 error"
+  },
+  "List<int> l = new ArrayList<int>();": {
+   "javac": "Main.java:9: error: unexpected type\n    List<int> l = new ArrayList<int>();\n         ^\n  required: reference\n  found:    int\nMain.java:9: error: unexpected type\n    List<int> l = new ArrayList<int>();\n                                ^\n  required: reference\n  found:    int\n2 errors"
+  },
+  "List<String l = null;": {
+   "javac": "Main.java:9: error: > or ',' expected\n    List<String l = null;\n                ^\n1 error"
+  },
+  "List<String>> l = null;": {
+   "javac": "Main.java:9: error: not a statement\n    List<String>> l = null;\n        ^\nMain.java:9: error: ';' expected\n    List<String>> l = null;\n                ^\n2 errors"
+  },
+  "Map<String Integer> m = null;": {
+   "javac": "Main.java:9: error: > or ',' expected\n    Map<String Integer> m = null;\n               ^\nMain.java:9: error: ';' expected\n    Map<String Integer> m = null;\n                      ^\n2 errors"
+  },
+  "f(1,); ## static void f(int a) { }": {
+   "javac": "Main.java:9: error: illegal start of expression\n    f(1,);\n        ^\n1 error"
+  },
+  "f(int a); ## static void f(int a) { }": {
+   "javac": "Main.java:9: error: '.class' expected\n    f(int a);\n          ^\nMain.java:9: error: ';' expected\n    f(int a);\n           ^\n2 errors"
+  },
+  "f(1; ## static void f(int a) { }": {
+   "javac": "Main.java:9: error: ')' or ',' expected\n    f(1;\n       ^\n1 error"
+  },
+  "f 1; ## static void f(int a) { }": {
+   "javac": "Main.java:9: error: not a statement\n    f 1;\n    ^\nMain.java:9: error: ';' expected\n    f 1;\n     ^\n2 errors"
+  },
+  "f(1)(2); ## static void f(int a) { }": {
+   "javac": "Main.java:9: error: ';' expected\n    f(1)(2);\n        ^\n1 error"
+  },
+  "int x = 5; x.; ": {
+   "javac": "Main.java:9: error: <identifier> expected\n    int x = 5; x.;\n                 ^\nMain.java:9: error: not a statement\n    int x = 5; x.;\n                ^\n2 errors"
+  },
+  "int x = 5; x.length();;": {
+   "javac": "Main.java:9: error: int cannot be dereferenced\n    int x = 5; x.length();;\n                ^\n1 error"
+  },
+  "String s = \"a\".length;": {
+   "javac": "Main.java:9: error: cannot find symbol\n    String s = \"a\".length;\n                  ^\n  symbol:   variable length\n  location: class String\n1 error"
+  },
+  "Object o = new Object() { int x };": {
+   "javac": "Main.java:9: error: ';' expected\n    Object o = new Object() { int x };\n                                   ^\n1 error"
+  },
+  "Runnable r = () -> ;": {
+   "javac": "Main.java:9: error: illegal start of expression\n    Runnable r = () -> ;\n                       ^\n1 error"
+  },
+  "Runnable r = -> { };": {
+   "javac": "Main.java:9: error: illegal start of expression\n    Runnable r = -> { };\n                 ^\n1 error"
+  },
+  "Runnable r = () { };": {
+   "javac": "Main.java:9: error: -> expected\n    Runnable r = () { };\n                   ^\n1 error"
+  },
+  "Function<String, Integer> f = s, t -> 1;": {
+   "javac": "Main.java:9: error: ';' expected\n    Function<String, Integer> f = s, t -> 1;\n                                      ^\n1 error"
+  },
+  "int x = 5; int x = 6; } {": {
+   "javac": "Main.java:9: error: variable x is already defined in method main(String[])\n    int x = 5; int x = 6; } {\n                   ^\n1 error"
+  },
+  "new Dog(); ## class Dog { int x = 5 int y; void f() { } }": {
+   "javac": "Main.java:7: error: ';' expected\n  class Dog { int x = 5 int y; void f() { } }\n                       ^\n1 error"
+  },
+  "new Dog(); ## class Dog { x = 5; }": {
+   "javac": "Main.java:7: error: <identifier> expected\n  class Dog { x = 5; }\n               ^\n1 error"
+  },
+  "new Dog(); ## class Dog { int x; x = 5; void f() { } }": {
+   "javac": "Main.java:7: error: <identifier> expected\n  class Dog { int x; x = 5; void f() { } }\n                      ^\n1 error"
+  },
+  "new Dog(); ## class Dog { void f { } }": {
+   "javac": "Main.java:7: error: '(' expected\n  class Dog { void f { } }\n                     ^\n1 error"
+  },
+  "new Dog(); ## class Dog { f() { } }": {
+   "javac": "Main.java:7: error: invalid method declaration; return type required\n  class Dog { f() { } }\n              ^\n1 error"
+  },
+  "new Dog(); ## class Dog { public f() { } public void g( { } }": {
+   "javac": "Main.java:7: error: invalid method declaration; return type required\n  class Dog { public f() { } public void g( { } }\n                     ^\nMain.java:7: error: illegal start of type\n  class Dog { public f() { } public void g( { } }\n                                            ^\n2 errors"
+  },
+  "new Dog(); ## class Dog { void f() { }; int g() { return 1 } }": {
+   "javac": "Main.java:7: error: ';' expected\n  class Dog { void f() { }; int g() { return 1 } }\n                                              ^\n1 error"
+  },
+  "new Dog(); ## class Dog { void f(int) { } void g(x, y) { } }": {
+   "javac": "Main.java:7: error: <identifier> expected\n  class Dog { void f(int) { } void g(x, y) { } }\n                        ^\nMain.java:7: error: <identifier> expected\n  class Dog { void f(int) { } void g(x, y) { } }\n                                      ^\nMain.java:7: error: <identifier> expected\n  class Dog { void f(int) { } void g(x, y) { } }\n                                         ^\n3 errors"
+  },
+  "new Dog(); ## class Dog { void f(int x y) { } }": {
+   "javac": "Main.java:7: error: ',', ')', or '[' expected\n  class Dog { void f(int x y) { } }\n                          ^\n1 error"
+  },
+  "new Dog(); ## class Dog { return 1; }": {
+   "javac": "Main.java:7: error: illegal start of type\n  class Dog { return 1; }\n              ^\n1 error"
+  },
+  "new Dog(); ## class Dog { System.out.println(\"a\"); }": {
+   "javac": "Main.java:7: error: <identifier> expected\n  class Dog { System.out.println(\"a\"); }\n                                ^\nMain.java:7: error: illegal start of type\n  class Dog { System.out.println(\"a\"); }\n                                 ^\n2 errors"
+  },
+  "new Dog(); ## class Dog { int[] a = {1, 2; }": {
+   "javac": "Main.java:7: error: '}' expected\n  class Dog { int[] a = {1, 2; }\n                             ^\n1 error"
+  },
+  "new Dog(); ## class Dog { public static final x = 5; }": {
+   "javac": "Main.java:7: error: <identifier> expected\n  class Dog { public static final x = 5; }\n                                   ^\n1 error"
+  },
+  "new Dog(); ## class Dog extends { }": {
+   "javac": "Main.java:7: error: illegal start of type\n  class Dog extends { }\n                    ^\n1 error"
+  },
+  "new Dog(); ## class Dog implement Runnable { }": {
+   "javac": "Main.java:7: error: '{' expected\n  class Dog implement Runnable { }\n           ^\n1 error"
+  },
+  "new Dog(); ## class { }": {
+   "javac": "Main.java:7: error: <identifier> expected\n  class { }\n       ^\n1 error"
+  },
+  "new Dog(); ## Class Dog { }": {
+   "javac": "Main.java:7: error: ';' expected\n  Class Dog { }\n           ^\n1 error"
+  },
+  "new Dog(); ## clas Dog { }": {
+   "javac": "Main.java:7: error: ';' expected\n  clas Dog { }\n          ^\n1 error"
+  },
+  "new Dog(); ## public Dog { }": {
+   "javac": "Main.java:7: error: <identifier> expected\n  public Dog { }\n            ^\n1 error"
+  },
+  "new Dog(); ## class Dog { Dog() { } Dog(int x) { } public void Dog() { } private dog() { } }": {
+   "javac": "Main.java:7: error: invalid method declaration; return type required\n  class Dog { Dog() { } Dog(int x) { } public void Dog() { } private dog() { } }\n                                                                     ^\n1 error"
+  },
+  "new Dog(); ## class Dog { void f() { void g() { } } }": {
+   "javac": "Main.java:7: error: illegal start of expression\n  class Dog { void f() { void g() { } } }\n                         ^\nMain.java:7: error: ';' expected\n  class Dog { void f() { void g() { } } }\n                               ^\n2 errors"
+  },
+  "new Dog(); ## class Dog { void f() { int x = 1; public int y = 2; } }": {
+   "javac": "Main.java:7: error: illegal start of expression\n  class Dog { void f() { int x = 1; public int y = 2; } }\n                                    ^\nMain.java:8: error: unnamed classes are a preview feature and are disabled by default.\n  public static void main(String[] args) {\n                ^\n  (use --enable-preview to enable unnamed classes)\nMain.java:11: error: class, interface, enum, or record expected\n}\n^\n3 errors"
+  },
+  "new Dog(); ## enum E { A B } class Dog { }": {
+   "javac": "Main.java:7: error: ',', '}', or ';' expected\n  enum E { A B } class Dog { }\n            ^\n1 error"
+  },
+  "new Dog(); ## enum E { A, B int x; } class Dog { }": {
+   "javac": "Main.java:7: error: ',', '}', or ';' expected\n  enum E { A, B int x; } class Dog { }\n               ^\n1 error"
+  },
+  "new Dog(); ## enum E { int x; A, B } class Dog { }": {
+   "javac": "Main.java:7: error: enum constant expected here\n  enum E { int x; A, B } class Dog { }\n           ^\n1 error"
+  },
+  "new Dog(); ## interface I { void f() } class Dog { }": {
+   "javac": "Main.java:7: error: ';' expected\n  interface I { void f() } class Dog { }\n                        ^\n1 error"
+  },
+  "new Dog(); ## interface I { void f(); int g; } class Dog { }": {
+   "javac": "Main.java:7: error: = expected\n  interface I { void f(); int g; } class Dog { }\n                               ^\n1 error"
+  },
+  "new Dog(); ## class Dog<T { } ": {
+   "javac": "Main.java:7: error: > expected\n  class Dog<T { }\n             ^\n1 error"
+  },
+  "new Dog(); ## class Dog { <T void f(T t) { } }": {
+   "javac": "Main.java:7: error: > expected\n  class Dog { <T void f(T t) { } }\n                ^\n1 error"
+  },
+  "new Dog(); ## record R { } class Dog { }": {
+   "javac": "Main.java:7: error: '(' expected\n  record R { } class Dog { }\n          ^\nMain.java:7: error: illegal start of type\n  record R { } class Dog { }\n           ^\n2 errors"
+  },
+  "new Dog(); ## record R(int x, y) { } class Dog { }": {
+   "javac": "Main.java:7: error: <identifier> expected\n  record R(int x, y) { } class Dog { }\n                   ^\n1 error"
+  },
+  "new Dog(); ## class Dog { @Override( public String toString() { return \"\"; } }": {
+   "javac": "Main.java:7: error: illegal start of expression\n  class Dog { @Override( public String toString() { return \"\"; } }\n                         ^\n1 error"
+  },
+  "new Dog(); ## ## class Dog { } }": {
+   "javac": "Main.java:5: error: class, interface, enum, or record expected\nclass Dog { } }\n              ^\n1 error"
+  },
+  "new Dog(); ## ## class Dog { ": {
+   "javac": "Main.java:11: error: reached end of file while parsing\n}\n ^\n1 error"
+  },
+  "new Dog(); ## ## int x = 5; class Dog { }": {
+   "javac": "Main.java:5: error: unnamed classes are a preview feature and are disabled by default.\nint x = 5; class Dog { }\n^\n  (use --enable-preview to enable unnamed classes)\n1 error"
+  },
+  "new Dog(); ## ## void f() { } class Dog { }": {
+   "javac": "Main.java:5: error: unnamed classes are a preview feature and are disabled by default.\nvoid f() { } class Dog { }\n^\n  (use --enable-preview to enable unnamed classes)\n1 error"
+  },
+  "new Dog(); ## ## class Dog { } import java.util.*;": {
+   "javac": "Main.java:5: error: class, interface, enum, or record expected\nclass Dog { } import java.util.*;\n              ^\n1 error"
+  },
+  "new Dog(); ## ## class Dog { } package a;": {
+   "javac": "Main.java:5: error: class, interface, enum, or record expected\nclass Dog { } package a;\n              ^\n1 error"
+  },
+  "new Dog(); ## ## import java.util.* class Dog { }": {
+   "javac": "Main.java:5: error: ';' expected\nimport java.util.* class Dog { }\n                  ^\n1 error"
+  },
+  "new Dog(); ## ## import java.util; import java.; class Dog { }": {
+   "javac": "Main.java:5: error: <identifier> expected\nimport java.util; import java.; class Dog { }\n                              ^\n1 error"
+  },
+  "new Dog(); ## ## x class Dog { }": {
+   "javac": "Main.java:5: error: class, interface, enum, or record expected\nx class Dog { }\n^\n1 error"
+  },
+  "int x = 019;": {
+   "javac": "Main.java:9: error: ';' expected\n    int x = 019;\n              ^\n1 error"
+  },
+  "int x = 1_000_000; int y = 0x_1;": {
+   "javac": "Main.java:9: error: illegal underscore\n    int x = 1_000_000; int y = 0x_1;\n                                 ^\n1 error"
+  },
+  "int x = 0b1_; int y = 0xL; long z = 0b1L;": {
+   "javac": "Main.java:9: error: illegal underscore\n    int x = 0b1_; int y = 0xL; long z = 0b1L;\n               ^\nMain.java:9: error: hexadecimal numbers must contain at least one hexadecimal digit\n    int x = 0b1_; int y = 0xL; long z = 0b1L;\n                          ^\n2 errors"
+  },
+  "double x = 0x1.8p1; double y = 0x.8p1; double z = 0x1p;": {
+   "javac": "Main.java:9: error: malformed floating-point literal\n    double x = 0x1.8p1; double y = 0x.8p1; double z = 0x1p;\n                                                      ^\n1 error"
+  },
+  "double x = 1e+; double y = 1e5_; double z = 1_e5;": {
+   "javac": "Main.java:9: error: malformed floating-point literal\n    double x = 1e+; double y = 1e5_; double z = 1_e5;\n               ^\nMain.java:9: error: illegal underscore\n    double x = 1e+; double y = 1e5_; double z = 1_e5;\n                                  ^\nMain.java:9: error: illegal underscore\n    double x = 1e+; double y = 1e5_; double z = 1_e5;\n                                                 ^\n3 errors"
+  },
+  "int x = 5L; long y = 5l; int z = 1.0;": {
+   "javac": "Main.java:9: error: incompatible types: possible lossy conversion from long to int\n    int x = 5L; long y = 5l; int z = 1.0;\n            ^\nMain.java:9: error: incompatible types: possible lossy conversion from double to int\n    int x = 5L; long y = 5l; int z = 1.0;\n                                     ^\n2 errors"
+  },
+  "double d = 1.e; double e = .5e; double f = 5.f;": {
+   "javac": "Main.java:9: error: malformed floating-point literal\n    double d = 1.e; double e = .5e; double f = 5.f;\n               ^\nMain.java:9: error: malformed floating-point literal\n    double d = 1.e; double e = .5e; double f = 5.f;\n                               ^\n2 errors"
+  },
+  "int x = -2147483648L;": {
+   "javac": "Main.java:9: error: incompatible types: possible lossy conversion from long to int\n    int x = -2147483648L;\n            ^\n1 error"
+  },
+  "long x = -9223372036854775808L; long y = 9223372036854775808L;": {
+   "javac": "Main.java:9: error: integer number too large\n    long x = -9223372036854775808L; long y = 9223372036854775808L;\n                                             ^\n1 error"
+  },
+  "char c = '\\u0041'; char d = '\\u004'; String s = \"\\u\"; char e = '\\uuu0041';": {
+   "javac": "Main.java:9: error: illegal unicode escape\n    char c = '\\u0041'; char d = '\\u004'; String s = \"\\u\"; char e = '\\uuu0041';\n                                      ^\nMain.java:9: error: empty character literal\n    char c = '\\u0041'; char d = '\\u004'; String s = \"\\u\"; char e = '\\uuu0041';\n                                ^\nMain.java:9: error: illegal unicode escape\n    char c = '\\u0041'; char d = '\\u004'; String s = \"\\u\"; char e = '\\uuu0041';\n                                                       ^\n3 errors"
+  },
+  "char c = '\\400'; char d = '\\377'; char e = '\\8'; String s = \"\\s\\t\";": {
+   "javac": "Main.java:9: error: unclosed character literal\n    char c = '\\400'; char d = '\\377'; char e = '\\8'; String s = \"\\s\\t\";\n             ^\nMain.java:9: error: unclosed character literal\n    char c = '\\400'; char d = '\\377'; char e = '\\8'; String s = \"\\s\\t\";\n                  ^\nMain.java:9: error: illegal escape character\n    char c = '\\400'; char d = '\\377'; char e = '\\8'; String s = \"\\s\\t\";\n                                                 ^\nMain.java:9: error: unclosed character literal\n    char c = '\\400'; char d = '\\377'; char e = '\\8'; String s = \"\\s\\t\";\n                                               ^\nMain.java:9: error: unclosed character literal\n    char c = '\\400'; char d = '\\377'; char e = '\\8'; String s = \"\\s\\t\";\n                                                  ^\n5 errors"
+  },
+  "float f = 0x1.0p200f; float g = 1.17e-60f; double h = 0e-400; double i = 0.0e500;": {
+   "javac": "Main.java:9: error: floating-point number too large\n    float f = 0x1.0p200f; float g = 1.17e-60f; double h = 0e-400; double i = 0.0e500;\n              ^\nMain.java:9: error: floating-point number too small\n    float f = 0x1.0p200f; float g = 1.17e-60f; double h = 0e-400; double i = 0.0e500;\n                                    ^\n2 errors"
   }
  },
  "programs": {
@@ -3189,6 +3555,21 @@
   },
   "final class L { } abstract class K { } record P(int x) { } enum Z { A } interface W { } System.out.println(new P(1)); new L();": {
    "stdout": "P[x=1]"
+  },
+  "double x = 09.5;": {
+   "stdout": ""
+  },
+  "double x = 08f;": {
+   "stdout": ""
+  },
+  "int x = - - 2147483648;": {
+   "stdout": ""
+  },
+  "String s = \"é\"; char c = 'é'; int é = 5; int 名 = 6; System.out.println(é + 名);": {
+   "stdout": "11"
+  },
+  "int x = 0; x = 00; x = 0_0; System.out.println(x + 0x0 + 0b0 + 00L);": {
+   "stdout": "0"
   }
  }
 }

@@ -124,6 +124,7 @@ For breadth, [`snippets/`](src/engines/java/__tests__/jdk/snippets/) holds some 
 | Task | How |
 |---|---|
 | Add a snippet | Add a line to `snippets/compile-errors.txt` or `snippets/programs.txt`, then run `npm run test:java:snippets` |
+| Compare syntax errors on programs with random mistakes | `npx tsx scripts/java-syntax-fuzz.ts [seed] [programs]` (needs JDK 21) |
 | Look for new differences with random library calls | `npx tsx scripts/java-fuzz.ts [seed] [kinds] [programs of each]` (needs JDK 21) |
 | Add a program | Put `<name>.java` (and optionally `<name>.stdin`) in `cases/<category>/`, then run `npm run test:java:golden -- <category>/<name>` and commit both |
 | Regenerate every golden | `npm run test:java:golden` (JDK 21's `java` on `PATH`, or set `JAVA_BIN`) |
@@ -217,7 +218,8 @@ src/
 │       ├── literals.ts         # Literal values: numbers (hex/octal/binary, L/f suffixes), strings, chars, text blocks
 │       ├── errors.ts           # InterpreterError, JavaRuntimeError (NullPointerException, …), UnsupportedFeatureError
 │       ├── parser.ts           # java-parser wrapper: parseJava(), CST navigation helpers
-│       ├── compileErrors.ts    # Compile errors as javac reports them: syntax errors in javac's words (a stray `}` parsed again), javac's listing
+│       ├── syntax.ts           # javac's syntax errors: a recognizer of the grammar that reports and recovers as javac's parser does
+│       ├── compileErrors.ts    # Compile errors as javac lists them
 │       ├── types.ts            # Java runtime type system (primitives, strings, arrays, objects)
 │       ├── executor.ts         # Ephemeral Web Worker executor (passes stdin through)
 │       ├── worker.ts           # Web Worker: posts runJava()'s reply

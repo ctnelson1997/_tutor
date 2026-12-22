@@ -17,8 +17,7 @@
  */
 
 import type * as A from '../ast/ast';
-import { parseAst, OUTSIDE_A_CLASS } from '../ast/convert';
-import { UNNAMED_CLASS } from '../compileErrors';
+import { parseAst } from '../ast/convert';
 import { MASKED_PRIMITIVES } from '../parser';
 import { libraryStubs } from './stubs';
 import { checkFlow } from './flow';
@@ -35,7 +34,7 @@ import {
 import type * as B from './bound';
 import { typeText, signatureText, finishMessage, resetMessages } from './messages';
 import {
-  modifierProblem, modifierTokens, repeatedModifier, annotationProblems, annotationNamed, sealedProblems, recordMemberProblems,
+  modifierProblem, annotationProblems, annotationNamed, sealedProblems, recordMemberProblems,
   type AnnotationTarget, type Place, type Problem,
 } from './declarationChecks';
 import { integerLiteralValue, floatingLiteralValue, stringLiteralValue, charLiteralValue, textBlockValue } from '../literals';
@@ -49,8 +48,7 @@ export interface Diagnostic {
   /** For `unsupported`: the construct, and whether its message is singular ("isn't supported"). */
   construct?: string;
   singular?: boolean;
-  /** An error javac's parser reports (`not a statement`): with one, javac reports no other kind (#23). */
-  syntax?: boolean;
+
   /** An error javac simplified (one method's argument mismatch as the argument's own error): its listing then ends with a note. */
   simplified?: boolean;
   /** A flow check's error javac makes while attributing (a lambda missing its return value): a type error, which stops flow analysis (#74). */
@@ -197,14 +195,12 @@ class Declarer {
   }
 
   report(p: Problem, stage = this.stage): void {
-    this.diagnostics.push({ kind: 'error', message: p.message, range: p.range, ...(p.syntax ? { syntax: true } : {}), ...(stage ? { stage } : {}) });
+    this.diagnostics.push({ kind: 'error', message: p.message, range: p.range, ...(stage ? { stage } : {}) });
   }
 
-  /** A declaration's modifiers that repeat, don't go there or don't go together (#111). */
-  private checkModifiers(decl: { modifiers: A.ModifierItem[]; range: A.Range }, place: Place, at: A.Range[]): void {
+  /** A declaration's modifiers that don't go there or don't go together (#111). */
+  private checkModifiers(decl: { modifiers: A.ModifierItem[] }, place: Place, at: A.Range[]): void {
     if (this.isLibrary || !decl.modifiers.some(m => typeof m === 'string')) return;
-    const repeated = repeatedModifier(decl, this.source);
-    if (repeated) this.report(repeated);
     const problem = modifierProblem(decl.modifiers, place);
     if (problem) for (const range of at) this.error(problem, range);
   }
@@ -234,7 +230,7 @@ class Declarer {
         this.duplicates.add(sym);
       } else if (other) this.unsupported(`Two classes named ${decl.name}`, decl.range);
       else this.allUserClasses.set(decl.name, sym);
-      if (!isLocal) this.checkModifiers(decl, { kind: 'type', decl, nested: outer !== undefined }, [classKeywordRange(decl, this.source)]);
+      if (!isLocal) this.checkModifiers(decl, { kind: 'type', of: kind, nested: outer !== undefined }, [classKeywordRange(decl, this.source)]);
     }
     if (decl.kind !== 'AnnotationTypeDecl') {
       for (const m of decl.members) {
@@ -427,25 +423,13 @@ class Declarer {
       });
     }
     for (const m of decl.members) {
-      if (m.kind === 'Initializer' && !m.isStatic && decl.kind === 'RecordDecl') {
-        this.report({ message: 'instance initializers not allowed in records', range: m.range, syntax: true });
-      }
+
       if (m.kind === 'FieldDecl') {
         const isStatic = sym.isInterface || m.modifiers.includes('static');
         const isFinal = sym.isInterface || m.modifiers.includes('final');
-        if (!this.isLibrary) {
-          for (const d of m.declarators) {
-            // javac's parser wants an interface's constant initialized, and none of a record's fields an instance's (#111).
-            const end = { start: d.range.end, end: d.range.end + 1, line: d.range.endLine, column: d.range.endColumn + 1, endLine: d.range.endLine, endColumn: d.range.endColumn + 1 };
-            if (sym.isInterface && !d.init) this.report({ message: '= expected', range: end, syntax: true });
-            if (decl.kind === 'RecordDecl' && !isStatic) {
-              this.report({ message: 'field declaration must be static\n  (consider replacing field with record component)', range: d.range, syntax: true });
-            }
-          }
-          this.checkAnnotations(m.modifiers, 'field', sym, ctx);
-        }
+        this.checkAnnotations(m.modifiers, 'field', sym, ctx);
         const base = this.resolveType(m.type, ctx);
-        this.checkModifiers(m, { kind: 'field', owner: sym }, m.declarators.map(d => d.range));
+        this.checkModifiers(m, { kind: 'field', of: sym.kind, nested: true }, m.declarators.map(d => d.range));
         if (isStatic && !sym.isInterface) this.checkStaticTypeVar(sym, base, m.type.range);
         for (const d of m.declarators) {
           let t = base;
@@ -461,14 +445,14 @@ class Declarer {
           sym.fields.set(d.name, field);
         }
       } else if (m.kind === 'MethodDecl') {
-        this.checkModifiers(m, { kind: 'method', owner: sym }, [m.nameRange]);
+        this.checkModifiers(m, { kind: 'method', of: sym.kind, nested: true }, [m.nameRange]);
         this.checkAnnotations(m.modifiers, 'method', sym, ctx);
         for (const p of m.params) this.checkAnnotations(p.modifiers, 'param', sym, ctx);
         const method = this.method(sym, m, ctx);
         if (!this.isLibrary && !this.checkMethodDecl(sym, method, m)) continue;
         sym.addMethod(method);
       } else if (m.kind === 'ConstructorDecl') {
-        this.checkModifiers(m, { kind: 'constructor', owner: sym }, [m.nameRange]);
+        this.checkModifiers(m, { kind: 'constructor', of: sym.kind, nested: true }, [m.nameRange]);
         this.checkAnnotations(m.modifiers, 'constructor', sym, ctx);
         for (const p of m.params) this.checkAnnotations(p.modifiers, 'param', sym, ctx);
         const ctor = this.constructor_(sym, m, ctx);
@@ -908,10 +892,9 @@ export function bindProgram(unit: A.CompilationUnit, source = ''): BindResult {
 }
 
 /**
- * Diagnostics in the order javac reports them (#23, #111), at most one at a place. A syntax error stops javac before
- * anything else is checked. Otherwise it declares every class (`Stage`), then checks the code of one top-level class at a
- * time, in source order, a superclass's before its subclass's; after each it checks the class's flow, but only while it
- * has found no error.
+ * Diagnostics in the order javac reports them (#23, #111), at most one at a place. It declares every class (`Stage`),
+ * then checks the code of one top-level class at a time, in source order, a superclass's before its subclass's; after
+ * each it checks the class's flow, but only while it has found no error.
  */
 function javacOrder(all: Diagnostic[], allFlow: Diagnostic[], tops: ClassSymbol[]): Diagnostic[] {
   const byStart = (a: Diagnostic, b: Diagnostic) => (a.order ?? a.range.start) - (b.order ?? b.range.start);
@@ -922,8 +905,7 @@ function javacOrder(all: Diagnostic[], allFlow: Diagnostic[], tops: ClassSymbol[
       return !places.has(place) && places.add(place);
     });
   };
-  const syntax = all.filter(d => d.syntax);
-  if (syntax.length > 0) return once(syntax.sort(byStart));
+
   const inside = (d: Diagnostic, c: ClassSymbol) => d.range.start >= c.decl!.range.start && d.range.start < c.decl!.range.end;
   const result = all.filter(d => !d.stage && !tops.some(c => inside(d, c))).sort(byStart);
   // Declaring: entering every class, each class's header and members, then the annotations.
@@ -1061,13 +1043,7 @@ class Binder {
     this.declarer.beginDeclaring();
     const classes: ClassSymbol[] = [];
     for (const t of this.unit.types) {
-      if (t.kind === 'Unsupported' && t.construct === OUTSIDE_A_CLASS) {
-        // javac's parser refuses the first one (#74), and nothing else is reported.
-        if (!this.diagnostics.some(d => d.syntax)) {
-          this.diagnostics.push({ kind: 'error', message: UNNAMED_CLASS, range: t.range, syntax: true });
-        }
-        continue;
-      }
+
       if (t.kind === 'Unsupported') {
         this.declarer.unsupported(t.construct, t.range);
         continue;
@@ -1181,13 +1157,9 @@ class Binder {
   }
 
   /**
-   * An expression used as a statement: only an assignment, `++`/`--`, a call or `new` may be one (JLS §14.8).
-   * javac's parser rejects the others, pointing at a binary expression's operator.
+   * An expression used as a statement: an assignment, `++`/`--`, a call or `new` (JLS §14.8; the parser refuses others).
    */
   private statementExpr(e: A.Expr): B.BExpr {
-    if (e.kind !== 'Assign' && e.kind !== 'IncDec' && e.kind !== 'MethodCall' && e.kind !== 'NewObject' && e.kind !== 'Unsupported') {
-      this.diagnostics.push({ kind: 'error', message: 'not a statement', range: this.operatorRange(e), syntax: true });
-    }
     const misplaced = misplacedConstructorCall(e);
     if (misplaced) {
       // javac 21 takes super(…) and this(…) only as a constructor's first statement (#74), and points at the call's `(`.
@@ -1749,7 +1721,8 @@ class Binder {
       let taken: LocalSymbol | undefined;
       for (let s: Scope | undefined = this.scope; s && !taken; s = s.boundary?.kind === 'class' ? undefined : s.parent) taken = s.vars.get(name);
       // A pattern variable can't take a local's name (#72); two patterns' variables are told apart by flow, which these scopes don't model.
-      if (taken && (kind !== 'pattern' || taken.kind !== 'pattern')) {
+      // Nor does javac report one whose type it has reported an error for.
+      if (taken && (kind !== 'pattern' || taken.kind !== 'pattern') && taken.type.tag !== 'error' && type.tag !== 'error') {
         // javac points at the name, which ends a pattern (`String s`).
         const at = kind !== 'pattern' ? range
           : { start: range.end - name.length, end: range.end, line: range.endLine, column: range.endColumn - name.length + 1, endLine: range.endLine, endColumn: range.endColumn };
@@ -1862,11 +1835,7 @@ class Binder {
   private localDecl(s: A.LocalVarDecl): B.BLocalDecl {
     const isFinal = s.modifiers.includes('final');
     this.declarer.checkAnnotations(s.modifiers, 'local', this.ctx.cls, this.typeContext());
-    // javac's parser reports these (#111), at the var.
-    const badVar = s.type.kind !== 'VarType' ? undefined
-      : s.declarators.length > 1 ? "'var' is not allowed in a compound declaration"
-      : s.declarators[0].dims ? "'var' is not allowed as an element type of an array" : undefined;
-    if (badVar) this.diagnostics.push({ kind: 'error', message: badVar, range: s.type.range, syntax: true });
+
     const declarators = s.declarators.map(d => {
       let declared: JType = s.type.kind === 'VarType' ? DYNAMIC : this.resolveType(s.type);
       for (let i = 0; i < d.dims; i++) declared = arrayOf(declared);
@@ -3419,9 +3388,7 @@ class Binder {
   /** A class declared in a block: bound where it appears, so its code sees the enclosing locals (captured) and `this`. */
   private localClass(decl: A.TypeDecl, range: A.Range): B.BStmt {
     const host = this.ctx.cls;
-    // A block takes no `static class` or `private class`: javac's parser expects an expression there (#111).
-    const stray = modifierTokens(decl, this.source).find(m => ['public', 'protected', 'private', 'static'].includes(m.name));
-    if (stray) this.diagnostics.push({ kind: 'error', message: 'illegal start of expression', range: stray.range, syntax: true });
+
     const sym = this.declarer.enter(decl, '', host, true);
     sym.isLocal = true;
     sym.flatName = `${host.binaryName}$${++host.localCount}${decl.name}`;
@@ -3515,6 +3482,8 @@ class Binder {
     const resolved = (qualifier && this.memberOfQualifier(e.type, qualifier.type)) ?? this.declarer.resolveType(e.type, this.typeContext());
     if (resolved.tag !== 'class') {
       if (resolved.tag === 'dynamic') return this.unsupportedExpr(`The ${e.type.parts[e.type.parts.length - 1].name} class`, range, true);
+      // An object doesn't know its type arguments, so `new T()` has no class to make.
+      if (resolved.tag === 'typevar') this.error(`unexpected type\n  required: class\n  found:    type parameter ${typeText(resolved)}`, e.type.range);
       return this.errorExpr(range); // reported: no such class (#109)
     }
     let type = resolved;
@@ -3614,6 +3583,8 @@ class Binder {
     const dims = e.dimExprs.length + e.extraDims;
     for (let i = 0; i < dims; i++) type = arrayOf(type);
     if (type.tag !== 'array') return this.errorExpr(e.range);
+    // An array checks what is stored in it, which it couldn't against a type its objects don't know.
+    if (!isReifiable(type)) this.error('generic array creation', e.range);
     if (e.init) return this.arrayLiteral(e.init, type, e.range);
     return { kind: 'NewArray', type, dims: e.dimExprs.map(d => this.index(d)), range: e.range };
   }

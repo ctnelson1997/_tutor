@@ -44,7 +44,7 @@ writeFileSync(path, text);
 let differ = 0;
 const outOfDate: string[] = [];
 for (const s of snippets) {
-  const [java, tutor] = [goldens[s.file][s.text], tutorAnswer(s)].map(answer => JSON.stringify(comparable(answer, s)));
+  const [java, tutor] = [goldens[s.file][s.text], tutorAnswer(s)].map(answer => JSON.stringify(comparable(answer)));
   if (java !== tutor) {
     differ++;
     console.log(`${s.issue ? `[#${s.issue}]` : '[NEW]'} ${s.text}\n    java:  ${java}\n    tutor: ${tutor}`);

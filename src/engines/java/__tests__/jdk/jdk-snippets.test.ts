@@ -22,22 +22,13 @@ for (const file of SNIPPET_FILES) {
     for (const snippet of snippets) {
       const test = snippet.issue ? it.fails : it;
       test(`${snippet.text}${snippet.issue ? ` (#${snippet.issue})` : ''}`, () => {
-        expect(comparable(tutorAnswer(snippet), snippet)).toEqual(comparable(goldens[file][snippet.text], snippet));
+        expect(comparable(tutorAnswer(snippet))).toEqual(comparable(goldens[file][snippet.text]));
       });
     }
   });
 }
 
 describe('comparableListing', () => {
-  const twoErrors = "Main.java:3: error: ';' expected\n    int x = 1\n             ^\nMain.java:4: error: not a statement\n    y;\n    ^\n2 errors";
-
-  it('keeps every error, or only the first', () => {
-    expect(comparableListing(twoErrors)).toBe(twoErrors);
-    expect(comparableListing(twoErrors, true)).toBe("Main.java:3: error: ';' expected\n    int x = 1\n             ^\n1 error");
-    const one = "Main.java:3: error: ';' expected\n    int x = 1\n             ^\n1 error";
-    expect(comparableListing(one, true)).toBe(one);
-  });
-
   it("leaves out the candidates of a `no suitable method`, and nothing else", () => {
     const head = 'Main.java:3: error: no suitable method found for max(int)\n    Math.max(1);\n        ^\n';
     const candidates = '    method Math.max(int,int) is not applicable\n      (actual and formal argument lists differ in length)\n    method Math.max(long,long) is not applicable\n      (actual and formal argument lists differ in length)\n';

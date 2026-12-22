@@ -7,7 +7,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { runJava } from '../run';
-import { describeParseError, javacListing, javaFileName, lexicalError } from '../compileErrors';
+import { javacListing, javaFileName } from '../compileErrors';
 import type { RunError } from '../../../types/snapshot';
 
 /** What runJava reports for a program that doesn't compile; fails the test if the program ran. */
@@ -245,28 +245,12 @@ const REVIEW_FIRST: [string, string, string][] = [
 describe('syntax errors, as javac reports them', () => {
   it.each(SYNTAX)('%s', (_name, source, expected) => {
     const lines = compileError(source).stderr!.split('\n');
-    // java-parser stops at the first syntax error; javac's first one is the same.
+    // Recorded with javac's first error only; what follows it is checked by syntax-errors.test.ts.
     expect(lines.slice(0, 3).join('\n')).toBe(expected);
-    expect(lines.slice(3)).toEqual(['1 error']);
   });
 
   it('never shows java-parser\'s own message', () => {
     for (const [, source] of SYNTAX) expect(JSON.stringify(compileError(source))).not.toMatch(/Sad sad panda|Expecting|-->/);
-  });
-
-  it('turns java-parser\'s message into javac\'s, with the caret where javac puts it', () => {
-    const raw = "Sad sad panda, parsing errors detected in line: 2, column: 7!\nExpecting --> ')' <-- but found --> ';' <--!\n\t->compilationUnit\n\t->methodInvocationSuffix";
-    expect(describeParseError(raw, 'class A {\n  f(1 ;\n}')).toEqual({ message: "')' or ',' expected", line: 2, column: 6 });
-    const eof = "Sad sad panda, parsing errors detected in line: NaN, column: NaN!\nExpecting --> '}' <-- but found --> '' <--!\n\t->compilationUnit";
-    expect(describeParseError(eof, 'class A {\n  void f() {}\n\n')).toEqual({ message: 'reached end of file while parsing', line: 2, column: 14 });
-  });
-
-  it('finds the lexical errors javac reports, and nothing in valid literals and comments', () => {
-    expect(lexicalError('class A { String s = "a\\"b(\'"; char c = \'\\\'\'; char d = \'\\u0041\'; char e = \'\\101\'; /* " */ // \'\n}')).toBeUndefined();
-    expect(lexicalError('class A { String t = """\n  a "quoted" \\""" b\n  """; }')).toBeUndefined();
-    expect(lexicalError('class A {\n  String t = """\n  never closed\n}')).toEqual({ message: 'unclosed text block', line: 2, column: 14 });
-    expect(lexicalError('class A { char c = \'\n\'; }')).toEqual({ message: 'illegal line end in character literal', line: 1, column: 20 });
-    expect(lexicalError('class A {\n\tint\u00a0x; }')).toEqual({ message: "illegal character: '\\u00a0'", line: 2, column: 5 });
   });
 });
 

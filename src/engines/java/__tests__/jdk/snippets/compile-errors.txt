@@ -43,7 +43,7 @@ int x = (int) "5";
 String s = (String) 5;
 int x = (int) true;
 boolean b = (boolean) 1;
-[first] char c = 'ab';
+char c = 'ab';
 char c = '';
 int[] a = new int[2]; a[1.5] = 1;
 int[] a = new int["x"];
@@ -52,7 +52,7 @@ int[] a = {1, 2.5};
 int[] a = {"a"};
 [#116] int a = {1};
 int[] a = 5;
-[#116] int[] a; a = {1, 2};
+int[] a; a = {1, 2};
 String[] s = {1, 2};
 int[][] a = {1, 2};
 int x = 08;
@@ -66,8 +66,8 @@ short s = 1; s = s * 2;
 char c = 'a'; c = c + 1;
 int x = 5L;
 int x = 1_;
-[first] int 2x = 1;
-[first] int class = 1;
+int 2x = 1;
+int class = 1;
 int my-var = 1;
 int x; x++;
 int x; if (args.length > 0) { x = 1; } System.out.println(x);
@@ -109,7 +109,7 @@ System.out.println("a" "b");
 System.out.println("a" + );
 System.out.println(a);
 System.out.println("a);
-[first] System.out.println('hello');
+System.out.println('hello');
 System.out.println("a")
 [#116] System.out.printf(5);
 Math.max(1);
@@ -117,9 +117,9 @@ Math.max(1, 2, 3);
 Math.max("a", "b");
 Math m = new Math();
 [#116] String s = "abc"; s.charAt("0");
-[#116] String s = "abc"; s[0];
+String s = "abc"; s[0];
 String s = "abc"; char c = s[0];
-[#116] String s = "abc"; s.length;
+String s = "abc"; s.length;
 String s = "abc"; int n = s.length;
 String s = "abc"; int n = s.size();
 int[] a = {1}; int n = a.length();
@@ -135,9 +135,9 @@ ArrayList<String> l = new ArrayList<Integer>();
 List<String> l = new List<>();
 List<Object> l = new ArrayList<String>();
 List l = new ArrayList(); String s = l.get(0);
-[#116] for (int i = 0; i < 3; i++) int x = i;
-[#116] if (true) int x = 1;
-[#116] for (int i = 0, i < 3, i++) { }
+for (int i = 0; i < 3; i++) int x = i;
+if (true) int x = 1;
+for (int i = 0, i < 3, i++) { }
 for (int i = 0; i < 3; i++ { }
 for (String s : 5) { }
 [#116] for (int x : List.of("a")) { }
@@ -147,13 +147,13 @@ int x = 1; for (int x = 0; ; ) { }
 int args = 1;
 else { }
 if (true) { } else { } else { }
-[first] if true { }
-[#116] if (true) then { }
+if true { }
+if (true) then { }
 [#116] if (args.length = 0) { }
-[#116] int x = 1; if (x => 1) { }
-[#116] int x = 1; if (x =< 1) { }
-[first] int x = 1; x =+ 1; x =! 1;
-[#116] int x = 1; if (x == 1) && (x == 2) { }
+int x = 1; if (x => 1) { }
+int x = 1; if (x =< 1) { }
+int x = 1; x =+ 1; x =! 1;
+int x = 1; if (x == 1) && (x == 2) { }
 boolean b = !5;
 boolean b = true & 1;
 int x = true ? 1 : "a";
@@ -163,7 +163,7 @@ switch ("a") { case 1: }
 switch (1) { case 1: case 1: }
 int k = 1; switch (1) { case k: }
 switch (1) { default: default: }
-[#116] switch (1) { case 1 -> System.out.println(); case 2: break; }
+switch (1) { case 1 -> System.out.println(); case 2: break; }
 int x = switch (1) { case 1 -> 2; };
 int x = switch (1) { case 1 -> "a"; default -> 2; };
 int x = switch (1) { case 1: yield 1; };
@@ -172,10 +172,10 @@ continue;
 [#116] foo: { continue foo; }
 [#116] while (true) { } int x = 1;
 while (false) { int x = 1; }
-[#116] try { }
+try { }
 try { } catch (IOException e) { }
 try { throw new IOException(); } catch (FileNotFoundException e) { }
-[#116] catch (Exception e) { }
+catch (Exception e) { }
 int x = 1; Runnable r = () -> { x++; };
 int x = 1; x++; Runnable r = () -> System.out.println(x);
 Runnable r = () -> 5;
@@ -242,8 +242,8 @@ int x = Integer.parseInt(5);
 int x = Integer.parseInt('5');
 String s = Integer.toString("5");
 String s = null + null;
-[#116] goto x;
-[#116] const int x = 1;
+goto x;
+const int x = 1;
 int x = 1; assert x;
 synchronized (1) { }
 [#116] int[] a = {1, 2}; System.out.println(a[0].length);
@@ -252,7 +252,7 @@ int[] a = {1, 2}; a.sort();
 int[] a = new int[];
 int[] a = new int[3] {1, 2, 3};
 int a[3];
-[#116] int[3] a;
+int[3] a;
 [#116] String s = "a"; s.length() = 5;
 String s = "a"; if (s.equals("a") { }
 String s = "a"; s.toUpper();
@@ -292,13 +292,13 @@ int r = f(2); ## static int f(int n) { try { return 1; } catch (Exception e) { }
 int r = f(2); ## static int f(int n) { System.out.println(); }
 f(2); ## static void f(int n) { return n; }
 f(2); ## static int f(int n) { int n = 5; return n; }
-[#116] f(2); ## public void static f(int n) { }
-[#116] f(2); ## static void f(n) { }
-[#116] f(2); ## static void f(int n, m) { }
-[#116] f(2); ## static void f(int n) { static int c = 0; }
-[#116] f(2); ## static void f(int n) { private int c = 0; }
-[#116] f(2); ## static void f(int n) { public void g() { } }
-[#116] f(2); ## static void f(int n)
+f(2); ## public void static f(int n) { }
+f(2); ## static void f(n) { }
+f(2); ## static void f(int n, m) { }
+f(2); ## static void f(int n) { static int c = 0; }
+f(2); ## static void f(int n) { private int c = 0; }
+f(2); ## static void f(int n) { public void g() { } }
+f(2); ## static void f(int n)
 f(2); ## statik void f(int n) { }
 f(2); ## static Void f(int n) { }
 f(2) ## static void f(int n) { }
@@ -306,7 +306,7 @@ Dog d = new Dog("a"); ## ## class Dog { String name; }
 Dog d = new Dog(); d.bark(); ## ## class Dog { String name; }
 Dog d = new Dog(); d.name = 5; ## ## class Dog { String name; }
 Dog d = new Dog(); String s = d.getName; ## ## class Dog { String name; String getName() { return name; } }
-[#116] Dog d = new Dog; ## ## class Dog { }
+Dog d = new Dog; ## ## class Dog { }
 Dog d = Dog(); ## ## class Dog { }
 Dog d = new dog(); ## ## class Dog { }
 Dog d; d.name = "a"; ## ## class Dog { String name; }
@@ -322,12 +322,12 @@ new Dog(); ## ## class Dog { void f() { int x = 1 } }
 new Dog(); ## ## class Dog { String s = 5; }
 new Dog(); ## ## class Dog { int x = y; }
 new Dog(); ## ## class Dog { x = 5; int x; }
-[first] new Dog(); ## ## class Dog { System.out.println("a"); }
-[first] new Dog(); ## ## class Dog { for (int i = 0; i < 3; i++) { } }
+new Dog(); ## ## class Dog { System.out.println("a"); }
+new Dog(); ## ## class Dog { for (int i = 0; i < 3; i++) { } }
 new Dog(); ## ## class Dog extends Anmal { }
 new Dog(); ## ## class Dog implements Runable { }
 new Dog(); ## ## class Dog implements Comparable<Dog> { }
-[first] new Dog(); ## ## class Dog implements Comparable<Dog> { public int compareTo(Object o) { return 0; } }
+new Dog(); ## ## class Dog implements Comparable<Dog> { public int compareTo(Object o) { return 0; } }
 new Dog(); ## ## class Dog implements Comparable<Dog> { int compareTo(Dog o) { return 0; } }
 new Dog(); ## ## class Dog { public String toString() { } }
 new Dog(); ## ## class Dog { String toString() { return ""; } }
@@ -335,7 +335,7 @@ new Dog(); ## ## class Dog { public int toString() { return 1; } }
 new Dog(); ## ## class Dog { boolean equals(Object o) { return true; } }
 new Dog(); ## ## class Dog { private private int x; }
 new Dog(); ## ## class Dog { public private int x; }
-[#116] new Dog(); ## ## class Dog { abstract int x; }
+new Dog(); ## ## class Dog { abstract int x; }
 new Dog(); ## ## class Dog { final void f(); }
 new Dog(); ## ## class Dog { void f() { super(); } }
 [#116] new Dog(); ## ## class Dog { void f() { this = null; } }
@@ -344,31 +344,31 @@ new Dog(); ## ## static class Dog { }
 new Dog(); ## ## class dog { }
 new Dog(); ## ## class Dog { } class Dog { }
 new Dog(); ## ## interface I { int x; } class Dog { }
-[#116] new Dog(); ## ## interface I { private int x = 1; } class Dog { }
+new Dog(); ## ## interface I { private int x = 1; } class Dog { }
 [#116] new Dog(); ## ## interface I { void f() { } } class Dog { }
-[#116] new Dog(); ## ## interface I { I() { } } class Dog { }
+new Dog(); ## ## interface I { I() { } } class Dog { }
 new Dog(); ## ## interface I extends Object { } class Dog { }
 new Dog(); ## ## class Dog implements I { public void f() { } } interface I { void f(); int g(); }
-[#116] new Dog(); ## ## enum E { A, B C } class Dog { }
+new Dog(); ## ## enum E { A, B C } class Dog { }
 [#116] new Dog(); ## ## enum E { A(1); } class Dog { }
 [#116] new Dog(); ## ## enum E { A; E(int x) { } } class Dog { }
 new Dog(); ## ## enum E { A; public E() { } } class Dog { }
 new Dog(); ## ## record R(int x) { R(int y) { this.x = y; } } class Dog { }
 new Dog(); ## ## record R(int x) { void set() { x = 1; } } class Dog { }
-[#116] new Dog(); ## ## record R(int x) extends Object { } class Dog { }
-[first] new Dog(); ## ## class Dog<T> { static T x; T y = new T(); T[] z = new T[3]; }
+new Dog(); ## ## record R(int x) extends Object { } class Dog { }
+new Dog(); ## ## class Dog<T> { static T x; T y = new T(); T[] z = new T[3]; }
 new Dog(); ## ## class Dog<T> { boolean f(Object o) { return o instanceof T; } }
 new Dog(); ## ## class Dog<T> { int f(T t) { return t.size(); } }
 new Dog(); ## ## class Dog<T extends Number> { Dog<String> d; }
 [#116] new Dog(); ## ## class Dog { <T> void f(T t) { } void g() { this.<int>f(1); } }
 int x = 5; switch (x) { case "a": break; }
 [#116] int x = 5; switch (x) { case 1.0: break; }
-[#116] int x = 5; switch (x) { 1: break; }
-[first] int x = 5; switch x { case 1: break; }
+int x = 5; switch (x) { 1: break; }
+int x = 5; switch x { case 1: break; }
 String s = switch (5) { case 1 -> "a"; default -> { "b"; } };
 String s = switch (5) { case 1 -> "a"; default -> { } };
-[first] try { int x = 1; } catch { }
-[#116] try { int x = 1; } catch (e) { }
+try { int x = 1; } catch { }
+try { int x = 1; } catch (e) { }
 try { int x = 1; } catch (String e) { }
 try { throw new Exception("a"); } finally { }
 try (int x = 1) { }
@@ -385,9 +385,9 @@ for (int i = 0; i < "a"; i++) { }
 for (int i = 0; i = 5; i++) { }
 for (int i = 0; 5; i++) { }
 for (int i : 5) { }
-[#116] for (int i in new int[2]) { }
+for (int i in new int[2]) { }
 for (int i = 0; i++) { }
-[#116] foreach (int i : new int[2]) { }
+foreach (int i : new int[2]) { }
 Math.sqrt("4");
 Math.PI = 3;
 [#116] Math.abs();
@@ -511,33 +511,33 @@ try (String s = "a") { }
 try (var s = "a") { }
 String s = "a"; try (s) { }
 new B(); ## static class B { final private public int x = 1; }
-[#116] new B(); ## static class B { abstract int x; synchronized int y; }
+new B(); ## static class B { abstract int x; synchronized int y; }
 new B(); ## static class B { public protected void f() { } }
 new B(); ## static class B { private protected int f; }
 new B(); ## static class B { final final int x = 1; }
 new B(); ## static class B { static static void f() { } }
 new B(); ## static class B { volatile final int x = 1; }
-[#116] new B(); ## static class B { transient void f() { } }
+new B(); ## static class B { transient void f() { } }
 new B(); ## abstract static class B { abstract final void f(); }
 new B(); ## abstract static class B { abstract private void f(); }
 new B(); ## abstract static class B { abstract static void f(); }
-[#116] new B(); ## static class B { final B() { } static B(int x) { } }
-[#116] new B(); ## static class B { default void f() { } }
+new B(); ## static class B { final B() { } static B(int x) { } }
+new B(); ## static class B { default void f() { } }
 new B(); ## static class B { } abstract final class C { }
 new B(); ## static class B { } private public class C { }
-[#116] new B(); ## static class B { } interface I { private int X = 1; protected void f(); final void g(); }
+new B(); ## static class B { } interface I { private int X = 1; protected void f(); final void g(); }
 new B(); ## static class B { } interface I { static default void f() { } }
 new B(); ## static class B { } interface I { default void f(); static void g(); }
-[#116] new B(); ## static class B { } final interface I { }
+new B(); ## static class B { } final interface I { }
 new B(); ## static class B { } abstract enum E { A } final enum F { A }
 new B(); ## static class B { } enum E { A; private E() { } protected E(int x) { } }
 new B(); ## static class B { } abstract record R() { }
 new B(); ## ## class B { } protected class C { }
 new B(); ## ## class B { } final class C { } abstract class D { } final abstract class E { }
-[#116] class L { } static class M { }
-[#116] private class L { }
-[#116] public int x = 1;
-[#116] static int x = 1;
+class L { } static class M { }
+private class L { }
+public int x = 1;
+static int x = 1;
 S s = null; ## sealed interface S { } static class A implements S { }
 S s = null; ## sealed interface S permits A { } final static class A { }
 S s = null; ## sealed interface S { }
@@ -549,7 +549,7 @@ new R(1); ## record R(int x) { R(int x) { } }
 new R(1); ## record R(int x) { R(int x) throws Exception { this.x = x; } }
 new R(1); ## record R(int x) { public String x() { return ""; } }
 new R(1); ## record R(int x) { int x() { return x; } }
-[#116] new R(1); ## record R(int x) extends Object { }
+new R(1); ## record R(int x) extends Object { }
 new R(1); ## record R(int x) { { System.out.println(); } }
 new R(1); ## record R(int x) { void f() { x = 5; } }
 new R(1); ## record R(int x) { private R { } }
@@ -624,3 +624,125 @@ new B(); ## static class B<T extends Comparable<? super T>> { B<Integer> i; B<St
 [#116] Runnable r = new Runnable() { public void run() { } void f() { } void f() { } Foo g; };
 E.A.f(); ## enum E { A { void g() { } }, B { void f() { } }; abstract void f(); }
 [#116] E.A.f(); ## enum E { A { void f() { h(); } }; abstract void f(); }
+var x = {1}, y = 2;
+int x = 2147483648;
+int x = -2147483648; int y = - 2147483648; int z = -(2147483648);
+int x = 0xFFFFFFFFF; int y = 0b111111111111111111111111111111111; int z = 077777777777777; long w = 0xFFFFFFFFFFFFFFFFFL;
+int x = 0x; int y = 0b; int z = 0b12; int w = 1__0; int v = 1_; int u = 09;
+double d = 1e; double e = 1e400; float f = 1e40f; double g = 1e-400; double h = 0x1.8; double i = 0x1p3; float j = 1e-50f;
+double d = 1.; double e = .5; double f = 1.e3; float g = 1f; double h = 1d; double i = 1_0.5_0; double j = 1._5;
+char c = ''; char d = 'ab'; char e = '\q'; String s = "a\qb"; String t = "a\u00zz";
+String s = "abc; int x = 1;
+char c = 'a; int x = 1;
+int x = 1 # 2;
+String s = “hello”;
+int x = 5 % % 2;
+int 2x = 5;
+int x-y = 5;
+int class = 5;
+String s = 'hello';
+System.out.println('hello world');
+System.out.println("a" + "b";
+System.out.println "a";
+if (args.length > 0 { }
+if args.length > 0 { }
+while (true { }
+for (int i = 0; i < 5; i++ { }
+for (int i = 0; i < 5) { }
+for (int i : ) { }
+int[] a = new int[5; a[0 = 1;
+int[] a = {1, 2, 3; int b = 1;
+String[] s = new String["a", "b"];
+do { } while (true)
+return
+int x = (5 + 3;
+int x = 5 + 3);
+{ int x = 1;
+switch (args.length) { case 1 System.out.println(); }
+switch (args.length) { case 1: System.out.println() break; }
+switch args.length { case 1: break; }
+int i = 0; i++ ++; ++i++; i+++; 5++; i = = 1; i == 1; i + 1; -i; !true; "a"; (i); i;
+void f() { }
+int f(int x) { return x; }
+int x y;
+int x = 1 int y = 2;
+Int x = 1; string s = "a"; int x;
+try { int x = 1; } finally
+try { int x = 1; } catch (Exception) { }
+throw;
+break
+new int[5]; new int[]{1}; new Object();
+int x = if (true) 1 else 2;
+int x = true ? 1;
+int x = true ? 1 : ;
+List<int> l = new ArrayList<int>();
+List<String l = null;
+List<String>> l = null;
+Map<String Integer> m = null;
+f(1,); ## static void f(int a) { }
+f(int a); ## static void f(int a) { }
+f(1; ## static void f(int a) { }
+f 1; ## static void f(int a) { }
+f(1)(2); ## static void f(int a) { }
+int x = 5; x.; 
+int x = 5; x.length();;
+String s = "a".length;
+Object o = new Object() { int x };
+Runnable r = () -> ;
+Runnable r = -> { };
+Runnable r = () { };
+Function<String, Integer> f = s, t -> 1;
+int x = 5; int x = 6; } {
+new Dog(); ## class Dog { int x = 5 int y; void f() { } }
+new Dog(); ## class Dog { x = 5; }
+new Dog(); ## class Dog { int x; x = 5; void f() { } }
+new Dog(); ## class Dog { void f { } }
+new Dog(); ## class Dog { f() { } }
+new Dog(); ## class Dog { public f() { } public void g( { } }
+new Dog(); ## class Dog { void f() { }; int g() { return 1 } }
+new Dog(); ## class Dog { void f(int) { } void g(x, y) { } }
+new Dog(); ## class Dog { void f(int x y) { } }
+new Dog(); ## class Dog { return 1; }
+new Dog(); ## class Dog { System.out.println("a"); }
+new Dog(); ## class Dog { int[] a = {1, 2; }
+new Dog(); ## class Dog { public static final x = 5; }
+new Dog(); ## class Dog extends { }
+new Dog(); ## class Dog implement Runnable { }
+new Dog(); ## class { }
+new Dog(); ## Class Dog { }
+new Dog(); ## clas Dog { }
+new Dog(); ## public Dog { }
+new Dog(); ## class Dog { Dog() { } Dog(int x) { } public void Dog() { } private dog() { } }
+new Dog(); ## class Dog { void f() { void g() { } } }
+new Dog(); ## class Dog { void f() { int x = 1; public int y = 2; } }
+new Dog(); ## enum E { A B } class Dog { }
+new Dog(); ## enum E { A, B int x; } class Dog { }
+new Dog(); ## enum E { int x; A, B } class Dog { }
+new Dog(); ## interface I { void f() } class Dog { }
+new Dog(); ## interface I { void f(); int g; } class Dog { }
+new Dog(); ## class Dog<T { } 
+new Dog(); ## class Dog { <T void f(T t) { } }
+new Dog(); ## record R { } class Dog { }
+new Dog(); ## record R(int x, y) { } class Dog { }
+new Dog(); ## class Dog { @Override( public String toString() { return ""; } }
+new Dog(); ## ## class Dog { } }
+new Dog(); ## ## class Dog { 
+new Dog(); ## ## int x = 5; class Dog { }
+new Dog(); ## ## void f() { } class Dog { }
+new Dog(); ## ## class Dog { } import java.util.*;
+new Dog(); ## ## class Dog { } package a;
+new Dog(); ## ## import java.util.* class Dog { }
+new Dog(); ## ## import java.util; import java.; class Dog { }
+new Dog(); ## ## x class Dog { }
+int x = 019;
+int x = 1_000_000; int y = 0x_1;
+int x = 0b1_; int y = 0xL; long z = 0b1L;
+double x = 0x1.8p1; double y = 0x.8p1; double z = 0x1p;
+double x = 1e+; double y = 1e5_; double z = 1_e5;
+int x = 5L; long y = 5l; int z = 1.0;
+double d = 1.e; double e = .5e; double f = 5.f;
+int x = -2147483648L;
+long x = -9223372036854775808L; long y = 9223372036854775808L;
+char c = '\u0041'; char d = '\u004'; String s = "\u"; char e = '\uuu0041';
+char c = '\400'; char d = '\377'; char e = '\8'; String s = "\s\t";
+float f = 0x1.0p200f; float g = 1.17e-60f; double h = 0e-400; double i = 0.0e500;
