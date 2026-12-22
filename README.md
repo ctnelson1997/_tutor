@@ -306,8 +306,8 @@ The Java engine is a teaching-oriented subset, not a full JVM. It does not curre
 - **A local declared without a value** (`int count;`) isn't shown until it is assigned. Reading it before every path assigns it is javac's "might not have been initialized", reported before the program runs.
 - **Blocks are labeled by construct** (`for`, `if`, `try`, `catch`, `finally`), and `this` is shown apart from the variables.
 - **Values show as Java writes them**: a `char` as `'B'` (not like the String `"B"`), a whole-number `double` as `5.0` (and a large one as `1.0E7`, as `println` prints it), a `float` with the digits Java prints, a `long` exactly, and a String with its escapes (`"a\nb"`).
-- **Library objects show their state**: a `Scanner` the input it has left (line breaks as `
-`, so the `nextInt`/`nextLine` gotcha is visible), an `Iterator` its collection and cursor, and a `Random` its seed.
+- **Map keys are values too**: an object used as a key is on the heap with an arrow from its entry, and `"1"`, `1`, `'1'` and `1L` look different
+- **Library objects show their state**: a `Scanner` the input it has left (line breaks as `\n`, so the `nextInt`/`nextLine` gotcha is visible), an `Iterator` its collection and cursor, and a `Random` its seed.
 
 **TDZ-aware instrumentation** — `let`/`const` declarations are tracked incrementally so the visualizer never reads variables before they are initialized.
 

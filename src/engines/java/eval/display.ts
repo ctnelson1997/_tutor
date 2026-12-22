@@ -19,6 +19,7 @@ import {
   mapContents,
 } from '../types';
 import { stringLiteral, charLiteral } from '../literals';
+import { primitiveText } from '../../../utils/valueDisplay';
 import { SET_LIKE, scannerRemaining, tokenizerRemaining } from '../stdlib';
 
 type Heap = Map<string, JavaHeapEntry>;
@@ -53,6 +54,38 @@ export function javaToRuntime(val: JavaValue, heap: Heap): RuntimeValue {
   }
 }
 
+/**
+ * The text that names a map's entry (#113), different for any two different
+ * keys: an object key's heap id, else the key as a Java literal, a long as
+ * `1L`, a float as `1.0f`, a byte or short with its cast.
+ */
+function keyText(key: JavaValue, shown: RuntimeValue): string {
+  if (shown.type === 'ref') return `#${shown.heapId}`;
+  const text = primitiveText(shown);
+  if (key.kind !== 'primitive') return text;
+  switch (key.javaType) {
+    case 'long': return `${text}L`;
+    case 'float': return `${text}f`;
+    case 'byte': case 'short': return `(${key.javaType}) ${text}`;
+    default: return text;
+  }
+}
+
+/**
+ * A map's entries, each with its key drawn as the value it is (#113): an
+ * object an arrow to its card, a string in quotes. In a map whose keys are of
+ * several number types, each shows its own (`1` and `1L` are two keys).
+ */
+function mapEntries(keys: readonly JavaValue[], values: readonly JavaValue[], heap: Heap): HeapObject['properties'] {
+  const mixed = new Set(keys.flatMap(k => (k.kind === 'primitive' ? [k.javaType] : []))).size > 1;
+  return keys.map((k, i) => {
+    let keyValue = javaToRuntime(k, heap);
+    const key = keyText(k, keyValue);
+    if (mixed && k.kind === 'primitive' && keyValue.type !== 'ref') keyValue = { ...keyValue, display: key };
+    return { key, keyValue, value: javaToRuntime(values[i] ?? javaNull(), heap) };
+  });
+}
+
 export function serializeArray(id: string, entry: JavaArray, heap: Heap): HeapObject {
   return {
     id,
@@ -80,10 +113,7 @@ export function serializeObject(id: string, entry: JavaObject, heap: Heap): Heap
   if (!entry.builtin) return { id, objectType: 'object', label: cls, properties: fields() };
   const map = mapContents(entry, heap);
   if (map) {
-    return {
-      id, objectType: 'map', label: cls,
-      properties: map.keys.map((k, i) => ({ key: javaValueToString(k, heap), value: javaToRuntime(map.values[i] ?? javaNull(), heap) })),
-    };
+    return { id, objectType: 'map', label: cls, properties: mapEntries(map.keys, map.values, heap) };
   }
   const elements = collectionElements(entry, heap);
   if (elements) {
@@ -149,7 +179,10 @@ export function reachableHeap(callStack: StackFrame[], heap: Heap, draw: (id: st
     reach(frame.thisArg);
   }
   while (pending.length > 0) {
-    for (const p of pending.pop()!.properties) reach(p?.value);
+    for (const p of pending.pop()!.properties) {
+      reach(p?.value);
+      reach(p?.keyValue);
+    }
   }
   // The heap holds its objects in creation order (ids count up, and none is removed): walking it beats sorting once a step shows a good part of it.
   if (drawn.size * 8 < heap.size) return [...drawn.values()].sort((a, b) => Number(a.id) - Number(b.id));
@@ -172,8 +205,7 @@ function drawEntry(id: string, entry: JavaHeapEntry, heap: Heap): HeapObject {
  * library collection when one of its elements (or a map's keys and values)
  * is. Java values are never changed in place, so a field that holds the same
  * value object shows the same thing. Other library objects (a Scanner, a
- * StringBuilder), throwables and maps keyed by objects (whose keys print
- * what the objects hold) are drawn at every step. `remember` keeps the
+ * StringBuilder) and throwables are drawn at every step. `remember` keeps the
  * version the snapshot sharer settled on, so an unchanged object is the very
  * object the step before showed, and sharing it costs nothing.
  */
@@ -290,12 +322,14 @@ export class HeapDrawing {
       const id = pending.pop()!;
       let drawn = this.drawnNow.get(id);
       if (!drawn) this.drawnNow.set(id, (drawn = this.draw(id, this.heap.get(id)!)));
+      const reach = (v: RuntimeValue | undefined) => {
+        if (v?.type !== 'ref' || ids.has(v.heapId) || !this.heap.has(v.heapId)) return;
+        ids.add(v.heapId);
+        pending.push(v.heapId);
+      };
       for (const p of drawn.properties) {
-        const v = p?.value;
-        if (v?.type === 'ref' && !ids.has(v.heapId) && this.heap.has(v.heapId)) {
-          ids.add(v.heapId);
-          pending.push(v.heapId);
-        }
+        reach(p?.value);
+        reach(p?.keyValue);
       }
     }
     return ids;
@@ -337,7 +371,7 @@ export class HeapDrawing {
     if (entry.throwable) return undefined;
     if (!entry.builtin) return Array.from(entry.fields.values());
     const map = mapContents(entry, this.heap);
-    if (map) return map.keys.some(k => k.kind === 'objectRef' || k.kind === 'arrayRef') ? undefined : [...map.keys, ...map.values];
+    if (map) return [...map.keys, ...map.values];
     return collectionElements(entry, this.heap);
   }
 }

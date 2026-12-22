@@ -12,7 +12,8 @@ import { hashCodeOf, newTable, hashInsert, growForCompute, presize, tableSizeFor
 import { newBuiltin, callInstanceMethod } from '../stdlib/collections';
 import type { StdlibContext } from '../stdlib/context';
 import { type JavaValue, type JavaHeapEntry, javaInt, javaLong, javaDouble, javaChar, javaBool, javaString, javaNull, javaValueToString } from '../types';
-import type { ExecutionSnapshot, HeapObject, RuntimeValue } from '../../../types/snapshot';
+import type { ExecutionSnapshot, HeapObject, PrimitiveValue, RuntimeValue } from '../../../types/snapshot';
+import { primitiveText } from '../../../utils/valueDisplay';
 
 function run(source: string) {
   const result = new JavaInterpreter().execute(parseJava(source));
@@ -197,7 +198,7 @@ describe('drawing collections', () => {
     const { last } = runClean(program(`Map<String, Integer> m = new HashMap<>();
     m.put("banana", 3); m.put("apple", 1); m.put("cherry", 7); m.put("date", 2);
     Set<Integer> s = new HashSet<>(List.of(42, 7, 19, 3, 100));`));
-    expect(drawn(last, 'm')).toBe('HashMap map [banana=3, date=2, apple=1, cherry=7]');
+    expect(drawn(last, 'm')).toBe('HashMap map ["banana"=3, "date"=2, "apple"=1, "cherry"=7]');
     expect(drawn(last, 's')).toBe('HashSet set [19, 3, 100, 7, 42]');
   });
 
@@ -255,16 +256,36 @@ describe("a map's keys (#113)", () => {
   const pointMap = program(`Map<Point, String> names = new HashMap<>();
     names.put(new Point(3, 4), "home");`, '  static class Point { int x, y; Point(int x, int y) { this.x = x; this.y = y; } }');
 
-  it.fails('draws an object key as an arrow to its object', () => {
+  it('draws an object key as an arrow to its object, on the heap though only the map refers to it', () => {
     const { last } = runClean(pointMap);
     const key = target(last, variable(last, 'names'))!.properties[0].keyValue;
     expect(key).toMatchObject({ type: 'ref' });
     expect(target(last, key)!.properties.map(p => p.key)).toEqual(['x', 'y']);
   });
 
-  it.fails('tells apart keys that print alike: "1", 1, \'1\' and 1L', () => {
-    const { last } = runClean(program('Map<Object, Integer> m = new LinkedHashMap<>(); m.put("1", 1); m.put(1, 2); m.put(\'1\', 3); m.put(1L, 4);'));
-    expect(new Set(target(last, variable(last, 'm'))!.properties.map(p => p.key)).size).toBe(4);
+  it('tells apart keys that print alike, and shows them so', () => {
+    const { last } = runClean(program(`Map<Object, Integer> m = new LinkedHashMap<>();
+    m.put("1", 1); m.put(1, 2); m.put('1', 3); m.put(1L, 4); m.put(1.0, 5); m.put(null, 6); m.put("null", 7); m.put("", 8); m.put("a b\\n", 9); m.put(1.0f, 10); m.put((short) 1, 11);`));
+    const { properties } = target(last, variable(last, 'm'))!;
+    const shown = properties.map(p => primitiveText(p.keyValue as PrimitiveValue));
+    expect(shown).toEqual(['"1"', '1', "'1'", '1L', '1.0', 'null', '"null"', '""', String.raw`"a b\n"`, '1.0f', '(short) 1']);
+    expect(properties.map(p => p.key)).toEqual(shown);
+  });
+
+  it('shows a number as every other value is, in a map with keys of one number type', () => {
+    const { last } = runClean(program('Map<Long, String> m = new TreeMap<>(); m.put(5L, "five");'));
+    expect(target(last, variable(last, 'm'))!.properties[0]).toMatchObject({ key: '5L', keyValue: { type: 'bigint', value: '5' } });
+  });
+
+  it('shows a key changed after it was put, and draws the map again only when it changes', () => {
+    const { snapshots, last } = runClean(program(`Map<Point, String> names = new HashMap<>();
+    Point p = new Point(3, 4);
+    names.put(p, "home");
+    p.x = 9;
+    names.size();`, '  static class Point { int x, y; Point(int x, int y) { this.x = x; this.y = y; } }'));
+    const map = (s: typeof last) => target(s, variable(s, 'names'))!;
+    expect(target(last, map(last).properties[0].keyValue)!.properties[0].value).toEqual({ type: 'number', value: 9 });
+    expect(map(snapshots.at(-2)!)).toBe(map(last));
   });
 });
 

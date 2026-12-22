@@ -208,6 +208,7 @@ function* valuesOf(s: ExecutionSnapshot): Generator<[string, RuntimeValue | unde
     for (let i = 0; i < props.length; i++) {
       const p = props[i];
       yield p ? [`property '${p.key}' of heap #${h.id}`, p.value] : [`property #${i} of heap #${h.id}`, undefined];
+      if (p?.keyValue) yield [`key '${p.key}' of heap #${h.id}`, p.keyValue];
     }
     if (h.proto) yield [`prototype of heap #${h.id}`, h.proto];
   }
@@ -398,7 +399,7 @@ function checkReachable(snapshots: ExecutionSnapshot[]): string[] {
     }
     while (pending.length) {
       const h = byId.get(pending.pop()!);
-      h?.properties.forEach(p => visit(p?.value));
+      h?.properties.forEach(p => { visit(p?.value); visit(p?.keyValue); });
       visit(h?.proto);
     }
     const dead = s.heap.filter(h => !reached.has(h.id)).map(h => `#${h.id} ${h.label ?? h.objectType}`);
