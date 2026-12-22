@@ -297,6 +297,7 @@ class Declarer {
         if (p.varargs) t = arrayOf(t);
         const field = new FieldSymbol(p.name, sym, t, false, true);
         field.recordComponent = true;
+        field.hidden = 'private';
         sym.fields.set(p.name, field);
         components.push(field);
       }
@@ -323,7 +324,10 @@ class Declarer {
             this.error(`variable ${d.name} is already defined in ${kindWord(sym)} ${sym.name}`, d.range);
             continue;
           }
-          sym.fields.set(d.name, new FieldSymbol(d.name, sym, t, isStatic, isFinal, d));
+          const field = new FieldSymbol(d.name, sym, t, isStatic, isFinal, d);
+          if (m.modifiers.includes('private')) field.hidden = 'private';
+          else if (this.isLibrary && !sym.isInterface && !m.modifiers.includes('public')) field.hidden = 'package';
+          sym.fields.set(d.name, field);
         }
       } else if (m.kind === 'MethodDecl') {
         const method = this.method(sym, m, ctx);
@@ -579,6 +583,11 @@ class Declarer {
     for (; i < t.parts.length; i++) {
       const member: ClassSymbol | undefined = this.memberType(type.symbol, t.parts[i].name);
       if (!member) return undefined;
+      if (member.modifiers.has('private') && ctx.cls && outermost(member) !== outermost(ctx.cls)) {
+        const r = t.parts[i].range;
+        this.error(`${member.name} has private access in ${member.outer!.name}`, { ...r, start: r.start - 1, column: r.column - 1 });
+        return ERROR;
+      }
       const next = classType(member, argsOf(t.parts[i]));
       // An inner class named through a parameterized class (Ring<String>.Cursor) keeps its type arguments (#76).
       type = member.isInner && (type.args.length || type.outer) ? { ...next, outer: type } : next;
@@ -657,6 +666,12 @@ class Declarer {
     // JavaTutor is lenient: a library class needs no import.
     return this.lib.byName(name);
   }
+}
+
+/** The top-level class a class is declared in (itself, if it is one). */
+function outermost(cls: ClassSymbol): ClassSymbol {
+  while (cls.outer) cls = cls.outer;
+  return cls;
 }
 
 /** Is `sym` the class `target` or one of its subclasses (or implementations)? */
@@ -1360,7 +1375,7 @@ class Binder {
       if (decl?.explicitCall) result.explicitCall = this.explicitCall(decl.explicitCall);
       // javac 21 adds no super() to a constructor calling super(…) or this(…) later, which is its error (#74).
       else if (!decl?.body.statements.some(st => st.kind === 'ExprStmt' && misplacedConstructorCall(st.expr))) {
-        result.explicitCall = this.implicitSuper(method, decl?.range ?? method.owner.decl!.range);
+        result.explicitCall = this.implicitSuper(method, decl?.kind === 'ConstructorDecl' ? decl.body.range : method.owner.decl!.range);
       }
     }
     if (!decl) return result;
@@ -1909,10 +1924,17 @@ class Binder {
   }
 
   /** A field named by a simple name: of this class (or a supertype), else of an enclosing class, through its enclosing instance. */
-  private fieldInScope(name: string, range: A.Range): NameMeaning | undefined {
-    for (let c: ClassSymbol | undefined = this.ctx.cls; c; c = c.outer) {
+  private fieldInScope(name: string, range: A.Range, from: ClassSymbol = this.ctx.cls): NameMeaning | undefined {
+    for (let c: ClassSymbol | undefined = from; c; c = c.outer) {
       const field = findField(c, name);
       if (!field) continue;
+      const denied = this.fieldDenied(field, c);
+      if (denied) {
+        // javac goes on to look in the enclosing classes, and reports this one if they have none.
+        for (let o = c.outer; o; o = o.outer) if (findField(o, name)) return this.fieldInScope(name, range, o);
+        this.error(denied, range);
+        return { kind: 'error' };
+      }
       if (field.isStatic) return { kind: 'expr', expr: { kind: 'StaticField', field, type: field.type, range } };
       const self = this.enclosingThis(c, range, `variable ${name}`);
       if (!self) return { kind: 'error' };
@@ -1931,6 +1953,11 @@ class Binder {
     if (prefix.kind === 'type') {
       const field = findField(prefix.type.symbol, part.name);
       if (field) {
+        const denied = this.fieldDenied(field, prefix.type.symbol);
+        if (denied) {
+          this.error(denied, this.selectRange(part.range));
+          return { kind: 'error' };
+        }
         if (!field.isStatic) {
           this.error(`non-static variable ${part.name} cannot be referenced from a static context`, range);
           return { kind: 'error' };
@@ -1938,6 +1965,10 @@ class Binder {
         return { kind: 'expr', expr: { kind: 'StaticField', field, type: field.type, range } };
       }
       const member = this.declarer.memberType(prefix.type.symbol, part.name);
+      if (member && member.modifiers.has('private') && !this.sameNest(member)) {
+        this.error(`${member.name} has private access in ${member.outer!.name}`, this.selectRange(part.range));
+        return { kind: 'error' };
+      }
       if (member) return { kind: 'type', type: classType(member) };
       this.error(`cannot find symbol\n  symbol:   variable ${part.name}\n  location: class ${prefix.type.symbol.name}`, this.selectRange(part.range));
       return { kind: 'error' };
@@ -1955,6 +1986,11 @@ class Binder {
       const cls = t.tag === 'class' ? t.symbol : (erasure(t) as ClassT).symbol;
       const field = findField(cls, name);
       if (field) {
+        const denied = this.fieldDenied(field, cls);
+        if (denied) {
+          this.error(denied, this.selectRange(nameRange));
+          return this.errorExpr(range);
+        }
         if (field.isStatic) return { kind: 'StaticField', field, type: field.type, range };
         return { kind: 'Field', target, field, type: this.memberType(t, field.owner, field.type), range };
       }
@@ -1966,6 +2002,33 @@ class Binder {
     const where = holder ? `variable ${holder} of type ${typeName(t)}` : t.tag === 'array' ? 'array' : `class ${typeName(t)}`;
     this.error(`cannot find symbol\n  symbol:   variable ${name}\n  location: ${where}`, this.selectRange(nameRange));
     return this.errorExpr(range);
+  }
+
+  /** Is a class declared in the same top-level class as the code being bound? They see each other's private members (JLS §6.6.1, #110). */
+  private sameNest(cls: ClassSymbol): boolean {
+    return outermost(cls) === outermost(this.ctx.cls);
+  }
+
+  /** javac's error for a field found in `site` that this code can't use (#110): one private to another top-level class, or inherited by a subclass in name only. */
+  private fieldDenied(field: FieldSymbol, site: ClassSymbol): string | undefined {
+    if (field.hidden === 'package') return `${field.name} is not public in ${field.owner.name}; cannot be accessed from outside package`;
+    if (field.hidden !== 'private' || (this.sameNest(field.owner) && field.owner === site)) return undefined;
+    return `${field.name} has private access in ${field.owner.name}`;
+  }
+
+  /** Why this code can't call a method or constructor of `site` (#110), or undefined: a private one of another top-level class, or Object's protected clone() on another class's object. */
+  private methodDenied(m: MethodSymbol, site?: JType): string | undefined {
+    if (m.modifiers.has('private')) return this.sameNest(m.owner) ? undefined : `${m.signature} has private access in ${m.owner.name}`;
+    if (!m.modifiers.has('protected') || !m.owner.isLibrary || m.isStatic || !site || site.tag === 'array') return undefined;
+    // A library class's protected method: on an object of this class (or an enclosing one), or its subclasses.
+    const cls = this.classOf(site);
+    for (let c: ClassSymbol | undefined = this.ctx.cls; c; c = c.outer) if (cls && isSubclassSym(cls, c)) return undefined;
+    return `${m.signature} has protected access in ${m.owner.name}`;
+  }
+
+  /** The methods of a name a class has: its own and those it inherits, which a superclass's private ones aren't (JLS §8.4.8, #110). */
+  private methodsOf(cls: ClassSymbol, name: string, extra?: ClassSymbol): MethodSymbol[] {
+    return methodsNamed(cls, name, extra).filter(m => m.owner === cls || !m.modifiers.has('private'));
   }
 
   /** A member's declared type as seen through a receiver type (type arguments substituted). */
@@ -1993,12 +2056,12 @@ class Binder {
       const self = this.superReceiver(e.target);
       if (self.kind !== 'This') return self;
       const args = e.args.map(a => this.argExpr(a));
-      const candidates = methodsNamed((self.type as ClassT).symbol, e.name);
+      const candidates = this.methodsOf((self.type as ClassT).symbol, e.name);
       if (!candidates.length) {
         this.error(`cannot find symbol\n  symbol: method ${e.name}(${args.map(a => typeName(a.type)).join(',')})`, this.selectRange(e.nameRange));
         return this.errorExpr(range);
       }
-      const chosen = this.chooseMethod(candidates, args, e.nameRange, e.name, self.type, expected, options);
+      const chosen = this.chooseMethod(candidates, args, this.selectRange(e.nameRange), e.name, self.type, expected, { ...options, viaSuper: true });
       if (!chosen) return this.errorExpr(range);
       if (chosen.method.isAbstract) {
         this.error(`abstract method ${chosen.method.signature} in ${chosen.method.owner.name} cannot be accessed directly`, e.nameRange);
@@ -2013,7 +2076,7 @@ class Binder {
     // Unqualified: the innermost class (this one, then enclosing ones) with a method of that name.
     if (!e.target) {
       for (let c: ClassSymbol | undefined = this.ctx.cls; c; c = c.outer) {
-        const candidates = methodsNamed(c, e.name);
+        const candidates = this.methodsOf(c, e.name);
         if (!candidates.length) continue;
         const receiverType = this.thisType(c);
         const chosen = this.chooseMethod(candidates, args, e.nameRange, e.name, receiverType, expected, options);
@@ -2074,7 +2137,7 @@ class Binder {
       clone.modifiers.add('public');
       return { kind: 'Call', method: clone, dispatch: 'virtual', target: receiver, args: [], type: receiverType, range };
     }
-    const candidates = methodsNamed(cls, e.name, receiverType.tag === 'array' ? this.b.object : undefined);
+    const candidates = this.methodsOf(cls, e.name, receiverType.tag === 'array' ? this.b.object : undefined);
     if (!candidates.length) {
       // A library method the stubs lack is found by name when it runs, if the JDK class has one of that name.
       if (cls.isLibrary && jdkHasMethod(cls, e.name) && args.some(isDeferred)) return this.unsupportedExpr(`${cls.name}.${e.name}()`, e.nameRange, true);
@@ -2193,6 +2256,9 @@ class Binder {
       return undefined;
     }
     const generic = args.some(a => !isDeferred(a) && this.softPoly.has(a));
+    // Methods that would take the arguments but that this code can't call aren't chosen (JLS §15.12.2.1, #110).
+    const denied = new Map(candidates.map(m => [m, options.viaSuper && !m.modifiers.has('private') ? undefined : this.methodDenied(m, receiver)]));
+    this.accessError = undefined;
     for (const phase of ['strict', 'loose', 'varargs'] as const) {
       const applicable: Applicable[] = [];
       for (const m of candidates) {
@@ -2201,7 +2267,8 @@ class Binder {
           const typed = this.applicableByTarget(m, args, phase, receiver, expected, options);
           if (typed && (!a || !typed.conflict)) a = typed;
         }
-        if (a) applicable.push(a);
+        if (a && denied.get(m)) this.accessError ??= denied.get(m);
+        else if (a) applicable.push(a);
       }
       if (!applicable.length) continue;
       const best = this.mostSpecific(this.takingAnything(applicable, argTypes, deferred, phase), phase);
@@ -2210,6 +2277,10 @@ class Binder {
         this.error(`reference to ${what} is ambiguous\n  both method ${a.method.signature} in ${a.method.owner.name} and method ${b.method.signature} in ${b.method.owner.name} match`, range);
       }
       return this.finishCall(best[0], best[0].args ?? args, phase);
+    }
+    if (this.accessError && candidates.length === 1) {
+      this.error(this.accessError, range);
+      return undefined;
     }
     // No method fits: report the deferred arguments' own errors too, as they bind alone.
     this.resolveLoose(args);
@@ -2628,6 +2699,9 @@ class Binder {
   /** Did the last inference find a target that contradicts the arguments? */
   private lastConflict = false;
 
+  /** Why the last method found couldn't be called from here, if that is what stopped it (#110). */
+  private accessError?: string;
+
   /** The method an array's clone() calls. */
   private arrayClone?: MethodSymbol;
 
@@ -2846,6 +2920,10 @@ class Binder {
         const diamond = t.args.length === 0 && t.symbol.typeParams.length > 0;
         const type = diamond ? this.diamond(t.symbol, fn.returnType) : t;
         const chosen = this.chooseQuietly(t.symbol.constructors, params.map((_, i) => arg(i)), range, `constructor ${t.symbol.name}`, type, undefined, { diamond: diamond && type.args.length === 0 });
+        if (!chosen && this.accessError) {
+          this.error(`incompatible types: invalid constructor reference\n    ${this.accessError}`, range);
+          return { node: this.errorExpr(range) };
+        }
         if (!chosen) return invalid(`cannot find a constructor of ${t.symbol.name} for the arguments`);
         let outer: B.BExpr | undefined;
         if (t.symbol.isInner) outer = this.enclosingThis(t.symbol.outer!, range, 'variable this');
@@ -2856,14 +2934,14 @@ class Binder {
       const self = this.superReceiver(ast.target);
       if (self.kind !== 'This') return { node: self };
       usesThis = true;
-      const chosen = this.chooseQuietly(methodsNamed((self.type as ClassT).symbol, ast.name).filter(m => !m.isStatic), params.map((_, i) => arg(i)), range, ast.name, self.type);
-      if (!chosen) return invalid(`cannot find symbol ${ast.name}`);
+      const chosen = this.chooseQuietly(this.methodsOf((self.type as ClassT).symbol, ast.name).filter(m => !m.isStatic), params.map((_, i) => arg(i)), range, ast.name, self.type);
+      if (!chosen) return invalid(this.accessError ?? `cannot find symbol ${ast.name}`);
       body = { kind: 'Call', method: chosen.method, dispatch: 'special', target: self, args: chosen.args, type: chosen.returnType, range };
     } else if (this.refTargetIsType(ast)) {
       const type = this.typeOfRefTarget(ast)!;
       const cls = this.classOf(type);
       if (!cls) return invalid(`${typeName(type)} has no methods`);
-      const methods = methodsNamed(cls, ast.name, type.tag === 'array' ? this.b.object : undefined);
+      const methods = this.methodsOf(cls, ast.name, type.tag === 'array' ? this.b.object : undefined);
       const asStatic = this.chooseQuietly(methods.filter(m => m.isStatic), params.map((_, i) => arg(i)), range, ast.name, type);
       // The first parameter is the receiver only if it is a subtype of the class (JLS §15.13.1), which a primitive isn't: mapToObj(Integer::toString) can only be toString(int) (#112).
       const unboundOk = params.length > 0 && params[0].type.tag !== 'primitive' && (isLoose(params[0].type) || isSubtype(params[0].type, erasure(type), this.b));
@@ -2871,7 +2949,7 @@ class Binder {
       if (asStatic && asInstance) return invalid(`reference to ${ast.name} is ambiguous`);
       if (asStatic) body = this.callNode(asStatic.method, undefined, asStatic, range);
       else if (asInstance) body = this.callNode(asInstance.method, arg(0), asInstance, range);
-      else return invalid(`cannot find symbol ${typeName(type)}.${ast.name} for these arguments`);
+      else return invalid(this.accessError ?? `cannot find symbol ${typeName(type)}.${ast.name} for these arguments`);
     } else {
       // expr::method: the receiver is evaluated once, when the reference is.
       const recv = this.expr(ast.target as A.Expr);
@@ -2885,8 +2963,8 @@ class Binder {
       }
       const cls = this.classOf(recv.type);
       if (!cls) return invalid(`${typeName(recv.type)} cannot be dereferenced`);
-      const chosen = this.chooseQuietly(methodsNamed(cls, ast.name).filter(m => !m.isStatic), params.map((_, i) => arg(i)), range, ast.name, recv.type);
-      if (!chosen) return invalid(`cannot find symbol ${ast.name} for these arguments`);
+      const chosen = this.chooseQuietly(this.methodsOf(cls, ast.name).filter(m => !m.isStatic), params.map((_, i) => arg(i)), range, ast.name, recv.type);
+      if (!chosen) return invalid(this.accessError ?? `cannot find symbol ${ast.name} for these arguments`);
       body = this.callNode(chosen.method, targetExpr, chosen, range);
     }
     if (!body) return invalid('the target is not a class');
@@ -3608,6 +3686,8 @@ interface CallOptions {
   typeArgs?: JType[];
   /** `new C<>(…)` without a target type: infer C's type arguments from the constructor's arguments. */
   diamond?: boolean;
+  /** Called through `super`, which reaches a library superclass's protected methods. */
+  viaSuper?: boolean;
 }
 
 /** How javac names a class's kind in messages: `class Main`, `enum Color`, `interface Shape`. */

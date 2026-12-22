@@ -1,12 +1,12 @@
-[#110] A a = new A(); a.x = 1; ## ## class A { private int x; }
-[#110] A a = new A(); System.out.println(a.x); ## ## class A { private int x; int getX() { return x; } }
-[#110] new A().f(); ## ## class A { private void f() { } }
-[#110] new A(1); ## ## class A { private A(int q) { } }
-[#110] A.s(); ## ## class A { private static void s() { } }
-[#110] System.out.println(A.S); ## ## class A { private static final int S = 1; }
-[#110] new B().g(); ## ## class A { private int x; } class B extends A { void g() { x = 1; } }
-[#110] new B().g(); ## ## class A { private void h() { } } class B extends A { void g() { h(); } }
-[#110] new B().g(); ## ## class A { private void h() { } } class B extends A { void g() { super.h(); } }
+A a = new A(); a.x = 1; ## ## class A { private int x; }
+A a = new A(); System.out.println(a.x); ## ## class A { private int x; int getX() { return x; } }
+new A().f(); ## ## class A { private void f() { } }
+new A(1); ## ## class A { private A(int q) { } }
+A.s(); ## ## class A { private static void s() { } }
+System.out.println(A.S); ## ## class A { private static final int S = 1; }
+new B().g(); ## ## class A { private int x; } class B extends A { void g() { x = 1; } }
+new B().g(); ## ## class A { private void h() { } } class B extends A { void g() { h(); } }
+new B().g(); ## ## class A { private void h() { } } class B extends A { void g() { super.h(); } }
 [#111] System.out.println(1); ## static class B { @Override public String tostring() { return ""; } }
 [#111] System.out.println(1); ## static class B { @Override public boolean equals(B o) { return true; } }
 [#111] System.out.println(1); ## interface I { void f(int x); } static class B implements I { public void f(int x) { } @Override public void f(double x) { } }
@@ -115,7 +115,7 @@ System.out.println("a")
 Math.max(1);
 Math.max(1, 2, 3);
 Math.max("a", "b");
-[#111] Math m = new Math();
+Math m = new Math();
 [#116] String s = "abc"; s.charAt("0");
 [#116] String s = "abc"; s[0];
 String s = "abc"; char c = s[0];
@@ -193,7 +193,7 @@ var x = () -> 1;
 A a = new A(); ## ## abstract class A { }
 A a = new A(); ## ## interface A { }
 new B(); ## ## class A { A(int x) { } } class B extends A { }
-[#116] new B(); ## ## class A { A(int x) { } } class B extends A { B() { } }
+new B(); ## ## class A { A(int x) { } } class B extends A { B() { } }
 new B(); ## ## class A { } class B extends A { B() { int x = 1; super(); } }
 new B(); ## ## class A { } class B extends A, C { } class C { }
 new B(); ## ## interface A { } class B extends A { }
@@ -436,3 +436,39 @@ I i = null; ## interface I { Strin f(); }
 R r = null; ## record R(Strin s) { }
 Strin.valueOf(5);
 math.max(1, 2);
+new A(); ## ## class A { private A() { } }
+new A("s"); ## ## class A { private A() { } private A(int x) { } }
+new A("s"); ## ## class A { private A() { } A(int x) { } }
+new A(3); ## ## class A { private A(int x) { } A(String s) { } }
+A.s(5); ## ## class A { private static void s() { } static void s(String x) { } }
+new B().g(); ## ## class A { private int x; } class B extends A { void g() { this.x = 1; } }
+new B().g(); ## ## class A { private int x; } class B extends A { void g() { super.x = 1; } }
+new B().g(); ## ## class A { private void h() { } } class B extends A { void g() { this.h(); } }
+new B(); ## ## class A { private A() { } } class B extends A { }
+new B(); ## ## class A { private A() { } } class B extends A { B() { } }
+new B(); ## ## class A { private A(int x) { } } class B extends A { B() { super(1); } }
+A.In i = new A.In(); System.out.println(i.v); ## ## class A { static class In { private int v; } }
+A.In i = null; ## ## class A { private static class In { private int v; } }
+new A.In(); ## ## class A { private static class In { } }
+System.out.println(A.E.X); ## ## class A { private enum E { X } }
+Sub s = new Sub(); System.out.println(s.v); ## static class Sup { private int v = 5; } static class Sub extends Sup { }
+Sub s = new Sub(); s.p(); ## static class Sup { private void p() { } } static class Sub extends Sup { }
+A a = new A(); int n = a.x + a.getX(); ## ## class A { private int x; int getX() { return x; } }
+Runnable r = new A()::f; ## ## class A { private void f() { } }
+Supplier<A> r = A::new; ## ## class A { private A() { } }
+Object o = new Object(); o.clone();
+A a = new A(); a.clone(); ## ## class A { }
+Objects o = new Objects(); Collections c = new Collections(); Arrays a = new Arrays();
+System s = new System();
+String s = "a"; System.out.println(s.value.length);
+List<Integer> l = new ArrayList<>(); System.out.println(l.size);
+ArrayList<Integer> l = new ArrayList<>(); System.out.println(l.size);
+A a = new A(); a.x++; a.x += 2; System.out.println(a.x); ## ## class A { private int x; }
+P p = new P(1); System.out.println(p.x); System.out.println(p.x()); ## ## record P(int x) { }
+C.RED.f(); ## ## enum C { RED; private void f() { } }
+Color c = new Color(); ## ## enum Color { RED; }
+I i = null; I.p(); ## ## interface I { private static void p() { } }
+A a = new A(); a.y = 1; ## ## class A { private int x; }
+new A() { }; ## ## class A { private A() { } }
+System.out.println(new T<String>("q").v); ## ## class T<V> { private V v; T(V v) { this.v = v; } }
+[#116] new T<String>("q").f("a"); ## ## class T<V> { T(V v) { } private void f(V v) { } }

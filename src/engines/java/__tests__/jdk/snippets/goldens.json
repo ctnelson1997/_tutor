@@ -1313,6 +1313,114 @@
   },
   "math.max(1, 2);": {
    "javac": "Main.java:9: error: cannot find symbol\n    math.max(1, 2);\n    ^\n  symbol:   variable math\n  location: class Main\n1 error"
+  },
+  "new A(); ## ## class A { private A() { } }": {
+   "javac": "Main.java:9: error: A() has private access in A\n    new A();\n    ^\n1 error"
+  },
+  "new A(\"s\"); ## ## class A { private A() { } private A(int x) { } }": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to int\n    new A(\"s\");\n          ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "new A(\"s\"); ## ## class A { private A() { } A(int x) { } }": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to int\n    new A(\"s\");\n          ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "new A(3); ## ## class A { private A(int x) { } A(String s) { } }": {
+   "javac": "Main.java:9: error: no suitable constructor found for A(int)\n    new A(3);\n    ^\n    constructor A.A(int) is not applicable\n      (A(int) has private access in A)\n    constructor A.A(String) is not applicable\n      (argument mismatch; int cannot be converted to String)\n1 error"
+  },
+  "A.s(5); ## ## class A { private static void s() { } static void s(String x) { } }": {
+   "javac": "Main.java:9: error: incompatible types: int cannot be converted to String\n    A.s(5);\n        ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "new B().g(); ## ## class A { private int x; } class B extends A { void g() { this.x = 1; } }": {
+   "javac": "Main.java:5: error: x has private access in A\nclass A { private int x; } class B extends A { void g() { this.x = 1; } }\n                                                              ^\n1 error"
+  },
+  "new B().g(); ## ## class A { private int x; } class B extends A { void g() { super.x = 1; } }": {
+   "javac": "Main.java:5: error: x has private access in A\nclass A { private int x; } class B extends A { void g() { super.x = 1; } }\n                                                               ^\n1 error"
+  },
+  "new B().g(); ## ## class A { private void h() { } } class B extends A { void g() { this.h(); } }": {
+   "javac": "Main.java:5: error: cannot find symbol\nclass A { private void h() { } } class B extends A { void g() { this.h(); } }\n                                                                    ^\n  symbol: method h()\n1 error"
+  },
+  "new B(); ## ## class A { private A() { } } class B extends A { }": {
+   "javac": "Main.java:5: error: A() has private access in A\nclass A { private A() { } } class B extends A { }\n                            ^\n1 error"
+  },
+  "new B(); ## ## class A { private A() { } } class B extends A { B() { } }": {
+   "javac": "Main.java:5: error: A() has private access in A\nclass A { private A() { } } class B extends A { B() { } }\n                                                    ^\n1 error"
+  },
+  "new B(); ## ## class A { private A(int x) { } } class B extends A { B() { super(1); } }": {
+   "javac": "Main.java:5: error: A(int) has private access in A\nclass A { private A(int x) { } } class B extends A { B() { super(1); } }\n                                                           ^\n1 error"
+  },
+  "A.In i = new A.In(); System.out.println(i.v); ## ## class A { static class In { private int v; } }": {
+   "javac": "Main.java:9: error: v has private access in In\n    A.In i = new A.In(); System.out.println(i.v);\n                                             ^\n1 error"
+  },
+  "A.In i = null; ## ## class A { private static class In { private int v; } }": {
+   "javac": "Main.java:9: error: In has private access in A\n    A.In i = null;\n     ^\n1 error"
+  },
+  "new A.In(); ## ## class A { private static class In { } }": {
+   "javac": "Main.java:9: error: In has private access in A\n    new A.In();\n         ^\n1 error"
+  },
+  "System.out.println(A.E.X); ## ## class A { private enum E { X } }": {
+   "javac": "Main.java:9: error: E has private access in A\n    System.out.println(A.E.X);\n                        ^\n1 error"
+  },
+  "Sub s = new Sub(); System.out.println(s.v); ## static class Sup { private int v = 5; } static class Sub extends Sup { }": {
+   "javac": "Main.java:9: error: v has private access in Sup\n    Sub s = new Sub(); System.out.println(s.v);\n                                           ^\n1 error"
+  },
+  "Sub s = new Sub(); s.p(); ## static class Sup { private void p() { } } static class Sub extends Sup { }": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Sub s = new Sub(); s.p();\n                        ^\n  symbol:   method p()\n  location: variable s of type Sub\n1 error"
+  },
+  "A a = new A(); int n = a.x + a.getX(); ## ## class A { private int x; int getX() { return x; } }": {
+   "javac": "Main.java:9: error: x has private access in A\n    A a = new A(); int n = a.x + a.getX();\n                            ^\n1 error"
+  },
+  "Runnable r = new A()::f; ## ## class A { private void f() { } }": {
+   "javac": "Main.java:9: error: incompatible types: invalid method reference\n    Runnable r = new A()::f;\n                 ^\n    f() has private access in A\n1 error"
+  },
+  "Supplier<A> r = A::new; ## ## class A { private A() { } }": {
+   "javac": "Main.java:9: error: incompatible types: invalid constructor reference\n    Supplier<A> r = A::new;\n                    ^\n    A() has private access in A\n1 error"
+  },
+  "Object o = new Object(); o.clone();": {
+   "javac": "Main.java:9: error: clone() has protected access in Object\n    Object o = new Object(); o.clone();\n                              ^\n1 error"
+  },
+  "A a = new A(); a.clone(); ## ## class A { }": {
+   "javac": "Main.java:9: error: clone() has protected access in Object\n    A a = new A(); a.clone();\n                    ^\n1 error"
+  },
+  "Objects o = new Objects(); Collections c = new Collections(); Arrays a = new Arrays();": {
+   "javac": "Main.java:9: error: Objects() has private access in Objects\n    Objects o = new Objects(); Collections c = new Collections(); Arrays a = new Arrays();\n                ^\nMain.java:9: error: Collections() has private access in Collections\n    Objects o = new Objects(); Collections c = new Collections(); Arrays a = new Arrays();\n                                               ^\nMain.java:9: error: Arrays() has private access in Arrays\n    Objects o = new Objects(); Collections c = new Collections(); Arrays a = new Arrays();\n                                                                             ^\n3 errors"
+  },
+  "System s = new System();": {
+   "javac": "Main.java:9: error: System() has private access in System\n    System s = new System();\n               ^\n1 error"
+  },
+  "String s = \"a\"; System.out.println(s.value.length);": {
+   "javac": "Main.java:9: error: value has private access in String\n    String s = \"a\"; System.out.println(s.value.length);\n                                        ^\n1 error"
+  },
+  "List<Integer> l = new ArrayList<>(); System.out.println(l.size);": {
+   "javac": "Main.java:9: error: cannot find symbol\n    List<Integer> l = new ArrayList<>(); System.out.println(l.size);\n                                                             ^\n  symbol:   variable size\n  location: variable l of type List<Integer>\n1 error"
+  },
+  "ArrayList<Integer> l = new ArrayList<>(); System.out.println(l.size);": {
+   "javac": "Main.java:9: error: size has private access in ArrayList\n    ArrayList<Integer> l = new ArrayList<>(); System.out.println(l.size);\n                                                                  ^\n1 error"
+  },
+  "A a = new A(); a.x++; a.x += 2; System.out.println(a.x); ## ## class A { private int x; }": {
+   "javac": "Main.java:9: error: x has private access in A\n    A a = new A(); a.x++; a.x += 2; System.out.println(a.x);\n                    ^\nMain.java:9: error: x has private access in A\n    A a = new A(); a.x++; a.x += 2; System.out.println(a.x);\n                           ^\nMain.java:9: error: x has private access in A\n    A a = new A(); a.x++; a.x += 2; System.out.println(a.x);\n                                                        ^\n3 errors"
+  },
+  "P p = new P(1); System.out.println(p.x); System.out.println(p.x()); ## ## record P(int x) { }": {
+   "javac": "Main.java:9: error: x has private access in P\n    P p = new P(1); System.out.println(p.x); System.out.println(p.x());\n                                        ^\n1 error"
+  },
+  "C.RED.f(); ## ## enum C { RED; private void f() { } }": {
+   "javac": "Main.java:9: error: f() has private access in C\n    C.RED.f();\n         ^\n1 error"
+  },
+  "Color c = new Color(); ## ## enum Color { RED; }": {
+   "javac": "Main.java:9: error: enum classes may not be instantiated\n    Color c = new Color();\n              ^\n1 error"
+  },
+  "I i = null; I.p(); ## ## interface I { private static void p() { } }": {
+   "javac": "Main.java:9: error: p() has private access in I\n    I i = null; I.p();\n                 ^\n1 error"
+  },
+  "A a = new A(); a.y = 1; ## ## class A { private int x; }": {
+   "javac": "Main.java:9: error: cannot find symbol\n    A a = new A(); a.y = 1;\n                    ^\n  symbol:   variable y\n  location: variable a of type A\n1 error"
+  },
+  "new A() { }; ## ## class A { private A() { } }": {
+   "javac": "Main.java:9: error: A() has private access in A\n    new A() { };\n    ^\n1 error"
+  },
+  "System.out.println(new T<String>(\"q\").v); ## ## class T<V> { private V v; T(V v) { this.v = v; } }": {
+   "javac": "Main.java:9: error: v has private access in T\n    System.out.println(new T<String>(\"q\").v);\n                                         ^\n1 error"
+  },
+  "new T<String>(\"q\").f(\"a\"); ## ## class T<V> { T(V v) { } private void f(V v) { } }": {
+   "javac": "Main.java:9: error: f(V) has private access in T\n    new T<String>(\"q\").f(\"a\");\n                      ^\n  where V is a type-variable:\n    V extends Object declared in class T\n1 error"
   }
  },
  "programs": {
@@ -2433,6 +2541,33 @@
   },
   "Thread.State s = null; System.out.println(s);": {
    "stdout": "null"
+  },
+  "A.s(5); ## ## class A { private static void s(int x) { } static void s(double x) { System.out.println(\"d\"); } }": {
+   "stdout": "d"
+  },
+  "System.out.println(new In().v + In.w()); ## static class In { private int v = 3; private static int w() { return 4; } private In() { } }": {
+   "stdout": "7"
+  },
+  "new In().show(); ## private static int top = 7; private int inst = 8; static class In { void show() { System.out.println(top + new Main().inst); } }": {
+   "stdout": "15"
+  },
+  "Sub s = new Sub(); System.out.println(((Sup) s).v); ## static class Sup { private int v = 5; } static class Sub extends Sup { }": {
+   "stdout": "5"
+  },
+  "A a = new A(); Object b = a.clone(); ## ## class A implements Cloneable { protected Object clone() throws CloneNotSupportedException { return super.clone(); } }": {
+   "stdout": ""
+  },
+  "A a = new A(1); ## ## record A(int x) { private static int c; private void z() { } }": {
+   "stdout": ""
+  },
+  "P p = new P(1); System.out.println(p.x); ## record P(int x) { }": {
+   "stdout": "1"
+  },
+  "new Main().new In().f(); ## class In { private void f() { System.out.println(priv); } } private int priv = 6;": {
+   "stdout": "6"
+  },
+  "A.B.go(); ## ## class A { private int s = 5; static class B { static void go() { A a = new A(); a.s = 6; System.out.println(a.s); } } }": {
+   "stdout": "6"
   }
  }
 }

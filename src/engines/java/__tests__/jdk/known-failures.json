@@ -12,12 +12,6 @@
       ],
       "reason": "@Override isn't checked, so a misspelled override and an overload are accepted"
     },
-    "compile-errors/ce-private-access": {
-      "issues": [
-        110
-      ],
-      "reason": "private members of another class are accessible"
-    },
     "extra/format-flag-checks": {
       "issues": [
         114

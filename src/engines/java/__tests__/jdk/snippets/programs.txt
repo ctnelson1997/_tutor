@@ -369,3 +369,12 @@ System.out.println(new AssertionError(new Exception("q")).getCause()); System.ou
 try { throw new ClassNotFoundException("x"); } catch (ReflectiveOperationException e) { System.out.println(e); }
 throw new SecurityException("no");
 Thread.State s = null; System.out.println(s);
+A.s(5); ## ## class A { private static void s(int x) { } static void s(double x) { System.out.println("d"); } }
+System.out.println(new In().v + In.w()); ## static class In { private int v = 3; private static int w() { return 4; } private In() { } }
+new In().show(); ## private static int top = 7; private int inst = 8; static class In { void show() { System.out.println(top + new Main().inst); } }
+Sub s = new Sub(); System.out.println(((Sup) s).v); ## static class Sup { private int v = 5; } static class Sub extends Sup { }
+A a = new A(); Object b = a.clone(); ## ## class A implements Cloneable { protected Object clone() throws CloneNotSupportedException { return super.clone(); } }
+A a = new A(1); ## ## record A(int x) { private static int c; private void z() { } }
+P p = new P(1); System.out.println(p.x); ## record P(int x) { }
+new Main().new In().f(); ## class In { private void f() { System.out.println(priv); } } private int priv = 6;
+A.B.go(); ## ## class A { private int s = 5; static class B { static void go() { A a = new A(); a.s = 6; System.out.println(a.s); } } }

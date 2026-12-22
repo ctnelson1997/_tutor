@@ -102,6 +102,8 @@ export class FieldSymbol {
   enumOrdinal?: number;
   /** A record component's field. */
   recordComponent?: boolean;
+  /** Who can't see it (JLS §6.6, #110): a private field's other top-level classes, a library class's package-private field's every program. */
+  hidden?: 'private' | 'package';
 
   constructor(name: string, owner: ClassSymbol, type: JType, isStatic: boolean, isFinal: boolean, decl?: A.VarDeclarator) {
     this.name = name;

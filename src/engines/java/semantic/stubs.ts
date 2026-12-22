@@ -155,6 +155,7 @@ const math = () => {
   const dd = ['sqrt', 'cbrt', 'exp', 'log', 'log10', 'floor', 'ceil', 'rint', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'toRadians', 'toDegrees']
     .map(n => `  public static double ${n}(double a);`).join('\n');
   return `public final class Math {
+  private Math() {}
   public static final double PI;
   public static final double E;
   public static final double TAU;
@@ -260,6 +261,7 @@ public interface AutoCloseable { void close(); }
 public interface Cloneable {}
 public interface Runnable { void run(); }
 public final class String implements CharSequence, Comparable<String> {
+  private byte[] value;
   public Stream<String> lines();
   public static final java.util.Comparator<String> CASE_INSENSITIVE_ORDER;
   public String() {}
@@ -405,6 +407,7 @@ ${['isDigit', 'isLetter', 'isLetterOrDigit', 'isWhitespace', 'isSpaceChar', 'isU
 }
 ${math()}
 public final class System {
+  private System() {}
   public static final java.io.PrintStream out;
   public static final java.io.PrintStream err;
   public static final java.io.InputStream in;
@@ -536,6 +539,7 @@ public interface List<E> extends Collection<E> {
   static <E> List<E> copyOf(Collection<? extends E> c);
 }
 public class ArrayList<E> implements List<E> {
+  private int size;
   public ArrayList() {}
   public ArrayList(int capacity) {}
   public ArrayList(Collection<? extends E> c) {}
@@ -592,6 +596,7 @@ public interface Deque<E> extends Queue<E> {
   default Deque<E> reversed() {}
 }
 public class LinkedList<E> implements List<E>, Deque<E> {
+  int size;
   public LinkedList() {}
   public LinkedList(Collection<? extends E> c) {}
   public LinkedList<E> reversed();
@@ -602,6 +607,7 @@ public class ArrayDeque<E> implements Deque<E> {
   public ArrayDeque(Collection<? extends E> c) {}
 }
 public class PriorityQueue<E> implements Queue<E> {
+  int size;
   public PriorityQueue() {}
   public PriorityQueue(int capacity) {}
   public PriorityQueue(Comparator<? super E> c) {}
@@ -740,6 +746,7 @@ public interface NavigableMap<K, V> extends SortedMap<K, V> {
   default NavigableMap<K, V> reversed() {}
 }
 public class HashMap<K, V> implements Map<K, V> {
+  int size;
   public HashMap() {}
   public HashMap(int capacity) {}
   public HashMap(int capacity, float loadFactor) {}
@@ -760,11 +767,13 @@ public class LinkedHashMap<K, V> extends HashMap<K, V> {
   public LinkedHashMap<K, V> reversed();
 }
 public class TreeMap<K, V> implements NavigableMap<K, V> {
+  private int size;
   public TreeMap() {}
   public TreeMap(Comparator<? super K> c) {}
   public TreeMap(Map<? extends K, ? extends V> m) {}
 }
 public final class Arrays {
+  private Arrays() {}
   public static String toString($any a);
   public static String deepToString(Object[] a);
   public static int hashCode($any a);
@@ -789,6 +798,7 @@ ${arrayCopies}
   public static java.util.stream.DoubleStream stream(double[] a, int from, int to);
 }
 public final class Collections {
+  private Collections() {}
   public static <T extends Comparable<? super T>> void sort(List<T> list);
   public static <T> void sort(List<T> list, Comparator<? super T> c);
   public static <T> Comparator<T> reverseOrder();
@@ -828,6 +838,7 @@ public final class Collections {
   public static <T> boolean addAll(Collection<? super T> c, T... elements);
 }
 public final class Objects {
+  private Objects() {}
   public static boolean equals(Object a, Object b);
   public static int hashCode(Object o);
   public static int hash(Object... values);
@@ -1065,6 +1076,7 @@ public interface DoubleStream {
 }
 public interface Collector<T, A, R> {}
 public final class Collectors {
+  private Collectors() {}
   public static <T> Collector<T, ?, List<T>> toList();
   public static <T> Collector<T, ?, Set<T>> toSet();
   public static Collector<CharSequence, ?, String> joining();
