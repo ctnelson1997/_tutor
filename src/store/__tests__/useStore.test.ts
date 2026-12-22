@@ -41,6 +41,35 @@ describe('useStore', () => {
     expect(useStore.getState().code).toBe('let y = 2;');
   });
 
+  // ── editCode ──
+
+  it("ends the steps of the code before a student's edit (#122)", () => {
+    useStore.getState().setSnapshots([makeSnapshot(0, 1), makeSnapshot(1, 2)]);
+    useStore.getState().stepForward();
+    useStore.getState().setError({ kind: 'exception', message: 'thrown', line: 2 });
+    useStore.getState().editCode('let z = 3;');
+    expect(useStore.getState()).toMatchObject({ code: 'let z = 3;', snapshots: [], currentStep: 0, error: null });
+  });
+
+  it('ends the run in progress too, which has no steps yet (#122)', () => {
+    useStore.getState().setIsRunning(true);
+    useStore.getState().editCode('let z = 3;');
+    expect(useStore.getState().isRunning).toBe(false);
+  });
+
+  it('keeps an error without steps while the student fixes it', () => {
+    const error = { kind: 'compile' as const, message: "';' expected", line: 1 };
+    useStore.getState().setError(error);
+    useStore.getState().editCode('let z = 3;');
+    expect(useStore.getState().error).toEqual(error);
+  });
+
+  it('setCode, which loads a program, leaves the steps to its caller', () => {
+    useStore.getState().setSnapshots([makeSnapshot(0, 1)]);
+    useStore.getState().setCode('let z = 3;');
+    expect(useStore.getState().snapshots).toHaveLength(1);
+  });
+
   // ── setSnapshots ──
 
   it('sets snapshots and resets currentStep to 0', () => {

@@ -48,6 +48,7 @@ const settle = () => new Promise(r => setTimeout(r, 0));
 describe('the Python executor (#58)', () => {
   it('runs one program at a time, each taking only the reply with its id', async () => {
     const first = execute('first');
+    await settle();
     const second = execute('second');
     await settle();
     const worker = fake.FakeWorker.all[0];
@@ -63,6 +64,22 @@ describe('the Python executor (#58)', () => {
     expect(worker.runs.map(r => r.source)).toEqual(['first', 'second']);
     worker.emit({ type: 'reply', id: worker.runs[1].id, message: result('second') });
     expect(await second).toEqual(result('second'));
+  });
+
+  it("never starts a run left before its turn: code edited while another program runs, or Pyodide loads (#122)", async () => {
+    const worker = fake.FakeWorker.all[0];
+    const before = worker.runs.length;
+    const running = execute('running');
+    await settle();
+    const edited = execute('edited');
+    const again = execute('edited again');
+    worker.emit({ type: 'reply', id: worker.runs.at(-1)!.id, message: result('running') });
+    expect(await running).toEqual(result('running'));
+    expect((await edited).type).toBe('error');
+    await settle();
+    expect(worker.runs.slice(before).map(r => r.source)).toEqual(['running', 'edited again']);
+    worker.emit({ type: 'reply', id: worker.runs.at(-1)!.id, message: result('edited again') });
+    expect(await again).toEqual(result('edited again'));
   });
 
   it("keeps the worker when a run's reply is an error (the init handler doesn't take it)", async () => {

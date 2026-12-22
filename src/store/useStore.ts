@@ -11,7 +11,10 @@ export interface TutorState {
 
   // ── Editor ──
   code: string;
+  /** Load a program: an example, a shared link (its steps, if it has any, are set apart). */
   setCode: (code: string) => void;
+  /** The student's edit of the code. */
+  editCode: (code: string) => void;
 
   // ── Standard input (consumed by Java's Scanner) ──
   stdin: string;
@@ -57,6 +60,15 @@ export const SANDBOX_CODE = SANDBOX_CODES[branding.languageId] || SANDBOX_CODES.
 
 const DEFAULT_CODE = SANDBOX_CODE;
 
+/**
+ * What an edit of the program does to its run (#122): the steps shown, or
+ * the run in progress, belong to the program as it was, so they end, and
+ * the dispatcher drops the reply of a run ended this way. Without either,
+ * nothing: a compile error stays while the student fixes it.
+ */
+const endedByEdit = ({ snapshots, isRunning }: TutorState): Partial<TutorState> =>
+  snapshots.length > 0 || isRunning ? { snapshots: [], currentStep: 0, error: null, isRunning: false } : {};
+
 export const useStore = create<TutorState>((set, get) => ({
   // ── Language ──
   language: branding.languageId,
@@ -65,6 +77,7 @@ export const useStore = create<TutorState>((set, get) => ({
   // ── Editor ──
   code: DEFAULT_CODE,
   setCode: (code) => set({ code }),
+  editCode: (code) => set((state) => ({ ...endedByEdit(state), code })),
 
   // ── Standard input ──
   stdin: '',

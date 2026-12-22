@@ -231,12 +231,10 @@ const staticExtensions = [
 
 export default function EditorPanel() {
   const code = useStore((s) => s.code);
-  const setCode = useStore((s) => s.setCode);
+  const editCode = useStore((s) => s.editCode);
   const snapshots = useStore((s) => s.snapshots);
   const currentStep = useStore((s) => s.currentStep);
   const error = useStore((s) => s.error);
-  const reset = useStore((s) => s.reset);
-
   const language = useStore((s) => s.language);
   const engine = useEngine(language);
 
@@ -245,15 +243,11 @@ export default function EditorPanel() {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const codeRef = useRef(code);
-  const setCodeRef = useRef(setCode);
-  const resetRef = useRef(reset);
-  const snapshotsLenRef = useRef(snapshots.length);
+  const editCodeRef = useRef(editCode);
 
   // Keep refs current every render
   codeRef.current = code;
-  setCodeRef.current = setCode;
-  resetRef.current = reset;
-  snapshotsLenRef.current = snapshots.length;
+  editCodeRef.current = editCode;
 
   // ── Mount / unmount the EditorView ──
   useEffect(() => {
@@ -261,11 +255,7 @@ export default function EditorPanel() {
     if (!container || !engine) return;
 
     const listener = EditorView.updateListener.of((vu) => {
-      if (isStudentEdit(vu.transactions)) {
-        const newVal = vu.state.doc.toString();
-        if (snapshotsLenRef.current > 0) resetRef.current();
-        setCodeRef.current(newVal);
-      }
+      if (isStudentEdit(vu.transactions)) editCodeRef.current(vu.state.doc.toString());
     });
 
     const state = EditorState.create({

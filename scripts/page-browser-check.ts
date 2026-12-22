@@ -199,7 +199,7 @@ const CHECKS: Check[] = [
     },
   },
   {
-    name: "code edited during a run doesn't get the old program's steps", lang: 'js', issue: 122,
+    name: "code edited during a run doesn't get the old program's steps", lang: 'js',
     async problem(app) {
       // A regular expression over 64 MB keeps the worker busy for a second or so.
       await app.setCode("let big = 'x'.repeat(2 ** 26).replace(/x/g, 'yy').length;\nconsole.log('old program', big);");
