@@ -1,9 +1,10 @@
 /**
  * Regenerate src/engines/java/semantic/jdkMembers.ts: the names of the public
  * methods (inherited ones included) of every library class the binder's stubs
- * declare, and each method's overloads by their erased parameter types (#71);
- * every package the JDK exports, and the public classes of the packages
- * courses import from (#72); read from real JDK 21 by reflection.
+ * declare, and each method's and constructor's overloads by their erased
+ * parameter types (#71, #109); every package the JDK exports, and the public
+ * classes, nested ones too, of the packages courses import from (#72, #109);
+ * read from real JDK 21 by reflection.
  *
  *   npx tsx scripts/java-jdk-members.ts
  *
@@ -38,16 +39,44 @@ const visit = (sym: ClassSymbol, binary: string) => {
 };
 for (const [pkg, classes] of library().packages) for (const sym of classes.values()) if (!sym.outer) visit(sym, `${pkg}.${sym.name}`);
 
-/** Packages whose classes an import is checked against (#72): an import of a class not in them is javac's "cannot find symbol". */
-const CHECKED_PACKAGES = ['java.lang', 'java.util', 'java.util.function', 'java.util.stream', 'java.util.regex', 'java.io', 'java.math', 'java.text', 'java.time', 'java.nio.file'];
+/**
+ * Packages whose classes a name is checked against (#72, #109): a class not in
+ * them is javac's "cannot find symbol", one in them that the stubs lack is
+ * JavaTutor's gap.
+ */
+const CHECKED_PACKAGES = [
+  'java.lang', 'java.lang.annotation', 'java.lang.reflect', 'java.util', 'java.util.function', 'java.util.stream', 'java.util.regex',
+  'java.util.concurrent', 'java.util.concurrent.atomic', 'java.util.concurrent.locks', 'java.util.random', 'java.io', 'java.math', 'java.net',
+  'java.nio', 'java.nio.charset', 'java.nio.file', 'java.text', 'java.time', 'java.time.format', 'java.time.temporal',
+  'java.awt', 'java.awt.event', 'javax.swing',
+];
 
 const program = `
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.lang.module.ModuleReference;
 import java.lang.module.ModuleFinder;
 import java.util.TreeSet;
 
 public class Members {
+  /** name(int,String...): a method's or constructor's parameters, erased, by simple name. */
+  static String signature(String name, Class<?>[] params, boolean varargs) {
+    StringBuilder sig = new StringBuilder(name).append('(');
+    for (int i = 0; i < params.length; i++) {
+      if (i > 0) sig.append(',');
+      String t = params[i].getSimpleName();
+      sig.append(varargs && i == params.length - 1 ? t.substring(0, t.length() - 2) + "..." : t);
+    }
+    return sig.append(')').toString();
+  }
+
+  /** A public class's name, and its public nested classes' as Outer.Inner. */
+  static void addClass(Class<?> c, String name, TreeSet<String> out) {
+    if (!java.lang.reflect.Modifier.isPublic(c.getModifiers())) return;
+    out.add(name);
+    for (Class<?> n : c.getDeclaredClasses()) addClass(n, name + "." + n.getSimpleName(), out);
+  }
+
   public static void main(String[] args) throws Exception {
     // Every package the JDK's modules export, and the public top-level classes of the checked ones.
     TreeSet<String> packages = new TreeSet<>();
@@ -62,7 +91,7 @@ public class Members {
           String pkg = cls.substring(0, cls.lastIndexOf('.'));
           if (!checked.contains(pkg)) continue;
           Class<?> c = Class.forName(cls, false, ClassLoader.getSystemClassLoader());
-          if (java.lang.reflect.Modifier.isPublic(c.getModifiers())) classes.computeIfAbsent(pkg, k -> new TreeSet<>()).add(c.getSimpleName());
+          addClass(c, c.getSimpleName(), classes.computeIfAbsent(pkg, k -> new TreeSet<>()));
         }
       }
     }
@@ -83,15 +112,9 @@ public class Members {
       if (c.isInterface()) all.addAll(java.util.List.of(Object.class.getMethods()));
       for (Method m : all) {
         methods.add(m.getName());
-        StringBuilder sig = new StringBuilder(m.getName()).append('(');
-        Class<?>[] params = m.getParameterTypes();
-        for (int i = 0; i < params.length; i++) {
-          if (i > 0) sig.append(',');
-          String t = params[i].getSimpleName();
-          sig.append(m.isVarArgs() && i == params.length - 1 ? t.substring(0, t.length() - 2) + "..." : t);
-        }
-        overloads.add(sig.append(')').toString());
+        overloads.add(signature(m.getName(), m.getParameterTypes(), m.isVarArgs()));
       }
+      for (Constructor<?> k : c.getConstructors()) overloads.add(signature("new", k.getParameterTypes(), k.isVarArgs()));
       System.out.println(name + "\\t" + String.join(" ", methods) + "\\t" + String.join(" ", overloads));
     }
   }
@@ -124,8 +147,9 @@ ${body}
 
 /**
  * Each class's public methods by their parameter types (#71), erased and by
- * simple name, \`isLetter(int)\`, \`format(Locale,String,Object...)\`: a call no
- * stub overload takes is dynamic when one of these would take it.
+ * simple name, \`isLetter(int)\`, \`format(Locale,String,Object...)\`, and its
+ * constructors as \`new(int)\` (#109): a call no stub overload takes is
+ * JavaTutor's gap when one of these would take it.
  */
 export const JDK_OVERLOADS: Record<string, string> = {
 ${signatures}
@@ -134,7 +158,7 @@ ${signatures}
 /** Every package the JDK exports (#72): an import from any other is javac's "package … does not exist". */
 export const JDK_PACKAGES = '${packageList}';
 
-/** The public classes of the packages courses import from (#72): an import of another class from one is javac's "cannot find symbol". */
+/** The public classes of the packages courses import from (#72, #109), nested ones as \`Map.Entry\`: another name from one is javac's "cannot find symbol", and one of these the stubs lack is JavaTutor's gap. */
 export const JDK_CLASSES: Record<string, string> = {
 ${classLists}
 };

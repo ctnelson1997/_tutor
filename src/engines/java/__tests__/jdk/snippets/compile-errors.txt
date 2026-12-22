@@ -98,7 +98,7 @@ int f() { return 1; }
 Main m = null; m.nope();
 Main m = new Main(5);
 Strin s = "a";
-[#109] String s = new Strin("a");
+String s = new Strin("a");
 string s = "a";
 System.out.printn("a");
 System.out.Println("a");
@@ -308,7 +308,7 @@ Dog d = new Dog(); d.name = 5; ## ## class Dog { String name; }
 Dog d = new Dog(); String s = d.getName; ## ## class Dog { String name; String getName() { return name; } }
 [#116] Dog d = new Dog; ## ## class Dog { }
 Dog d = Dog(); ## ## class Dog { }
-[#109] Dog d = new dog(); ## ## class Dog { }
+Dog d = new dog(); ## ## class Dog { }
 Dog d; d.name = "a"; ## ## class Dog { String name; }
 Dog d = new Animal(); ## ## class Animal { } class Dog extends Animal { }
 Animal a = new Dog(); a.bark(); ## ## class Animal { } class Dog extends Animal { void bark() { } }
@@ -341,7 +341,7 @@ new Dog(); ## ## class Dog { void f() { super(); } }
 [#116] new Dog(); ## ## class Dog { void f() { this = null; } }
 [#111] new Dog(); ## ## private class Dog { }
 [#111] new Dog(); ## ## static class Dog { }
-[#109] new Dog(); ## ## class dog { }
+new Dog(); ## ## class dog { }
 new Dog(); ## ## class Dog { } class Dog { }
 [#111] new Dog(); ## ## interface I { int x; } class Dog { }
 [#116] new Dog(); ## ## interface I { private int x = 1; } class Dog { }
@@ -423,3 +423,16 @@ Supplier<String> s = () -> 5;
 Predicate<Integer> p = x -> x;
 int x = ((Function<Integer, Integer>) y -> y).apply("a");
 [#111] System.out.println(Stream.of(1, 2, 3).collect(Collectors.collectingAndThen(Collectors.toList(), List::size)));
+throw new ArithmeticException("a", new Exception());
+throw new ArithmeticException(new Exception());
+Map.Entri<String, Integer> e = null;
+java.util.Lizt<String> l = null;
+foo.Bar b = null;
+Object o = new java.util.Lizt<String>();
+Object o = new Map.Entri();
+Runnable r = new Runable() { public void run() { } };
+E e = null; ## enum E { A; Strin f() { return null; } }
+I i = null; ## interface I { Strin f(); }
+R r = null; ## record R(Strin s) { }
+Strin.valueOf(5);
+math.max(1, 2);

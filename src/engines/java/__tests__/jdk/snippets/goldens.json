@@ -1274,6 +1274,45 @@
   },
   "System.out.println(Stream.of(1, 2, 3).collect(Collectors.collectingAndThen(Collectors.toList(), List::size)));": {
    "javac": "Main.java:9: error: reference to println is ambiguous\n    System.out.println(Stream.of(1, 2, 3).collect(Collectors.collectingAndThen(Collectors.toList(), List::size)));\n              ^\n  both method println(char[]) in PrintStream and method println(String) in PrintStream match\nMain.java:9: error: incompatible types: inference variable RR has incompatible bounds\n    System.out.println(Stream.of(1, 2, 3).collect(Collectors.collectingAndThen(Collectors.toList(), List::size)));\n                                                 ^\n    upper bounds: char[],Object\n    lower bounds: Integer\n  where RR,T,A,R are type-variables:\n    RR extends Object declared in method <T,A,R,RR>collectingAndThen(Collector<T,A,R>,Function<R,RR>)\n    T extends Object declared in method <T,A,R,RR>collectingAndThen(Collector<T,A,R>,Function<R,RR>)\n    A extends Object declared in method <T,A,R,RR>collectingAndThen(Collector<T,A,R>,Function<R,RR>)\n    R extends Object declared in method <T,A,R,RR>collectingAndThen(Collector<T,A,R>,Function<R,RR>)\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n2 errors"
+  },
+  "throw new ArithmeticException(\"a\", new Exception());": {
+   "javac": "Main.java:9: error: no suitable constructor found for ArithmeticException(String,Exception)\n    throw new ArithmeticException(\"a\", new Exception());\n          ^\n    constructor ArithmeticException.ArithmeticException() is not applicable\n      (actual and formal argument lists differ in length)\n    constructor ArithmeticException.ArithmeticException(String) is not applicable\n      (actual and formal argument lists differ in length)\n1 error"
+  },
+  "throw new ArithmeticException(new Exception());": {
+   "javac": "Main.java:9: error: incompatible types: Exception cannot be converted to String\n    throw new ArithmeticException(new Exception());\n                                  ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "Map.Entri<String, Integer> e = null;": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Map.Entri<String, Integer> e = null;\n       ^\n  symbol:   class Entri\n  location: interface Map\n1 error"
+  },
+  "java.util.Lizt<String> l = null;": {
+   "javac": "Main.java:9: error: cannot find symbol\n    java.util.Lizt<String> l = null;\n             ^\n  symbol:   class Lizt\n  location: package java.util\n1 error"
+  },
+  "foo.Bar b = null;": {
+   "javac": "Main.java:9: error: package foo does not exist\n    foo.Bar b = null;\n       ^\n1 error"
+  },
+  "Object o = new java.util.Lizt<String>();": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Object o = new java.util.Lizt<String>();\n                            ^\n  symbol:   class Lizt\n  location: package java.util\n1 error"
+  },
+  "Object o = new Map.Entri();": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Object o = new Map.Entri();\n                      ^\n  symbol:   class Entri\n  location: interface Map\n1 error"
+  },
+  "Runnable r = new Runable() { public void run() { } };": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Runnable r = new Runable() { public void run() { } };\n                     ^\n  symbol:   class Runable\n  location: class Main\n1 error"
+  },
+  "E e = null; ## enum E { A; Strin f() { return null; } }": {
+   "javac": "Main.java:7: error: cannot find symbol\n  enum E { A; Strin f() { return null; } }\n              ^\n  symbol:   class Strin\n  location: class E\n1 error"
+  },
+  "I i = null; ## interface I { Strin f(); }": {
+   "javac": "Main.java:7: error: cannot find symbol\n  interface I { Strin f(); }\n                ^\n  symbol:   class Strin\n  location: interface I\n1 error"
+  },
+  "R r = null; ## record R(Strin s) { }": {
+   "javac": "Main.java:7: error: cannot find symbol\n  record R(Strin s) { }\n           ^\n  symbol:   class Strin\n  location: class R\n1 error"
+  },
+  "Strin.valueOf(5);": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Strin.valueOf(5);\n    ^\n  symbol:   variable Strin\n  location: class Main\n1 error"
+  },
+  "math.max(1, 2);": {
+   "javac": "Main.java:9: error: cannot find symbol\n    math.max(1, 2);\n    ^\n  symbol:   variable math\n  location: class Main\n1 error"
   }
  },
  "programs": {
@@ -2362,6 +2401,38 @@
   },
   "Map<String, Supplier<Shape>> m = Map.of(\"sq\", Sq::new); System.out.println(m.get(\"sq\").get().area()); ## interface Shape { double area(); } static class Sq implements Shape { public double area() { return 4; } }": {
    "stdout": "4.0"
+  },
+  "System.out.println(new Boolean(\"TRUE\")); System.out.println(new Float(1.5)); System.out.println(new Long(\"7\")); System.out.println(new Byte((byte) 3)); System.out.println(new Integer(\"x\"));": {
+   "stdout": "true\n1.5\n7\n3",
+   "exception": "java.lang.NumberFormatException"
+  },
+  "Integer a = new Integer(5), b = 5, c = 5; System.out.println(a == b); System.out.println(b == c); System.out.println(a.equals(b)); System.out.println(a == 5);": {
+   "stdout": "false\ntrue\ntrue\ntrue"
+  },
+  "System.out.println(new String(new byte[]{65, -61, -87, 66}, 1, 2)); System.out.println(new String(\"héllo\".getBytes()).length());": {
+   "stdout": "é\n5"
+  },
+  "LongSupplier s = () -> 5; LongUnaryOperator u = x -> x * 2; LongBinaryOperator b = Math::max; System.out.println(u.applyAsLong(s.getAsLong()) + b.applyAsLong(1, 9));": {
+   "stdout": "19"
+  },
+  "ToIntBiFunction<String, String> f = (a, b) -> a.length() + b.length(); System.out.println(f.applyAsInt(\"ab\", \"c\")); ToDoubleBiFunction<Integer, Integer> g = (a, b) -> a / (double) b; System.out.println(g.applyAsDouble(1, 4));": {
+   "stdout": "3\n0.25"
+  },
+  "class MyEx extends IndexOutOfBoundsException { MyEx(int i) { super(i); } } System.out.println(new MyEx(4).getMessage());": {
+   "stdout": "Index out of range: 4"
+  },
+  "System.out.println(new AssertionError(new Exception(\"q\")).getCause()); System.out.println(new AssertionError((Object) null).getMessage() == null);": {
+   "stdout": "java.lang.Exception: q\nfalse"
+  },
+  "try { throw new ClassNotFoundException(\"x\"); } catch (ReflectiveOperationException e) { System.out.println(e); }": {
+   "stdout": "java.lang.ClassNotFoundException: x"
+  },
+  "throw new SecurityException(\"no\");": {
+   "stdout": "",
+   "exception": "java.lang.SecurityException"
+  },
+  "Thread.State s = null; System.out.println(s);": {
+   "stdout": "null"
   }
  }
 }

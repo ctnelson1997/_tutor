@@ -13,6 +13,7 @@
  */
 
 import { EXCEPTION_SUPER, exceptionPackage } from '../stdlib/exceptions';
+import { JDK_OVERLOADS } from './jdkMembers';
 
 const PRIMS = ['int', 'long', 'double', 'float', 'boolean', 'char', 'short', 'byte'];
 
@@ -68,6 +69,8 @@ ${appendOverloads(cls)}
 
 /** An integral wrapper: Integer, Long, Short, Byte. */
 const integralWrapper = (cls: string, p: string, parse: string) => `public final class ${cls} extends Number implements Comparable<${cls}> {
+  public ${cls}(${p} x) {}
+  public ${cls}(String s) throws NumberFormatException {}
   public static final ${p} MAX_VALUE;
   public static final ${p} MIN_VALUE;
   public static ${p} ${parse}(String s);
@@ -113,6 +116,9 @@ ${p === 'int' || p === 'long' ? `  public static String toBinaryString(${p} x);
 }`;
 
 const floatingWrapper = (cls: string, p: string, parse: string) => `public final class ${cls} extends Number implements Comparable<${cls}> {
+  public ${cls}(${p} x) {}
+  public ${cls}(String s) throws NumberFormatException {}${p === 'float' ? `
+  public Float(double x) {}` : ''}
   public static final ${p} MAX_VALUE;
   public static final ${p} MIN_VALUE;
   public static final ${p} POSITIVE_INFINITY;
@@ -261,6 +267,9 @@ public final class String implements CharSequence, Comparable<String> {
   public String(char[] chars) {}
   public String(char[] chars, int offset, int count) {}
   public String(StringBuilder sb) {}
+  public String(StringBuffer sb) {}
+  public String(byte[] bytes) {}
+  public String(byte[] bytes, int offset, int length) {}
   public int length();
   public boolean isEmpty();
   public boolean isBlank();
@@ -340,6 +349,8 @@ ${floatingWrapper('Double', 'double', 'parseDouble')}
 ${floatingWrapper('Float', 'float', 'parseFloat')}
 public final class Void {}
 public final class Boolean implements Comparable<Boolean> {
+  public Boolean(boolean b) {}
+  public Boolean(String s) {}
   public static final Boolean TRUE;
   public static final Boolean FALSE;
   public static boolean parseBoolean(String s);
@@ -355,6 +366,7 @@ public final class Boolean implements Comparable<Boolean> {
   public int compareTo(Boolean other);
 }
 public final class Character implements Comparable<Character> {
+  public Character(char c) {}
   public static final char MIN_VALUE;
   public static final char MAX_VALUE;
 ${['isDigit', 'isLetter', 'isLetterOrDigit', 'isWhitespace', 'isSpaceChar', 'isUpperCase', 'isLowerCase', 'isTitleCase', 'isJavaIdentifierStart', 'isJavaIdentifierPart', 'isISOControl']
@@ -939,6 +951,25 @@ public interface DoubleUnaryOperator { double applyAsDouble(double operand); }
 public interface DoubleBinaryOperator { double applyAsDouble(double left, double right); }
 public interface DoubleConsumer { void accept(double value); }
 public interface BooleanSupplier { boolean getAsBoolean(); }
+public interface DoubleFunction<R> { R apply(double value); }
+public interface DoubleSupplier { double getAsDouble(); }
+public interface DoubleToIntFunction { int applyAsInt(double value); }
+public interface DoubleToLongFunction { long applyAsLong(double value); }
+public interface IntToLongFunction { long applyAsLong(int value); }
+public interface LongBinaryOperator { long applyAsLong(long left, long right); }
+public interface LongConsumer { void accept(long value); }
+public interface LongFunction<R> { R apply(long value); }
+public interface LongPredicate { boolean test(long value); }
+public interface LongSupplier { long getAsLong(); }
+public interface LongToDoubleFunction { double applyAsDouble(long value); }
+public interface LongToIntFunction { int applyAsInt(long value); }
+public interface LongUnaryOperator { long applyAsLong(long operand); }
+public interface ObjDoubleConsumer<T> { void accept(T t, double value); }
+public interface ObjIntConsumer<T> { void accept(T t, int value); }
+public interface ObjLongConsumer<T> { void accept(T t, long value); }
+public interface ToDoubleBiFunction<T, U> { double applyAsDouble(T t, U u); }
+public interface ToIntBiFunction<T, U> { int applyAsInt(T t, U u); }
+public interface ToLongBiFunction<T, U> { long applyAsLong(T t, U u); }
 `;
 
 /** java.util.stream: the subset of streams intro courses use (#16), evaluated lazily as Java does. */
@@ -1067,15 +1098,25 @@ public final class Collectors {
 }
 `;
 
-/** The exception classes, from the stdlib's hierarchy, each with Throwable's four constructors. */
+/** An exception class's constructors in the JDK (#109): Error has (String, Throwable), ArithmeticException hasn't, AssertionError takes any value. */
+function exceptionConstructors(pkg: string, name: string): string[] {
+  const known = new Set(['int', 'long', 'double', 'float', 'boolean', 'char', 'String', 'Object', ...Object.keys(EXCEPTION_SUPER)]);
+  const signatures = (JDK_OVERLOADS[`${pkg}.${name}`] ?? 'new() new(String) new(String,Throwable) new(Throwable)').split(' ').filter(s => s.startsWith('new('));
+  return signatures
+    .map(s => s.slice(4, -1).split(',').filter(Boolean))
+    .filter(params => params.every(p => known.has(p)))
+    .map(params => `  public ${name}(${params.map((p, i) => `${p} a${i}`).join(', ')}) {}`);
+}
+
+/** The exception classes, from the stdlib's hierarchy. */
 function exceptions(pkg: string): string {
   return Object.entries(EXCEPTION_SUPER)
     .filter(([name]) => exceptionPackage(name) === pkg)
     .map(([name, parent]) => {
       const head = name === 'Throwable' ? 'public class Throwable implements java.io.Serializable' : `public class ${name} extends ${parent}`;
-      const ctors = `  public ${name}() {}\n  public ${name}(String message) {}\n  public ${name}(String message, Throwable cause) {}\n  public ${name}(Throwable cause) {}`;
+      const ctors = exceptionConstructors(pkg, name).join('\n');
       const methods = name === 'PatternSyntaxException'
-        ? `\n  public PatternSyntaxException(String desc, String regex, int index) {}\n  public String getDescription();\n  public int getIndex();\n  public String getPattern();`
+        ? `\n  public String getDescription();\n  public int getIndex();\n  public String getPattern();`
         : name !== 'Throwable' ? '' : `
   public String getMessage();
   public String getLocalizedMessage();

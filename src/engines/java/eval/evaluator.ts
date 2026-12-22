@@ -25,7 +25,7 @@ import type { ConsoleLine, ExecutionSnapshot, StackFrame, Variable, RunError } f
 import { SnapshotSharer } from '../../../utils/snapshotSharing';
 import type * as B from '../semantic/bound';
 import type { ClassSymbol, MethodSymbol, FieldSymbol, LocalSymbol, ConstValue } from '../semantic/symbols';
-import { type JType, runtimeTypeName, unboxedType, erasure, asSuper, classType, substitute, typeArgMap, extendsInterface } from '../semantic/types';
+import { type JType, runtimeTypeName, unboxedType, UNBOX_OF, erasure, asSuper, classType, substitute, typeArgMap, extendsInterface } from '../semantic/types';
 import { library } from '../semantic/binder';
 import { InterpreterError, JavaRuntimeError, UnsupportedFeatureError, nullPointer } from '../errors';
 import { type Reference, type VariableSlot, assignmentConversion, slotReference, fieldReference, arrayElementReference } from '../references';
@@ -2864,6 +2864,12 @@ export class Evaluator {
     // A new object changes nothing a step draws, unless it is made from another (whose entries may be refreshed, #98).
     const changes = args.some(isReference);
     if (name === 'String') return this.stdlib(line, () => newString(args, this.ctx), changes);
+    // new Integer(5) (#109): a box of its own, which valueOf() never gives (`new Integer(5) == new Integer(5)` is false).
+    const wrapped = UNBOX_OF[name];
+    if (wrapped) {
+      const value = args[0].kind === 'primitive' ? args[0] : this.stdlib(line, () => callStaticMethod(name, 'valueOf', args, this.ctx));
+      return { ...castPrimitive(value as JavaPrimitive, wrapped), boxed: true };
+    }
     // With its capacity (#75): new StringBuilder('a') is an empty one of capacity 97, as in Java.
     if (name === 'StringBuilder' || name === 'StringBuffer') return this.stdlib(line, () => newStringBuilder(name, args, this.ctx), changes);
     const built = isExceptionClass(name)
@@ -3006,7 +3012,7 @@ export class Evaluator {
     if (!cls.superclass || cls.superclass.symbol.name === 'Object') return;
     if (!this.isThrowable(self)) return;
     this.heapVersion++;
-    (this.heap.get(self.heapId) as JavaObject).throwable = throwableFromArgs(args, this.ctx, ctor ? causeConstructor(ctor) : undefined);
+    (this.heap.get(self.heapId) as JavaObject).throwable = throwableFromArgs(args, this.ctx, ctor ? causeConstructor(ctor) : undefined, cls.superclass.symbol.name);
   }
 
   /**

@@ -116,6 +116,8 @@ interface Imports {
   single: Map<string, ClassSymbol>;
   /** `import java.util.*;`: packages. */
   onDemand: string[];
+  /** `import java.util.concurrent.ExecutorService;`, a class the stubs lack: simple name → package. */
+  gaps: Map<string, string>;
 }
 
 interface TypeContext {
@@ -517,12 +519,35 @@ class Declarer {
         }
         const resolved = this.resolveClassType(t, ctx, extraVars);
         if (resolved) return resolved;
-        // A library class JavaTutor knows of but lacks (Thread, BinaryOperator, …): what uses it is reported when it runs.
-        if (UNSUPPORTED_LIBRARY.has(t.parts[t.parts.length - 1].name)) return DYNAMIC;
-        this.error(`cannot find symbol\n  symbol:   class ${t.parts.map(p => p.name).join('.')}${ctx.cls ? `\n  location: class ${ctx.cls.name}` : ''}`, t.range);
+        // A class the JDK has and JavaTutor lacks (Thread, LocalDate, …): what uses it is reported when it runs.
+        if (isLibraryGap(t.parts.map(p => p.name), ctx.imports)) return DYNAMIC;
+        this.noSuchClass(t, ctx);
         return ERROR;
       }
     }
+  }
+
+  /** javac's error for a type name that is no class: at the part it can't find, whose location is what comes before it (#109). */
+  private noSuchClass(t: A.ClassType, ctx: TypeContext): void {
+    const names = t.parts.map(p => p.name);
+    const dot = (i: number): A.Range => { const r = t.parts[i].range; return { ...r, start: r.start - 1, column: r.column - 1 }; };
+    let outer: ClassSymbol | undefined = this.findType(names[0], ctx);
+    let i = 1;
+    if (!outer && names.length > 1) {
+      let k = names.length - 1;
+      while (k > 0 && !isJdkPackage(names.slice(0, k).join('.'))) k--;
+      const pkg = names.slice(0, k || names.length - 1).join('.');
+      if (k === 0) return this.error(`package ${pkg} does not exist`, dot(names.length - 1));
+      outer = this.lib.packages.get(pkg)?.get(names[k]);
+      if (!outer) return this.error(`cannot find symbol\n  symbol:   class ${names[k]}\n  location: package ${pkg}`, dot(k));
+      i = k + 1;
+    }
+    for (; outer && i < names.length; i++) {
+      const member = this.memberType(outer, names[i]);
+      if (!member) return this.error(`cannot find symbol\n  symbol:   class ${names[i]}\n  location: ${kindOf(outer)} ${outer.name}`, dot(i));
+      outer = member;
+    }
+    this.error(`cannot find symbol\n  symbol:   class ${names.join('.')}${ctx.cls ? `\n  location: ${kindOf(ctx.cls)} ${ctx.cls.name}` : ''}`, t.range);
   }
 
   private resolveClassType(t: A.ClassType, ctx: TypeContext, extraVars?: Map<string, TypeVarT>): JType | undefined {
@@ -728,7 +753,7 @@ class Binder {
   private readonly lib = library();
   private readonly declarer = new Declarer(this.lib, this.diagnostics, false);
   private readonly b = this.lib.builtins;
-  private imports: Imports = { single: new Map(), onDemand: [] };
+  private imports: Imports = { single: new Map(), onDemand: [], gaps: new Map() };
   private ctx!: CodeContext;
   private scope = new Scope();
   /** The scope a local or anonymous class's members see (the enclosing method's), while its body is bound. */
@@ -822,6 +847,7 @@ class Binder {
     }
     const cls = this.libraryClass(parts);
     if (cls) this.imports.single.set(cls.name, cls);
+    else this.imports.gaps.set(parts[parts.length - 1], parts.slice(0, -1).join('.'));
   }
 
   private readonly staticImports: { cls: ClassSymbol; member?: string }[] = [];
@@ -1792,7 +1818,7 @@ class Binder {
           this.error(`${what} not expected here`, range);
           return this.errorExpr(range);
         }
-        if (isLoose(expected)) return this.resolveLoose([{ kind: 'Deferred', ast: e, type: DYNAMIC, range } as unknown as B.BExpr])[0];
+        if (isLoose(expected)) return this.unsupportedExpr(`${e.kind === 'Lambda' ? 'Lambda expressions' : 'Method references'} for a class JavaTutor lacks`, range);
         return this.bindFunctional(e, expected, false).node;
       }
       case 'ClassLiteral': return this.classLiteral(e);
@@ -2051,6 +2077,7 @@ class Binder {
     const candidates = methodsNamed(cls, e.name, receiverType.tag === 'array' ? this.b.object : undefined);
     if (!candidates.length) {
       // A library method the stubs lack is found by name when it runs, if the JDK class has one of that name.
+      if (cls.isLibrary && jdkHasMethod(cls, e.name) && args.some(isDeferred)) return this.unsupportedExpr(`${cls.name}.${e.name}()`, e.nameRange, true);
       if (cls.isLibrary && jdkHasMethod(cls, e.name)) return { kind: 'DynamicCall', owner: cls, name: e.name, target: receiver, args: this.resolveLoose(args), type: DYNAMIC, range };
       const holder = receiver?.kind === 'Local' ? receiver.local.name : receiver?.kind === 'Field' || receiver?.kind === 'StaticField' ? receiver.field.name : undefined;
       const where = holder ? `variable ${holder} of type ${typeName(receiverType)}` : `class ${cls.name}`;
@@ -2158,7 +2185,7 @@ class Binder {
   private chooseMethod(candidates: MethodSymbol[], args: B.BExpr[], range: A.Range, what: string, receiver?: JType, expected?: JType, options: CallOptions = {}): Chosen | undefined {
     // Deferred arguments say nothing about type arguments yet (DYNAMIC is ignored by inference).
     const deferred = args.map(a => (isDeferred(a) ? (a as unknown as Deferred) : undefined));
-    const argTypes = args.map((a, i) => (deferred[i] ? DYNAMIC : a.type));
+    const argTypes = args.map((a, i) => (deferred[i] ? WAITING : a.type));
     const voidArg = args.find((a, i) => !deferred[i] && a.type.tag === 'void');
     if (voidArg) {
       // javac checks an argument has a value before it chooses a method (#74).
@@ -2309,7 +2336,7 @@ class Binder {
       return ast ? ({ kind: 'Deferred', ast, first: a, type: a.type, range: a.range } as unknown as B.BExpr) : a;
     });
     const deferred = waiting.map(a => (isDeferred(a) ? (a as unknown as Deferred) : undefined));
-    const found = this.applicable(m, waiting.map((a, i) => (deferred[i] ? DYNAMIC : a.type)), phase, receiver, expected, options, deferred);
+    const found = this.applicable(m, waiting.map((a, i) => (deferred[i] ? WAITING : a.type)), phase, receiver, expected, options, deferred);
     if (!found) return undefined;
     const known = new Map([...found.inferred].map(([id, t]) => [id, found.open.has(id) ? DYNAMIC : t]));
     const n = found.viewed.length;
@@ -2370,8 +2397,12 @@ class Binder {
         }
       }
     };
+    // What only an argument of unknown type says (R in collect(Collectors.summarizingInt(f))) is unknown too (#109).
+    const untyped = new Set<number>();
     argTypes.forEach((a, i) => {
       const n = params.length;
+      const p = params[Math.min(i, n - 1)];
+      if (isLoose(a) && a !== WAITING && p) for (const id of ids) if (mentionsAny(p, new Set([id]))) untyped.add(id);
       if (phase === 'varargs' && i >= n - 1 && params[n - 1].tag === 'array') match((params[n - 1] as ArrayT).component, a, 'lower');
       else if (i < n) match(params[i], a, 'lower');
     });
@@ -2418,13 +2449,14 @@ class Binder {
         matchTarget(expected, unbounded);
       }
     }
-    this.lastOpen = new Set(vars.filter(v => !bounds.has(v.id) && !wildcards.has(v.id)).map(v => v.id));
+    this.lastOpen = new Set(vars.filter(v => !bounds.has(v.id) && !wildcards.has(v.id) && !untyped.has(v.id)).map(v => v.id));
     for (const v of vars) {
       const b = bounds.get(v.id);
       if (b?.eq.length) map.set(v.id, b.eq[0]);
       else if (b?.lower.length) map.set(v.id, this.lub(b.lower));
       else if (b?.upper.length) map.set(v.id, b.upper[0]);
       else if (wildcards.has(v.id)) map.set(v.id, wildcards.get(v.id)!);
+      else if (untyped.has(v.id)) map.set(v.id, DYNAMIC);
       else map.set(v.id, erasure(v.bound));
     }
     return map;
@@ -2500,7 +2532,7 @@ class Binder {
     if (!args.some(isDeferred)) return { a, args };
     const n = a.viewed.length;
     const out = [...args];
-    const argTypes = args.map(x => (isDeferred(x) ? DYNAMIC : x.type));
+    const argTypes = args.map(x => (isDeferred(x) ? WAITING : x.type));
     const extra: [JType, JType][] = [];
     let inferred = a.inferred;
     let open = new Set(a.open);
@@ -2897,9 +2929,13 @@ class Binder {
     // The class's simple name first (BigInteger.valueOf), or after its package (java.math.BigInteger.ONE, #71).
     let i = 0;
     if (n.parts[0].name === 'java' || n.parts[0].name === 'javax') while (i < n.parts.length - 1 && /^[a-z]/.test(n.parts[i].name)) i++;
-    const name = n.parts[i].name;
-    if (!UNSUPPORTED_LIBRARY.has(name) || (i === 0 && (this.scope.lookup(name) || this.declarer.findType(name, this.typeContext())))) return undefined;
-    return this.unsupportedExpr(`The ${name} class`, n.parts[i].range, true);
+    const names = n.parts.slice(0, i + 1).map(p => p.name);
+    if (!isLibraryGap(names, this.imports)) return undefined;
+    if (i === 0) {
+      if (this.scope.lookup(names[0]) || this.declarer.findType(names[0], this.typeContext())) return undefined;
+      for (let c: ClassSymbol | undefined = this.ctx.cls; c; c = c.outer) if (findField(c, names[0])) return undefined;
+    } else if (this.libraryClass(names)) return undefined;
+    return this.unsupportedExpr(`The ${names[i]} class`, n.parts[i].range, true);
   }
 
   // ── Object creation ──
@@ -2965,11 +3001,8 @@ class Binder {
     const range = e.range;
     const resolved = this.declarer.resolveType(e.type, this.typeContext());
     if (resolved.tag !== 'class') {
-      if (resolved.tag === 'error' || resolved.tag === 'dynamic') {
-        if (resolved.tag === 'error') this.diagnostics.pop();
-        return this.unsupportedExpr(`The ${e.type.parts[e.type.parts.length - 1].name} class`, range, true);
-      }
-      return this.errorExpr(range);
+      if (resolved.tag === 'dynamic') return this.unsupportedExpr(`The ${e.type.parts[e.type.parts.length - 1].name} class`, range, true);
+      return this.errorExpr(range); // reported: no such class (#109)
     }
     const base = e.diamond ? this.diamond(resolved.symbol, expected) : resolved;
     const baseSym = base.symbol;
@@ -3004,12 +3037,8 @@ class Binder {
     const args = e.args.map(a => this.argExpr(a));
     const resolved = (qualifier && this.memberOfQualifier(e.type, qualifier.type)) ?? this.declarer.resolveType(e.type, this.typeContext());
     if (resolved.tag !== 'class') {
-      // A class JavaTutor's library doesn't have.
-      if (resolved.tag === 'error' || resolved.tag === 'dynamic') {
-        if (resolved.tag === 'error') this.diagnostics.pop();
-        return this.unsupportedExpr(`The ${e.type.parts[e.type.parts.length - 1].name} class`, range, true);
-      }
-      return this.errorExpr(range);
+      if (resolved.tag === 'dynamic') return this.unsupportedExpr(`The ${e.type.parts[e.type.parts.length - 1].name} class`, range, true);
+      return this.errorExpr(range); // reported: no such class (#109)
     }
     let type = resolved;
     const cls = type.symbol;
@@ -3039,8 +3068,15 @@ class Binder {
       type = this.diamond(cls, expected);
       diamond = type.args.length === 0 && cls.typeParams.length > 0;
     }
+    const before = this.diagnostics.length;
     const chosen = this.chooseMethod(cls.constructors, args, e.range, `constructor ${cls.name}`, type, undefined, { diamond });
-    if (!chosen) return this.errorExpr(range);
+    if (!chosen) {
+      // A constructor the JDK class has and the stubs lack: JavaTutor's gap, as for a method (#109).
+      const gap = cls.isLibrary ? this.jdkOverloadTakes(cls, 'new', args, cls.constructors) : undefined;
+      if (!gap) return this.errorExpr(range);
+      this.diagnostics.length = before;
+      return this.unsupportedExpr(`new ${cls.name}${gap.slice(3)}`, range, true);
+    }
     if (diamond && chosen.classArgs) type = classType(cls, chosen.classArgs);
     const node: B.BExpr = { kind: 'New', cls, ctor: chosen.method, args: chosen.args, outer, type, range };
     if (diamond && !chosen.classArgs) this.polyNodes.add(node);
@@ -3628,16 +3664,32 @@ function erasedSimpleName(t: JType): string {
 
 const PRIMITIVE_NAMES = new Set(['int', 'long', 'short', 'byte', 'char', 'float', 'double', 'boolean']);
 
-/** Library classes JavaTutor knows of but doesn't emulate. */
-const UNSUPPORTED_LIBRARY = new Set([
-  'LongStream', 'OptionalLong', 'Thread', 'Callable', 'LongFunction', 'LongPredicate', 'LongUnaryOperator', 'ToIntBiFunction',
-  'LocalDate', 'LocalDateTime', 'Duration', 'Instant', 'BigInteger', 'BigDecimal', 'Pattern', 'Matcher',
-  'Files', 'Paths', 'Path', 'File', 'BufferedReader', 'InputStreamReader', 'FileReader', 'FileWriter', 'PrintWriter',
-  'AtomicInteger', 'StringJoiner', 'EnumMap', 'EnumSet', 'BitSet', 'ListIterator', 'Executors',
-  // #71: common in courses, and better named than "cannot find symbol".
-  'DecimalFormat', 'NumberFormat', 'SimpleDateFormat', 'MathContext', 'RoundingMode', 'IntSummaryStatistics', 'DoubleSummaryStatistics',
-  'LongSummaryStatistics', 'LocalTime', 'ZonedDateTime', 'DateTimeFormatter', 'ChronoUnit', 'Calendar', 'TimeUnit', 'Timer',
-]);
+/** The type of an argument that waits for its parameter's (a lambda), apart from one whose type isn't known. */
+const WAITING: JType = { tag: 'dynamic' };
+
+/**
+ * Is this name a class of the JDK's that the file's imports reach
+ * (java.lang's needs none), or that its package names (#109)? For one the
+ * library doesn't have, that tells JavaTutor's gap (`LocalDate`: "isn't
+ * supported") from the program's mistake (`Strin`, `dog`, or a missing
+ * import: "cannot find symbol"). A package whose classes aren't listed may
+ * have any.
+ */
+function isLibraryGap(names: string[], imports?: Imports): boolean {
+  const has = (pkg: string, cls: string) => (JDK_CLASSES[pkg] === undefined ? isJdkPackage(pkg) : ` ${JDK_CLASSES[pkg]} `.includes(` ${cls} `));
+  for (let k = names.length - 1; k > 0; k--) {
+    const pkg = names.slice(0, k).join('.');
+    if (isJdkPackage(pkg)) return has(pkg, names.slice(k).join('.'));
+  }
+  const name = names.join('.');
+  const imported = imports?.gaps.get(names[0]);
+  return has('java.lang', name) || (imported !== undefined && has(imported, name)) || (imports?.onDemand.some(pkg => has(pkg, name)) ?? false);
+}
+
+/** How javac names a class as a symbol's location: an enum or a record is a class there. */
+const kindOf = (cls: ClassSymbol) => (cls.isInterface ? 'interface' : 'class');
+
+const isJdkPackage = (name: string) => ` ${JDK_PACKAGES} `.includes(` ${name} `);
 
 function emptyRange(): A.Range {
   return { start: 0, end: 0, line: 0, column: 0, endLine: 0, endColumn: 0 };

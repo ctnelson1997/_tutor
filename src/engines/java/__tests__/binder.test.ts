@@ -17,7 +17,8 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { parseAst } from '../ast/convert';
-import { bindProgram, type Diagnostic } from '../semantic/binder';
+import { bindProgram, library, type Diagnostic } from '../semantic/binder';
+import { JDK_CLASSES, JDK_OVERLOADS } from '../semantic/jdkMembers';
 import type * as B from '../semantic/bound';
 import { typeName } from '../semantic/types';
 import { examples } from '../examples';
@@ -399,6 +400,45 @@ class M { public static void main(String[] a) { List<S> list = new ArrayList<>()
 });
 
 describe('constructs JavaTutor can\'t run yet', () => {
+  describe("tells JavaTutor's gaps from the program's mistakes (#109)", () => {
+    const imports = [...Object.keys(JDK_CLASSES), 'java.nio.channels'].map(pkg => `import ${pkg}.*;`).join(' ');
+    const errors = (source: string) => bind(source).diagnostics.filter(d => d.kind === 'error').map(d => d.message.split('\n').map(l => l.trim()).join(' '));
+
+    it('takes every public class of the packages courses use, supported or not', () => {
+      const declared = Object.entries(JDK_CLASSES).flatMap(([pkg, names]) => names.split(' ').map((name, i) => `${pkg}.${name} v${pkg.replace(/\./g, '_')}${i};`));
+      expect(declared.length).toBeGreaterThan(1000);
+      expect(errors(`class M { ${declared.join(' ')} }`)).toEqual([]);
+      const byImport = JDK_CLASSES['java.util'].split(' ').concat(JDK_CLASSES['java.util.function'].split(' ')).map((name, i) => `${name} v${i};`);
+      expect(errors(`import java.util.*; import java.util.function.*; class M { ${byImport.join(' ')} }`)).toEqual([]);
+    });
+
+    it('takes every public constructor of the classes it has', () => {
+      const wrong: string[] = [];
+      for (const [pkg, classes] of library().packages) {
+        for (const cls of classes.values()) {
+          if (cls.isAbstract) continue;
+          for (const signature of (JDK_OVERLOADS[`${pkg}.${cls.name}`] ?? '').split(' ').filter(s => s.startsWith('new('))) {
+            const params = signature.slice(4, -1).split(',').filter(Boolean);
+            const source = `${imports} class M { void m(${params.map((p, i) => `${p} a${i}`).join(', ')}) { Object o = new ${cls.name}(${params.map((_, i) => `a${i}`).join(', ')}); } }`;
+            for (const e of errors(source)) wrong.push(`${pkg}.${cls.name} ${signature}: ${e}`);
+          }
+        }
+      }
+      expect(wrong).toEqual([]);
+    });
+
+    it('needs an import for a class it lacks, as javac does, and names one the JDK lacks a mistake', () => {
+      expect(errors('class M { LocalDate d; }')).toEqual(['cannot find symbol symbol:   class LocalDate location: class M']);
+      expect(errors('import java.time.LocalDate; class M { LocalDate d; Object o = LocalDate.now(); }')).toEqual([]);
+      expect(errors('import java.util.*; class M { Object o = new Strin("a"); }')).toEqual(['cannot find symbol symbol:   class Strin location: class M']);
+      expect(errors('import java.util.*; class M { java.util.Lst<String> l; Map.Entri e; }')).toEqual([
+        'cannot find symbol symbol:   class Lst location: package java.util', 'cannot find symbol symbol:   class Entri location: interface Map',
+      ]);
+      // Exceptions have the JDK's constructors, not all of Throwable's.
+      expect(errors('class M { Object o = new ArithmeticException("a", new Exception()); }')).toEqual(['no suitable constructor found for ArithmeticException(String,Exception)']);
+    });
+  });
+
   it('rejects unsupported declarations before anything runs, with the old messages', () => {
     const messages = (s: string) => bind(s).diagnostics.filter(d => d.kind === 'unsupported').map(d => d.message);
     expect(messages('enum E { A } class M { public static void main(String[] a) {} }')).toEqual([]);

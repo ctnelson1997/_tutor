@@ -15,6 +15,7 @@ import {
   type JavaObject,
   type JavaObjectRef,
   isJavaObject,
+  isJavaArray,
   javaValueToBoolean,
   javaValueToNumber,
   javaValueToString,
@@ -351,6 +352,15 @@ export function charRange(chars: string, offsetValue: JavaValue, countValue: Jav
 /** `new String(…)`: from nothing, a String (a copy: a new object), a char[] (optionally a range of it), or a StringBuilder. */
 export function newString(args: JavaValue[], ctx: StdlibContext): JavaValue {
   if (args.length === 0) return javaString('');
+  const array = args[0].kind === 'arrayRef' ? ctx.heap.get(args[0].heapId) : undefined;
+  if (array && isJavaArray(array) && array.elementType === 'byte') {
+    // UTF-8, as getBytes() writes it; what isn't is U+FFFD, as Java's decoder gives (#109).
+    const [offset, count] = args.length >= 3 ? [javaValueToNumber(args[1]) | 0, javaValueToNumber(args[2]) | 0] : [0, array.elements.length];
+    if (offset < 0 || count < 0 || offset > array.elements.length - count) {
+      throw new StdlibError(`StringIndexOutOfBoundsException: Range [${offset}, ${offset} + ${count}) out of bounds for length ${array.elements.length}`);
+    }
+    return javaString(new TextDecoder('utf-8', { ignoreBOM: true }).decode(Uint8Array.from(array.elements.slice(offset, offset + count), b => javaValueToNumber(b) & 0xff)));
+  }
   const chars = charArrayText(args[0], ctx);
   if (chars !== undefined && args.length >= 3) return javaString(charRange(chars, args[1], args[2]));
   if (args[0].kind === 'null') throw new JavaRuntimeError('NullPointerException', 'Cannot read field "value" because "original" is null', 0);

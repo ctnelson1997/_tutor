@@ -1,8 +1,8 @@
-[#109] Integer a = new Integer(5); System.out.println(a);
-[#109] Double a = new Double("2.5"); System.out.println(a);
-[#109] Character a = new Character('c'); System.out.println(a);
-[#109] Boolean a = new Boolean(true); System.out.println(a);
-[#109] Long a = new Long(5L); System.out.println(a);
+Integer a = new Integer(5); System.out.println(a);
+Double a = new Double("2.5"); System.out.println(a);
+Character a = new Character('c'); System.out.println(a);
+Boolean a = new Boolean(true); System.out.println(a);
+Long a = new Long(5L); System.out.println(a);
 int x = Integer.valueOf(5).intValue(); System.out.println(x);
 List<Object> o = new ArrayList<>(List.of("a", "b")); System.out.println(o);
 List<Object> o = Arrays.asList("a", "b"); System.out.println(o);
@@ -144,7 +144,7 @@ long start = System.currentTimeMillis(); System.out.println(System.currentTimeMi
 [#118] System.out.println(System.identityHashCode("a") == System.identityHashCode("a")); String nl = System.lineSeparator(); System.out.println(nl.length() > 0); System.out.println(System.getProperty("user.dir") != null);
 Object o = new int[0]; System.out.println(o.getClass().getName()); System.out.println(new int[0][0].getClass().getSimpleName()); System.out.println("a".getClass().getSimpleName()); System.out.println(new ArrayList<>().getClass());
 Object[] os = {1, 'a', "b", 2.0, 3f, 4L, true, null}; for (Object x : os) System.out.println(x == null ? "null" : x.getClass().getSimpleName() + x);
-[#109] System.out.println(Stream.of(1, 2, 3).collect(Collectors.reducing(0, x -> x, Integer::sum))); System.out.println(Stream.of(1, 2).collect(Collectors.summarizingInt(x -> x)).getMax());
+[#118] System.out.println(Stream.of(1, 2, 3).collect(Collectors.reducing(0, x -> x, Integer::sum))); System.out.println(Stream.of(1, 2).collect(Collectors.summarizingInt(x -> x)).getMax());
 System.out.println(IntStream.rangeClosed(1, 5).reduce(1, (a, b) -> a * b)); System.out.println(IntStream.range(0, 3).sum() + " " + IntStream.of(3, 1).min().getAsInt() + " " + IntStream.range(0, 4).average());
 System.out.println(Stream.of("b", "a").sorted().toList()); System.out.println(Stream.of("x").toList().getClass() != null); System.out.println(IntStream.range(0, 3).mapToObj(i -> "i" + i).toList());
 List<Integer> l = new ArrayList<>(); for (int i = 0; i < 5; i++) l.add(i * i); for (int i = l.size() - 1; i >= 0; i--) if (l.get(i) % 2 == 0) l.remove(i); System.out.println(l);
@@ -159,13 +159,13 @@ Set<String> a = new HashSet<>(Set.of("x", "y")); Set<String> b = new HashSet<>(S
 [#118] BigDecimal b = new BigDecimal("1.10"); System.out.println(b.add(new BigDecimal("2.2")).setScale(1, RoundingMode.HALF_UP)); ## ## import java.math.*;
 [#118] System.out.println(LocalDate.of(2024, 2, 28).plusDays(2)); ## ## import java.time.*;
 [#118] AtomicInteger c = new AtomicInteger(); List.of(1, 2).forEach(x -> c.addAndGet(x)); System.out.println(c.get()); ## ## import java.util.concurrent.atomic.*;
-[#109] ExecutorService ex = Executors.newFixedThreadPool(2); System.out.println(ex.submit(() -> 5).get()); ex.shutdown(); ## ## import java.util.concurrent.*;
+[#118] ExecutorService ex = Executors.newFixedThreadPool(2); System.out.println(ex.submit(() -> 5).get()); ex.shutdown(); ## ## import java.util.concurrent.*;
 [#118] Pattern p = Pattern.compile("(\\w)(\\d)"); Matcher m = p.matcher("a1 b2"); while (m.find()) System.out.println(m.group(1) + m.start()); ## ## import java.util.regex.*;
-[#109] StringWriter w = new StringWriter(); new PrintWriter(w).printf("%d", 5); System.out.println(w); ## ## import java.io.*;
+[#118] StringWriter w = new StringWriter(); new PrintWriter(w).printf("%d", 5); System.out.println(w); ## ## import java.io.*;
 [#118] BufferedReader br = new BufferedReader(new StringReader("a\nb")); String l; while ((l = br.readLine()) != null) System.out.println(l); ## ## import java.io.*;
 [#118] StringJoiner j = new StringJoiner(", ", "{", "}"); j.add("a").add("b"); System.out.println(j);
 [#118] EnumMap<E, Integer> m = new EnumMap<>(E.class); m.put(E.B, 1); m.put(E.A, 2); System.out.println(m); ## enum E { A, B }
-[#109] UUID u = UUID.nameUUIDFromBytes("a".getBytes()); System.out.println(u);
+[#118] UUID u = UUID.nameUUIDFromBytes("a".getBytes()); System.out.println(u);
 Iterable<Integer> it = () -> List.of(1, 2).iterator(); for (int x : it) System.out.println(x);
 [#118] Thread.sleep(1); System.out.println("ok");
 Object lock = new Object(); synchronized (lock) { System.out.println("in"); }
@@ -260,14 +260,14 @@ Map<String, Integer> m = new LinkedHashMap<>(); m.put("a", 1); m.put("b", 2); m.
 [#117] TreeSet<Integer> t = new TreeSet<>(List.of(5, 1, 9)); System.out.println(t.headSet(5) + " " + t.tailSet(5) + " " + t.first() + t.last() + t.lower(5) + t.higher(9)); t.headSet(6).clear(); System.out.println(t);
 [#117] TreeSet<Integer> t = new TreeSet<>(List.of(5, 1, 9)); SortedSet<Integer> h = t.headSet(6); t.add(3); System.out.println(h);
 [#117] TreeMap<Integer, String> t = new TreeMap<>(Map.of(1, "a", 5, "b")); SortedMap<Integer, String> h = t.headMap(4); t.put(2, "z"); System.out.println(h); NavigableMap<Integer, String> d = t.descendingMap(); t.put(9, "y"); System.out.println(d);
-[#109] Vector<Integer> v = new Vector<>(List.of(1, 2)); v.addElement(3); System.out.println(v.elementAt(0) + v.firstElement() + v.lastElement() + " " + v.size()); v.removeElementAt(0); v.insertElementAt(7, 0); System.out.println(v); Enumeration<Integer> e = v.elements(); while (e.hasMoreElements()) System.out.println(e.nextElement());
-[#109] Hashtable<String, Integer> h = new Hashtable<>(); h.put("a", 1); System.out.println(h);
+[#118] Vector<Integer> v = new Vector<>(List.of(1, 2)); v.addElement(3); System.out.println(v.elementAt(0) + v.firstElement() + v.lastElement() + " " + v.size()); v.removeElementAt(0); v.insertElementAt(7, 0); System.out.println(v); Enumeration<Integer> e = v.elements(); while (e.hasMoreElements()) System.out.println(e.nextElement());
+[#118] Hashtable<String, Integer> h = new Hashtable<>(); h.put("a", 1); System.out.println(h);
 System.out.println(Arrays.asList(1, 2).getClass().getSimpleName()); System.out.println(List.of(1).getClass().getSimpleName().length() > 0); List<String> l = Arrays.asList("b", "a"); Collections.sort(l); System.out.println(l); try { l.add("c"); } catch (UnsupportedOperationException e) { System.out.println("uoe"); }
 String[] a = {"b", "a"}; List<String> l = Arrays.asList(a); l.set(0, "z"); System.out.println(a[0]); a[1] = "q"; System.out.println(l); Collections.reverse(l); System.out.println(Arrays.toString(a)); System.out.println(l.contains("q"));
 StringBuilder a = new StringBuilder("x"), b = a; b.append("y"); System.out.println(a + " " + (a == b) + a.equals(new StringBuilder("xy")) + a.toString().contentEquals(b)); a.setLength(0); System.out.println("[" + b + "]" + b.length()); a.append(1).append('c').append(2.5).append(true).append(new char[]{'z'}).insert(0, "<").append((Object) null); System.out.println(a);
 String s = "a,b;c d"; System.out.println(Arrays.toString(s.split("[,; ]"))); System.out.println(Arrays.toString("a||b".split("\\|"))); System.out.println(Arrays.toString("1.2.3".split("."))); System.out.println(Arrays.toString("1.2.3".split("\\."))); System.out.println(Arrays.toString(" a b ".split(" "))); System.out.println("".split(",").length + " " + ",".split(",").length);
 System.out.println(IntStream.range(65, 67).mapToObj(Character::toString).collect(Collectors.joining()));
-[#112] LongFunction<String> f = Long::toString; System.out.println(f.apply(5L));
+LongFunction<String> f = Long::toString; System.out.println(f.apply(5L));
 [#115] System.out.println(IntStream.range(1, 9).boxed().peek(q -> System.out.print(q + ";")).sorted().limit(3).toList());
 [#115] System.out.println(List.of(4, 9, 2, 7).stream().peek(q -> System.out.print(q + ";")).limit(2).count());
 throw new AssertionError("msg");
@@ -359,3 +359,13 @@ List<Runnable> l = List.of(() -> System.out.println("a"), () -> System.out.print
 List<Function<Integer, Integer>> l = Arrays.asList(x -> x + 1, x -> x * 2); System.out.println(l.get(0).apply(l.get(1).apply(5)));
 Map<String, BinaryOperator<Integer>> m = Map.of("+", (a, b) -> a + b); System.out.println(m.get("+").apply(1, 2));
 Map<String, Supplier<Shape>> m = Map.of("sq", Sq::new); System.out.println(m.get("sq").get().area()); ## interface Shape { double area(); } static class Sq implements Shape { public double area() { return 4; } }
+System.out.println(new Boolean("TRUE")); System.out.println(new Float(1.5)); System.out.println(new Long("7")); System.out.println(new Byte((byte) 3)); System.out.println(new Integer("x"));
+Integer a = new Integer(5), b = 5, c = 5; System.out.println(a == b); System.out.println(b == c); System.out.println(a.equals(b)); System.out.println(a == 5);
+System.out.println(new String(new byte[]{65, -61, -87, 66}, 1, 2)); System.out.println(new String("héllo".getBytes()).length());
+LongSupplier s = () -> 5; LongUnaryOperator u = x -> x * 2; LongBinaryOperator b = Math::max; System.out.println(u.applyAsLong(s.getAsLong()) + b.applyAsLong(1, 9));
+ToIntBiFunction<String, String> f = (a, b) -> a.length() + b.length(); System.out.println(f.applyAsInt("ab", "c")); ToDoubleBiFunction<Integer, Integer> g = (a, b) -> a / (double) b; System.out.println(g.applyAsDouble(1, 4));
+class MyEx extends IndexOutOfBoundsException { MyEx(int i) { super(i); } } System.out.println(new MyEx(4).getMessage());
+System.out.println(new AssertionError(new Exception("q")).getCause()); System.out.println(new AssertionError((Object) null).getMessage() == null);
+try { throw new ClassNotFoundException("x"); } catch (ReflectiveOperationException e) { System.out.println(e); }
+throw new SecurityException("no");
+Thread.State s = null; System.out.println(s);

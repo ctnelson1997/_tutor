@@ -47,8 +47,10 @@ export const EXCEPTION_SUPER: Record<string, string> = {
   ConcurrentModificationException: 'RuntimeException',
   EmptyStackException: 'RuntimeException',
   NegativeArraySizeException: 'RuntimeException',
-  StackOverflowError: 'Error',
-  OutOfMemoryError: 'Error',
+  VirtualMachineError: 'Error',
+  StackOverflowError: 'VirtualMachineError',
+  OutOfMemoryError: 'VirtualMachineError',
+  InternalError: 'VirtualMachineError',
   AssertionError: 'Error',
   LinkageError: 'Error',
   ExceptionInInitializerError: 'LinkageError',
@@ -57,6 +59,18 @@ export const EXCEPTION_SUPER: Record<string, string> = {
   FileNotFoundException: 'IOException',
   InterruptedException: 'Exception',
   CloneNotSupportedException: 'Exception',
+  // Those a program may throw or catch, though nothing of JavaTutor's raises them (#109).
+  SecurityException: 'RuntimeException',
+  IllegalMonitorStateException: 'RuntimeException',
+  IllegalCallerException: 'RuntimeException',
+  ReflectiveOperationException: 'Exception',
+  ClassNotFoundException: 'ReflectiveOperationException',
+  NoSuchFieldException: 'ReflectiveOperationException',
+  NoSuchMethodException: 'ReflectiveOperationException',
+  InstantiationException: 'ReflectiveOperationException',
+  IllegalAccessException: 'ReflectiveOperationException',
+  EOFException: 'IOException',
+  UncheckedIOException: 'RuntimeException',
 };
 
 export function isExceptionClass(name: string): boolean {
@@ -76,6 +90,8 @@ const EXCEPTION_PACKAGE: Record<string, string> = {
   UnknownFormatConversionException: 'java.util',
   IOException: 'java.io',
   FileNotFoundException: 'java.io',
+  EOFException: 'java.io',
+  UncheckedIOException: 'java.io',
   PatternSyntaxException: 'java.util.regex',
 };
 
@@ -100,18 +116,37 @@ export function throwableState(ref: JavaValue, heap: Map<string, JavaHeapEntry>)
   return (obj.throwable ??= { message: javaNull(), cause: javaNull(), causeSet: false, suppressed: [] });
 }
 
+/** How `new IndexOutOfBoundsException(5)` and its subclasses word the index. */
+const INDEX_TEXT: Record<string, string> = {
+  IndexOutOfBoundsException: 'Index out of range',
+  ArrayIndexOutOfBoundsException: 'Array index out of range',
+  StringIndexOutOfBoundsException: 'String index out of range',
+};
+
 /**
  * Throwable's state from its constructor's arguments, as the JDK's four
  * constructors set it (#64): (), (String message), (String message, Throwable
  * cause), and (Throwable cause), whose message is `cause.toString()` (null for
  * a null cause). `causeConstructor` says which one-argument constructor ran;
- * without it, an object is a cause and anything else a message.
+ * without it, an object is a cause and anything else a message. Of the
+ * classes that have other constructors (#109), the index exceptions word an
+ * index, and AssertionError takes any value, printed as String.valueOf does,
+ * a Throwable as its cause too.
  */
-export function throwableFromArgs(args: JavaValue[], ctx: StdlibContext, causeConstructor?: boolean): ThrowableState {
+export function throwableFromArgs(args: JavaValue[], ctx: StdlibContext, causeConstructor?: boolean, className?: string): ThrowableState {
   const state: ThrowableState = { message: javaNull(), cause: javaNull(), causeSet: false, suppressed: [] };
   // A String message is kept as it is, so getMessage() returns the same object.
   const message = (v: JavaValue) => (v.kind === 'string' || v.kind === 'null' ? v : javaString(javaValueToString(v, ctx.heap)));
-  if (args.length >= 2) {
+  if (args.length === 1 && args[0].kind === 'primitive' && className !== undefined && className in INDEX_TEXT) {
+    state.message = javaString(`${INDEX_TEXT[className]}: ${javaValueToString(args[0], ctx.heap)}`);
+  } else if (args.length === 1 && className === 'AssertionError') {
+    state.message = javaString(ctx.stringify ? ctx.stringify(args[0]) : javaValueToString(args[0], ctx.heap));
+    const detail = args[0].kind === 'objectRef' ? ctx.heap.get(args[0].heapId) : undefined;
+    if (detail && isJavaObject(detail) && detail.throwable) {
+      state.cause = args[0];
+      state.causeSet = true;
+    }
+  } else if (args.length >= 2) {
     state.message = message(args[0]);
     state.cause = args[1];
     state.causeSet = true;
@@ -131,7 +166,7 @@ export function throwableFromArgs(args: JavaValue[], ctx: StdlibContext, causeCo
 export function newException(className: string, args: JavaValue[], ctx: StdlibContext, causeConstructor?: boolean): JavaValue {
   const heapId = ctx.allocObject(className, new Map());
   const obj = ctx.heap.get(heapId);
-  if (obj && isJavaObject(obj)) obj.throwable = throwableFromArgs(args, ctx, causeConstructor);
+  if (obj && isJavaObject(obj)) obj.throwable = throwableFromArgs(args, ctx, causeConstructor, className);
   return { kind: 'objectRef', heapId, className };
 }
 

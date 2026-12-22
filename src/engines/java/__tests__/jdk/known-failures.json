@@ -6,12 +6,6 @@
     "See the details of any case with: npx tsx scripts/java-diff.ts <case id>"
   ],
   "output": {
-    "compile-errors/ce-misspelled-class-new": {
-      "issues": [
-        109
-      ],
-      "reason": "`new dog()` runs until it is reached, then says the class isn't supported, instead of javac's cannot find symbol"
-    },
     "compile-errors/ce-override-annotation": {
       "issues": [
         111
@@ -29,12 +23,6 @@
         114
       ],
       "reason": "String.format accepts flags Java refuses, and ignores %b's precision"
-    },
-    "extra/library-constructors": {
-      "issues": [
-        109
-      ],
-      "reason": "constructors and functional interfaces the JDK has are rejected as compile errors"
     },
     "extra/regex-code-points": {
       "issues": [
