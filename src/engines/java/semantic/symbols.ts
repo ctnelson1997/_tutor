@@ -50,6 +50,14 @@ export class ClassSymbol {
    * its members and supertypes are found as any class's.
    */
   intersection?: ClassT[];
+  /** A sealed class's permitted direct subclasses: its `permits` clause's, else those of its compilation unit (#111). */
+  permitted: ClassSymbol[] = [];
+  /** It extends or implements a class JavaTutor lacks, whose methods it doesn't know: `@Override` isn't checked (#111). */
+  extendsGap = false;
+  /** An anonymous class's body, at whose `{` javac points at the class. */
+  bodyRange?: A.Range;
+  /** An anonymous class made with `<>`: each of its methods that isn't private must override one (#111). */
+  fromDiamond = false;
   /** For naming the lambdas and anonymous classes declared in this class. */
   lambdaCount = 0;
   anonymousCount = 0;
@@ -205,6 +213,11 @@ export class LocalSymbol {
     this.isFinal = isFinal;
     this.range = range;
   }
+}
+
+/** A class's name in javac's messages: `<anonymous Main$1>` for one that has none. */
+export function className(sym: ClassSymbol): string {
+  return sym.isAnonymous ? `<anonymous ${sym.binaryName}>` : sym.name;
 }
 
 /** How javac names a class's kind in messages: `class Main`, `enum Color`, `interface Shape`. */

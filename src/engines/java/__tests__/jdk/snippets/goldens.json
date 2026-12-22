@@ -1272,9 +1272,6 @@
   "int x = ((Function<Integer, Integer>) y -> y).apply(\"a\");": {
    "javac": "Main.java:9: error: incompatible types: String cannot be converted to Integer\n    int x = ((Function<Integer, Integer>) y -> y).apply(\"a\");\n                                                        ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
   },
-  "System.out.println(Stream.of(1, 2, 3).collect(Collectors.collectingAndThen(Collectors.toList(), List::size)));": {
-   "javac": "Main.java:9: error: reference to println is ambiguous\n    System.out.println(Stream.of(1, 2, 3).collect(Collectors.collectingAndThen(Collectors.toList(), List::size)));\n              ^\n  both method println(char[]) in PrintStream and method println(String) in PrintStream match\nMain.java:9: error: incompatible types: inference variable RR has incompatible bounds\n    System.out.println(Stream.of(1, 2, 3).collect(Collectors.collectingAndThen(Collectors.toList(), List::size)));\n                                                 ^\n    upper bounds: char[],Object\n    lower bounds: Integer\n  where RR,T,A,R are type-variables:\n    RR extends Object declared in method <T,A,R,RR>collectingAndThen(Collector<T,A,R>,Function<R,RR>)\n    T extends Object declared in method <T,A,R,RR>collectingAndThen(Collector<T,A,R>,Function<R,RR>)\n    A extends Object declared in method <T,A,R,RR>collectingAndThen(Collector<T,A,R>,Function<R,RR>)\n    R extends Object declared in method <T,A,R,RR>collectingAndThen(Collector<T,A,R>,Function<R,RR>)\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n2 errors"
-  },
   "throw new ArithmeticException(\"a\", new Exception());": {
    "javac": "Main.java:9: error: no suitable constructor found for ArithmeticException(String,Exception)\n    throw new ArithmeticException(\"a\", new Exception());\n          ^\n    constructor ArithmeticException.ArithmeticException() is not applicable\n      (actual and formal argument lists differ in length)\n    constructor ArithmeticException.ArithmeticException(String) is not applicable\n      (actual and formal argument lists differ in length)\n1 error"
   },
@@ -1433,6 +1430,453 @@
   },
   "int n = pick(1, \"a\"); ## static <T> T pick(T a, T b) { return a; }": {
    "javac": "Main.java:9: error: incompatible types: inferred type does not conform to upper bound(s)\n    int n = pick(1, \"a\");\n                ^\n    inferred: INT#1\n    upper bound(s): Integer,Object\n  where INT#1,INT#2 are intersection types:\n    INT#1 extends Object,Serializable,Comparable<? extends INT#2>,Constable,ConstantDesc\n    INT#2 extends Object,Serializable,Comparable<?>,Constable,ConstantDesc\n1 error"
+  },
+  "new B(); ## static class B { @Override static String f() { return \"\"; } }": {
+   "javac": "Main.java:7: error: static methods cannot be annotated with @Override\n  static class B { @Override static String f() { return \"\"; } }\n                   ^\n1 error"
+  },
+  "new B(); ## static class B { @Override int x; }": {
+   "javac": "Main.java:7: error: annotation interface not applicable to this kind of declaration\n  static class B { @Override int x; }\n                   ^\n1 error"
+  },
+  "new B(); ## @Override static class B { }": {
+   "javac": "Main.java:7: error: annotation interface not applicable to this kind of declaration\n  @Override static class B { }\n  ^\n1 error"
+  },
+  "new B(); ## static class B { @Overide public String toString() { return \"\"; } }": {
+   "javac": "Main.java:7: error: cannot find symbol\n  static class B { @Overide public String toString() { return \"\"; } }\n                    ^\n  symbol:   class Overide\n  location: class B\n1 error"
+  },
+  "new R(1); ## record R(int x) { @Override public int y() { return x; } }": {
+   "javac": "Main.java:7: error: method does not override or implement a method from a supertype\n  record R(int x) { @Override public int y() { return x; } }\n                    ^\n1 error"
+  },
+  "Comparator<String> c = new Comparator<String>() { @Override public int compare(Object a, String b) { return 0; } public int compare(String a, String b) { return 0; } };": {
+   "javac": "Main.java:9: error: method does not override or implement a method from a supertype\n    Comparator<String> c = new Comparator<String>() { @Override public int compare(Object a, String b) { return 0; } public int compare(String a, String b) { return 0; } };\n                                                      ^\n1 error"
+  },
+  "new B(); ## static class A { private void f() { } } static class B extends A { @Override void f() { } }": {
+   "javac": "Main.java:7: error: method does not override or implement a method from a supertype\n  static class A { private void f() { } } static class B extends A { @Override void f() { } }\n                                                                     ^\n1 error"
+  },
+  "new B(); ## static class A { static void f() { } } static class B extends A { @Override void f() { } }": {
+   "javac": "Main.java:7: error: f() in B cannot override f() in A\n  static class A { static void f() { } } static class B extends A { @Override void f() { } }\n                                                                                   ^\n  overridden method is static\nMain.java:7: error: method does not override or implement a method from a supertype\n  static class A { static void f() { } } static class B extends A { @Override void f() { } }\n                                                                    ^\n2 errors"
+  },
+  "E.A.f(); ## enum E { A { @Override void f() { } }, B { @Override void g() { } }; void f() { } }": {
+   "javac": "Main.java:7: error: method does not override or implement a method from a supertype\n  enum E { A { @Override void f() { } }, B { @Override void g() { } }; void f() { } }\n                                             ^\n1 error"
+  },
+  "new B(); ## @FunctionalInterface interface I { } static class B { }": {
+   "javac": "Main.java:7: error: Unexpected @FunctionalInterface annotation\n  @FunctionalInterface interface I { } static class B { }\n  ^\n  I is not a functional interface\n    no abstract method found in interface I\n1 error"
+  },
+  "new B(); ## @FunctionalInterface static class B { }": {
+   "javac": "Main.java:7: error: Unexpected @FunctionalInterface annotation\n  @FunctionalInterface static class B { }\n  ^\n  B is not a functional interface\n1 error"
+  },
+  "new B(); ## @FunctionalInterface interface I extends Comparator<String> { void h(); } static class B { }": {
+   "javac": "Main.java:7: error: Unexpected @FunctionalInterface annotation\n  @FunctionalInterface interface I extends Comparator<String> { void h(); } static class B { }\n  ^\n  I is not a functional interface\n    multiple non-overriding abstract methods found in interface I\n1 error"
+  },
+  "List<Integer, String> l = new ArrayList<>();": {
+   "javac": "Main.java:9: error: wrong number of type arguments; required 1\n    List<Integer, String> l = new ArrayList<>();\n        ^\n1 error"
+  },
+  "List<Integer> l = new ArrayList<Integer, String>();": {
+   "javac": "Main.java:9: error: wrong number of type arguments; required 1\n    List<Integer> l = new ArrayList<Integer, String>();\n                                   ^\n1 error"
+  },
+  "Map.Entry<String> e = null;": {
+   "javac": "Main.java:9: error: wrong number of type arguments; required 2\n    Map.Entry<String> e = null;\n             ^\n1 error"
+  },
+  "new Main().f(null); ## void f(Map<String> m) { } Set<String, Integer> g() { return null; }": {
+   "javac": "Main.java:7: error: wrong number of type arguments; required 2\n  void f(Map<String> m) { } Set<String, Integer> g() { return null; }\n            ^\nMain.java:7: error: wrong number of type arguments; required 1\n  void f(Map<String> m) { } Set<String, Integer> g() { return null; }\n                               ^\n2 errors"
+  },
+  "Box<Object> b = new Box<Object>(); ## static class Box<T extends Comparable<T>> { }": {
+   "javac": "Main.java:9: error: type argument Object is not within bounds of type-variable T\n    Box<Object> b = new Box<Object>();\n        ^\n  where T is a type-variable:\n    T extends Comparable<T> declared in class Box\nMain.java:9: error: type argument Object is not within bounds of type-variable T\n    Box<Object> b = new Box<Object>();\n                            ^\n  where T is a type-variable:\n    T extends Comparable<T> declared in class Box\n2 errors"
+  },
+  "Box<? extends String> c = null; ## static class Box<T extends Number> { }": {
+   "javac": "Main.java:9: error: type argument ? extends String is not within bounds of type-variable T\n    Box<? extends String> c = null;\n        ^\n  where T is a type-variable:\n    T extends Number declared in class Box\n1 error"
+  },
+  "new B(); ## static class A { void f() throws java.io.IOException { } } static class B extends A { void f() throws Exception { } }": {
+   "javac": "Main.java:7: error: f() in B cannot override f() in A\n  static class A { void f() throws java.io.IOException { } } static class B extends A { void f() throws Exception { } }\n                                                                                             ^\n  overridden method does not throw Exception\n1 error"
+  },
+  "new B(); ## interface I { void f(); } static class B implements I { public void f() throws InterruptedException { } }": {
+   "javac": "Main.java:7: error: f() in B cannot implement f() in I\n  interface I { void f(); } static class B implements I { public void f() throws InterruptedException { } }\n                                                                      ^\n  overridden method does not throw InterruptedException\n1 error"
+  },
+  "Runnable r = new Runnable() { public void run() throws Exception { } };": {
+   "javac": "Main.java:9: error: run() in <anonymous Main$1> cannot implement run() in Runnable\n    Runnable r = new Runnable() { public void run() throws Exception { } };\n                                              ^\n  overridden method does not throw Exception\n1 error"
+  },
+  "Supplier<Integer> s = () -> { System.out.println(); };": {
+   "javac": "Main.java:9: error: incompatible types: bad return type in lambda expression\n    Supplier<Integer> s = () -> { System.out.println(); };\n                          ^\n    missing return value\n1 error"
+  },
+  "Supplier<Integer> s = () -> { if (args.length > 0) return 1; };": {
+   "javac": "Main.java:9: error: incompatible types: bad return type in lambda expression\n    Supplier<Integer> s = () -> { if (args.length > 0) return 1; };\n                          ^\n    missing return value\n1 error"
+  },
+  "Supplier<Integer> s = () -> { return; };": {
+   "javac": "Main.java:9: error: incompatible types: bad return type in lambda expression\n    Supplier<Integer> s = () -> { return; };\n                                  ^\n    missing return value\n1 error"
+  },
+  "Runnable r = () -> { return 1; };": {
+   "javac": "Main.java:9: error: incompatible types: bad return type in lambda expression\n    Runnable r = () -> { return 1; };\n                                ^\n    unexpected return value\n1 error"
+  },
+  "Function<String, Integer> f = x -> { x.length(); };": {
+   "javac": "Main.java:9: error: incompatible types: bad return type in lambda expression\n    Function<String, Integer> f = x -> { x.length(); };\n                                  ^\n    missing return value\n1 error"
+  },
+  "var x = 1, y = 2, z;": {
+   "javac": "Main.java:9: error: 'var' is not allowed in a compound declaration\n    var x = 1, y = 2, z;\n    ^\n1 error"
+  },
+  "var x[] = {1};": {
+   "javac": "Main.java:9: error: 'var' is not allowed as an element type of an array\n    var x[] = {1};\n    ^\n1 error"
+  },
+  "try { } catch (Integer e) { }": {
+   "javac": "Main.java:9: error: incompatible types: Integer cannot be converted to Throwable\n    try { } catch (Integer e) { }\n                   ^\n1 error"
+  },
+  "try { } catch (int e) { }": {
+   "javac": "Main.java:9: error: unexpected type\n    try { } catch (int e) { }\n                   ^\n  required: class\n  found:    int\n1 error"
+  },
+  "try { } catch (RuntimeException | String e) { }": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to Throwable\n    try { } catch (RuntimeException | String e) { }\n                                      ^\n1 error"
+  },
+  "try { } catch (RuntimeException | IllegalStateException e) { }": {
+   "javac": "Main.java:9: error: Alternatives in a multi-catch statement cannot be related by subclassing\n    try { } catch (RuntimeException | IllegalStateException e) { }\n                                      ^\n  Alternative IllegalStateException is a subclass of alternative RuntimeException\n1 error"
+  },
+  "try (String s = \"a\") { }": {
+   "javac": "Main.java:9: error: incompatible types: try-with-resources not applicable to variable type\n    try (String s = \"a\") { }\n                ^\n    (String cannot be converted to AutoCloseable)\n1 error"
+  },
+  "try (var s = \"a\") { }": {
+   "javac": "Main.java:9: error: incompatible types: try-with-resources not applicable to variable type\n    try (var s = \"a\") { }\n             ^\n    (String cannot be converted to AutoCloseable)\n1 error"
+  },
+  "String s = \"a\"; try (s) { }": {
+   "javac": "Main.java:9: error: incompatible types: try-with-resources not applicable to variable type\n    String s = \"a\"; try (s) { }\n                         ^\n    (String cannot be converted to AutoCloseable)\n1 error"
+  },
+  "new B(); ## static class B { final private public int x = 1; }": {
+   "javac": "Main.java:7: error: illegal combination of modifiers: public and private\n  static class B { final private public int x = 1; }\n                                            ^\n1 error"
+  },
+  "new B(); ## static class B { abstract int x; synchronized int y; }": {
+   "javac": "Main.java:7: error: modifier abstract not allowed here\n  static class B { abstract int x; synchronized int y; }\n                                ^\nMain.java:7: error: modifier synchronized not allowed here\n  static class B { abstract int x; synchronized int y; }\n                                                    ^\n2 errors"
+  },
+  "new B(); ## static class B { public protected void f() { } }": {
+   "javac": "Main.java:7: error: illegal combination of modifiers: public and protected\n  static class B { public protected void f() { } }\n                                         ^\n1 error"
+  },
+  "new B(); ## static class B { private protected int f; }": {
+   "javac": "Main.java:7: error: illegal combination of modifiers: private and protected\n  static class B { private protected int f; }\n                                         ^\n1 error"
+  },
+  "new B(); ## static class B { final final int x = 1; }": {
+   "javac": "Main.java:7: error: repeated modifier\n  static class B { final final int x = 1; }\n                         ^\n1 error"
+  },
+  "new B(); ## static class B { static static void f() { } }": {
+   "javac": "Main.java:7: error: repeated modifier\n  static class B { static static void f() { } }\n                          ^\n1 error"
+  },
+  "new B(); ## static class B { volatile final int x = 1; }": {
+   "javac": "Main.java:7: error: illegal combination of modifiers: final and volatile\n  static class B { volatile final int x = 1; }\n                                      ^\n1 error"
+  },
+  "new B(); ## static class B { transient void f() { } }": {
+   "javac": "Main.java:7: error: modifier transient not allowed here\n  static class B { transient void f() { } }\n                                  ^\n1 error"
+  },
+  "new B(); ## abstract static class B { abstract final void f(); }": {
+   "javac": "Main.java:7: error: illegal combination of modifiers: abstract and final\n  abstract static class B { abstract final void f(); }\n                                                ^\nMain.java:9: error: B is abstract; cannot be instantiated\n    new B();\n    ^\n2 errors"
+  },
+  "new B(); ## abstract static class B { abstract private void f(); }": {
+   "javac": "Main.java:7: error: illegal combination of modifiers: abstract and private\n  abstract static class B { abstract private void f(); }\n                                                  ^\nMain.java:9: error: B is abstract; cannot be instantiated\n    new B();\n    ^\n2 errors"
+  },
+  "new B(); ## abstract static class B { abstract static void f(); }": {
+   "javac": "Main.java:7: error: illegal combination of modifiers: abstract and static\n  abstract static class B { abstract static void f(); }\n                                                 ^\nMain.java:9: error: B is abstract; cannot be instantiated\n    new B();\n    ^\n2 errors"
+  },
+  "new B(); ## static class B { final B() { } static B(int x) { } }": {
+   "javac": "Main.java:7: error: modifier final not allowed here\n  static class B { final B() { } static B(int x) { } }\n                         ^\nMain.java:7: error: modifier static not allowed here\n  static class B { final B() { } static B(int x) { } }\n                                        ^\n2 errors"
+  },
+  "new B(); ## static class B { default void f() { } }": {
+   "javac": "Main.java:7: error: modifier default not allowed here\n  static class B { default void f() { } }\n                                ^\n1 error"
+  },
+  "new B(); ## static class B { } abstract final class C { }": {
+   "javac": "Main.java:7: error: illegal combination of modifiers: abstract and final\n  static class B { } abstract final class C { }\n                                    ^\n1 error"
+  },
+  "new B(); ## static class B { } private public class C { }": {
+   "javac": "Main.java:7: error: illegal combination of modifiers: public and private\n  static class B { } private public class C { }\n                                    ^\n1 error"
+  },
+  "new B(); ## static class B { } interface I { private int X = 1; protected void f(); final void g(); }": {
+   "javac": "Main.java:7: error: modifier private not allowed here\n  static class B { } interface I { private int X = 1; protected void f(); final void g(); }\n                                               ^\nMain.java:7: error: modifier protected not allowed here\n  static class B { } interface I { private int X = 1; protected void f(); final void g(); }\n                                                                     ^\nMain.java:7: error: modifier final not allowed here\n  static class B { } interface I { private int X = 1; protected void f(); final void g(); }\n                                                                                     ^\n3 errors"
+  },
+  "new B(); ## static class B { } interface I { static default void f() { } }": {
+   "javac": "Main.java:7: error: illegal combination of modifiers: static and default\n  static class B { } interface I { static default void f() { } }\n                                                       ^\n1 error"
+  },
+  "new B(); ## static class B { } interface I { default void f(); static void g(); }": {
+   "javac": "Main.java:7: error: missing method body, or declare abstract\n  static class B { } interface I { default void f(); static void g(); }\n                                                ^\nMain.java:7: error: missing method body, or declare abstract\n  static class B { } interface I { default void f(); static void g(); }\n                                                                 ^\n2 errors"
+  },
+  "new B(); ## static class B { } final interface I { }": {
+   "javac": "Main.java:7: error: illegal combination of modifiers: interface and final\n  static class B { } final interface I { }\n                           ^\n1 error"
+  },
+  "new B(); ## static class B { } abstract enum E { A } final enum F { A }": {
+   "javac": "Main.java:7: error: modifier abstract not allowed here\n  static class B { } abstract enum E { A } final enum F { A }\n                              ^\nMain.java:7: error: modifier final not allowed here\n  static class B { } abstract enum E { A } final enum F { A }\n                                                 ^\n2 errors"
+  },
+  "new B(); ## static class B { } enum E { A; private E() { } protected E(int x) { } }": {
+   "javac": "Main.java:7: error: modifier protected not allowed here\n  static class B { } enum E { A; private E() { } protected E(int x) { } }\n                                                           ^\n1 error"
+  },
+  "new B(); ## static class B { } abstract record R() { }": {
+   "javac": "Main.java:7: error: modifier abstract not allowed here\n  static class B { } abstract record R() { }\n                              ^\n1 error"
+  },
+  "new B(); ## ## class B { } protected class C { }": {
+   "javac": "Main.java:5: error: modifier protected not allowed here\nclass B { } protected class C { }\n                      ^\n1 error"
+  },
+  "new B(); ## ## class B { } final class C { } abstract class D { } final abstract class E { }": {
+   "javac": "Main.java:5: error: illegal combination of modifiers: abstract and final\nclass B { } final class C { } abstract class D { } final abstract class E { }\n                                                                  ^\n1 error"
+  },
+  "class L { } static class M { }": {
+   "javac": "Main.java:9: error: illegal start of expression\n    class L { } static class M { }\n                ^\nMain.java:11: error: class, interface, enum, or record expected\n}\n^\n2 errors"
+  },
+  "private class L { }": {
+   "javac": "Main.java:9: error: illegal start of expression\n    private class L { }\n    ^\nMain.java:11: error: class, interface, enum, or record expected\n}\n^\n2 errors"
+  },
+  "public int x = 1;": {
+   "javac": "Main.java:9: error: illegal start of expression\n    public int x = 1;\n    ^\nMain.java:11: error: class, interface, enum, or record expected\n}\n^\n2 errors"
+  },
+  "static int x = 1;": {
+   "javac": "Main.java:9: error: illegal start of expression\n    static int x = 1;\n    ^\nMain.java:11: error: class, interface, enum, or record expected\n}\n^\n2 errors"
+  },
+  "S s = null; ## sealed interface S { } static class A implements S { }": {
+   "javac": "Main.java:7: error: sealed, non-sealed or final modifiers expected\n  sealed interface S { } static class A implements S { }\n                                ^\n1 error"
+  },
+  "S s = null; ## sealed interface S permits A { } final static class A { }": {
+   "javac": "Main.java:7: error: invalid permits clause\n  sealed interface S permits A { } final static class A { }\n                             ^\n  (subclass A must extend sealed class)\n1 error"
+  },
+  "S s = null; ## sealed interface S { }": {
+   "javac": "Main.java:7: error: sealed class must have subclasses\n  sealed interface S { }\n         ^\n1 error"
+  },
+  "S s = null; ## ## sealed interface S permits A { } final class A implements S { } final class B implements S { }": {
+   "javac": "Main.java:5: error: class is not allowed to extend sealed class: S (as it is not listed in its 'permits' clause)\nsealed interface S permits A { } final class A implements S { } final class B implements S { }\n                                                                      ^\n1 error"
+  },
+  "S s = null; ## ## sealed abstract class S permits A { } final class A extends S { } class B extends S { }": {
+   "javac": "Main.java:5: error: class is not allowed to extend sealed class: S (as it is not listed in its 'permits' clause)\nsealed abstract class S permits A { } final class A extends S { } class B extends S { }\n                                                                  ^\n1 error"
+  },
+  "new R(1); ## record R(int x) { R { this.x = x; } }": {
+   "javac": "Main.java:7: error: cannot assign a value to final variable x\n  record R(int x) { R { this.x = x; } }\n                            ^\n1 error"
+  },
+  "new R(1); ## record R(int x) { R(String s) { } }": {
+   "javac": "Main.java:7: error: constructor is not canonical, so its first statement must invoke another constructor of class R\n  record R(int x) { R(String s) { } }\n                    ^\n1 error"
+  },
+  "new R(1); ## record R(int x) { R(int x) { } }": {
+   "javac": "Main.java:7: error: variable x might not have been initialized\n  record R(int x) { R(int x) { } }\n                               ^\n1 error"
+  },
+  "new R(1); ## record R(int x) { R(int x) throws Exception { this.x = x; } }": {
+   "javac": "Main.java:7: error: invalid canonical constructor in record R\n  record R(int x) { R(int x) throws Exception { this.x = x; } }\n                    ^\n  (throws clause not allowed for canonical constructor)\n1 error"
+  },
+  "new R(1); ## record R(int x) { public String x() { return \"\"; } }": {
+   "javac": "Main.java:7: error: invalid accessor method in record R\n  record R(int x) { public String x() { return \"\"; } }\n                                  ^\n  (return type of accessor method x() must match the type of record component x)\n1 error"
+  },
+  "new R(1); ## record R(int x) { int x() { return x; } }": {
+   "javac": "Main.java:7: error: invalid accessor method in record R\n  record R(int x) { int x() { return x; } }\n                        ^\n  (accessor method must be public)\n1 error"
+  },
+  "new R(1); ## record R(int x) extends Object { }": {
+   "javac": "Main.java:7: error: '{' expected\n  record R(int x) extends Object { }\n                 ^\n1 error"
+  },
+  "new R(1); ## record R(int x) { { System.out.println(); } }": {
+   "javac": "Main.java:7: error: instance initializers not allowed in records\n  record R(int x) { { System.out.println(); } }\n                    ^\n1 error"
+  },
+  "new R(1); ## record R(int x) { void f() { x = 5; } }": {
+   "javac": "Main.java:7: error: cannot assign a value to final variable x\n  record R(int x) { void f() { x = 5; } }\n                               ^\n1 error"
+  },
+  "new R(1); ## record R(int x) { private R { } }": {
+   "javac": "Main.java:7: error: invalid canonical constructor in record R\n  record R(int x) { private R { } }\n                            ^\n  (attempting to assign stronger access privileges; was package)\n1 error"
+  },
+  "new R(1); ## public record R(int x) { R { } }": {
+   "javac": "Main.java:7: error: invalid canonical constructor in record R\n  public record R(int x) { R { } }\n                           ^\n  (attempting to assign stronger access privileges; was public)\n1 error"
+  },
+  "new R(1, 2); ## record R(int x, int x) { }": {
+   "javac": "Main.java:7: error: record component x is already defined in record R\n  record R(int x, int x) { }\n                      ^\nMain.java:7: error: method x() is already defined in record R\n  record R(int x, int x) { }\n           ^\n2 errors"
+  },
+  "int y = switch (args.length) { case 1 -> 1; default -> { System.out.println(); } };": {
+   "javac": "Main.java:9: error: switch rule completes without providing a value\n    int y = switch (args.length) { case 1 -> 1; default -> { System.out.println(); } };\n                                                                                   ^\n  (switch rules in switch expressions must either provide a value or throw)\n1 error"
+  },
+  "int y = switch (args.length) { case 1 -> 1; default -> { if (args.length > 3) yield 2; } };": {
+   "javac": "Main.java:9: error: switch rule completes without providing a value\n    int y = switch (args.length) { case 1 -> 1; default -> { if (args.length > 3) yield 2; } };\n                                                                                           ^\n  (switch rules in switch expressions must either provide a value or throw)\n1 error"
+  },
+  "int y = switch (args.length) { case 1: yield 1; default: System.out.println(); };": {
+   "javac": "Main.java:9: error: switch expression completes without providing a value\n    int y = switch (args.length) { case 1: yield 1; default: System.out.println(); };\n                                                                                   ^\n  (switch expressions must either provide a value or throw for all possible input values)\n1 error"
+  },
+  "int y = switch (args.length) { case 1: yield 1; case 2: break; default: yield 3; };": {
+   "javac": "Main.java:9: error: attempt to break out of a switch expression\n    int y = switch (args.length) { case 1: yield 1; case 2: break; default: yield 3; };\n                                                            ^\n1 error"
+  },
+  "int y = switch (args.length) { case 1 -> { return; } default -> 2; };": {
+   "javac": "Main.java:9: error: attempt to return out of a switch expression\n    int y = switch (args.length) { case 1 -> { return; } default -> 2; };\n                                               ^\n1 error"
+  },
+  "int y = switch (args.length) { case 1 -> System.out.println(); default -> 2; };": {
+   "javac": "Main.java:9: error: incompatible types: bad type in switch expression\n    int y = switch (args.length) { case 1 -> System.out.println(); default -> 2; };\n                                                               ^\n    void cannot be converted to int\n1 error"
+  },
+  "int y = switch (args.length) { };": {
+   "javac": "Main.java:9: error: switch expression does not have any case clauses\n    int y = switch (args.length) { };\n            ^\n1 error"
+  },
+  "for (int i = 0; i < 3; i++) { int y = switch (i) { case 1 -> { continue; } default -> 2; }; }": {
+   "javac": "Main.java:9: error: attempt to continue out of a switch expression\n    for (int i = 0; i < 3; i++) { int y = switch (i) { case 1 -> { continue; } default -> 2; }; }\n                                                                   ^\n1 error"
+  },
+  "Object o = \"a\"; if (o instanceof List<String> l) { }": {
+   "javac": "Main.java:9: error: Object cannot be safely cast to List<String>\n    Object o = \"a\"; if (o instanceof List<String> l) { }\n                        ^\n1 error"
+  },
+  "f(1); ## static <T> void f(T t) { boolean b = t instanceof String; Object o = t; if (o instanceof T u) { } }": {
+   "javac": "Main.java:7: error: Object cannot be safely cast to T\n  static <T> void f(T t) { boolean b = t instanceof String; Object o = t; if (o instanceof T u) { } }\n                                                                              ^\n  where T is a type-variable:\n    T extends Object declared in method <T>f(T)\n1 error"
+  },
+  "Integer i = 5; if (i instanceof String j) { }": {
+   "javac": "Main.java:9: error: incompatible types: Integer cannot be converted to String\n    Integer i = 5; if (i instanceof String j) { }\n                       ^\n1 error"
+  },
+  "synchronized (args.length) { }": {
+   "javac": "Main.java:9: error: unexpected type\n    synchronized (args.length) { }\n    ^\n  required: reference\n  found:    int\n1 error"
+  },
+  "synchronized (null) { }": {
+   "javac": "Main.java:9: error: unexpected type\n    synchronized (null) { }\n    ^\n  required: reference\n  found:    <null>\n1 error"
+  },
+  "class A { } class B extends A { void f() { } } A a = new B(); a.f();": {
+   "javac": "Main.java:9: error: cannot find symbol\n    class A { } class B extends A { void f() { } } A a = new B(); a.f();\n                                                                   ^\n  symbol:   method f()\n  location: variable a of type A\n1 error"
+  },
+  "new B(); ## static class A { int f() { return 1; } int g() { return 1; } } static class B extends A { String f() { return \"\"; } String g() { return \"\"; } }": {
+   "javac": "Main.java:7: error: f() in B cannot override f() in A\n  static class A { int f() { return 1; } int g() { return 1; } } static class B extends A { String f() { return \"\"; } String g() { return \"\"; } }\n                                                                                                   ^\n  return type String is not compatible with int\nMain.java:7: error: g() in B cannot override g() in A\n  static class A { int f() { return 1; } int g() { return 1; } } static class B extends A { String f() { return \"\"; } String g() { return \"\"; } }\n                                                                                                                             ^\n  return type String is not compatible with int\n2 errors"
+  },
+  "Lst<String> x = null; ## static Strin f() { Strng s; return null; } static Foo y; ## class Z extends Zed { Bar b; void m() { Baz z; } }": {
+   "javac": "Main.java:5: error: cannot find symbol\nclass Z extends Zed { Bar b; void m() { Baz z; } }\n                ^\n  symbol: class Zed\nMain.java:5: error: cannot find symbol\nclass Z extends Zed { Bar b; void m() { Baz z; } }\n                      ^\n  symbol:   class Bar\n  location: class Z\nMain.java:7: error: cannot find symbol\n  static Strin f() { Strng s; return null; } static Foo y;\n         ^\n  symbol:   class Strin\n  location: class Main\nMain.java:7: error: cannot find symbol\n  static Strin f() { Strng s; return null; } static Foo y;\n                                                    ^\n  symbol:   class Foo\n  location: class Main\nMain.java:5: error: cannot find symbol\nclass Z extends Zed { Bar b; void m() { Baz z; } }\n                                        ^\n  symbol:   class Baz\n  location: class Z\nMain.java:7: error: cannot find symbol\n  static Strin f() { Strng s; return null; } static Foo y;\n                     ^\n  symbol:   class Strng\n  location: class Main\nMain.java:9: error: cannot find symbol\n    Lst<String> x = null;\n    ^\n  symbol:   class Lst\n  location: class Main\n7 errors"
+  },
+  "new B(); ## interface I { int x; int y = 2; }": {
+   "javac": "Main.java:7: error: = expected\n  interface I { int x; int y = 2; }\n                     ^\n1 error"
+  },
+  "new B(); ## static class B { interface J { int x, y = 2; } }": {
+   "javac": "Main.java:7: error: = expected\n  static class B { interface J { int x, y = 2; } }\n                                      ^\n1 error"
+  },
+  "new Main().f(); ## final int x = 1; int y; void f() { this.x = 5; x = 5; x++; this.x++; x += 1; }": {
+   "javac": "Main.java:7: error: cannot assign a value to final variable x\n  final int x = 1; int y; void f() { this.x = 5; x = 5; x++; this.x++; x += 1; }\n                                         ^\nMain.java:7: error: cannot assign a value to final variable x\n  final int x = 1; int y; void f() { this.x = 5; x = 5; x++; this.x++; x += 1; }\n                                                 ^\nMain.java:7: error: cannot assign a value to final variable x\n  final int x = 1; int y; void f() { this.x = 5; x = 5; x++; this.x++; x += 1; }\n                                                        ^\nMain.java:7: error: cannot assign a value to final variable x\n  final int x = 1; int y; void f() { this.x = 5; x = 5; x++; this.x++; x += 1; }\n                                                                 ^\nMain.java:7: error: cannot assign a value to final variable x\n  final int x = 1; int y; void f() { this.x = 5; x = 5; x++; this.x++; x += 1; }\n                                                                       ^\n5 errors"
+  },
+  "new P(1).x = 5; P p = new P(1); p.x = 6; ## static class P { final int x; P(int x) { this.x = x; } }": {
+   "javac": "Main.java:9: error: cannot assign a value to final variable x\n    new P(1).x = 5; P p = new P(1); p.x = 6;\n            ^\nMain.java:9: error: cannot assign a value to final variable x\n    new P(1).x = 5; P p = new P(1); p.x = 6;\n                                     ^\n2 errors"
+  },
+  "new B(); ## static class B { P<Q> p; } static class P<T extends Comparable<T>> { } static class Q implements Comparable { public int compareTo(Object o) { return 0; } }": {
+   "javac": "Main.java:7: error: type argument Q is not within bounds of type-variable T\n  static class B { P<Q> p; } static class P<T extends Comparable<T>> { } static class Q implements Comparable { public int compareTo(Object o) { return 0; } }\n                     ^\n  where T is a type-variable:\n    T extends Comparable<T> declared in class P\n1 error"
+  },
+  "final var x = 1, y = 2;": {
+   "javac": "Main.java:9: error: 'var' is not allowed in a compound declaration\n    final var x = 1, y = 2;\n          ^\n1 error"
+  },
+  "for (var i = 0, j = 1; i < j; i++) { }": {
+   "javac": "Main.java:9: error: 'var' is not allowed in a compound declaration\n    for (var i = 0, j = 1; i < j; i++) { }\n         ^\n1 error"
+  },
+  "String s = new String<>(\"a\");": {
+   "javac": "Main.java:9: error: cannot infer type arguments for String\n    String s = new String<>(\"a\");\n                         ^\n  reason: cannot use '<>' with non-generic class String\n1 error"
+  },
+  "new B(); ## static class B extends A { public Strin f; Lst<String> g(Foo a) { return new Bar(); } static class C { Zip z; void m() { Zap q; } } } static class A { Zog z; Object o = new Zug(); }": {
+   "javac": "Main.java:7: error: cannot find symbol\n  static class B extends A { public Strin f; Lst<String> g(Foo a) { return new Bar(); } static class C { Zip z; void m() { Zap q; } } } static class A { Zog z; Object o = new Zug(); }\n                                    ^\n  symbol:   class Strin\n  location: class B\nMain.java:7: error: cannot find symbol\n  static class B extends A { public Strin f; Lst<String> g(Foo a) { return new Bar(); } static class C { Zip z; void m() { Zap q; } } } static class A { Zog z; Object o = new Zug(); }\n                                                           ^\n  symbol:   class Foo\n  location: class B\nMain.java:7: error: cannot find symbol\n  static class B extends A { public Strin f; Lst<String> g(Foo a) { return new Bar(); } static class C { Zip z; void m() { Zap q; } } } static class A { Zog z; Object o = new Zug(); }\n                                             ^\n  symbol:   class Lst\n  location: class B\nMain.java:7: error: cannot find symbol\n  static class B extends A { public Strin f; Lst<String> g(Foo a) { return new Bar(); } static class C { Zip z; void m() { Zap q; } } } static class A { Zog z; Object o = new Zug(); }\n                                                                                                                                                         ^\n  symbol:   class Zog\n  location: class A\nMain.java:7: error: cannot find symbol\n  static class B extends A { public Strin f; Lst<String> g(Foo a) { return new Bar(); } static class C { Zip z; void m() { Zap q; } } } static class A { Zog z; Object o = new Zug(); }\n                                                                                                         ^\n  symbol:   class Zip\n  location: class C\nMain.java:7: error: cannot find symbol\n  static class B extends A { public Strin f; Lst<String> g(Foo a) { return new Bar(); } static class C { Zip z; void m() { Zap q; } } } static class A { Zog z; Object o = new Zug(); }\n                                                                                                                                                                               ^\n  symbol:   class Zug\n  location: class A\nMain.java:7: error: cannot find symbol\n  static class B extends A { public Strin f; Lst<String> g(Foo a) { return new Bar(); } static class C { Zip z; void m() { Zap q; } } } static class A { Zog z; Object o = new Zug(); }\n                                                                               ^\n  symbol:   class Bar\n  location: class B\nMain.java:7: error: cannot find symbol\n  static class B extends A { public Strin f; Lst<String> g(Foo a) { return new Bar(); } static class C { Zip z; void m() { Zap q; } } } static class A { Zog z; Object o = new Zug(); }\n                                                                                                                           ^\n  symbol:   class Zap\n  location: class C\n8 errors"
+  },
+  "new Main().g(); ## Zoo z; static class C extends Zed { Zip z; static class D { Zop p; } void m() { Zap q; } } Zebra w; Object g() { return new Zurg(); }": {
+   "javac": "Main.java:7: error: cannot find symbol\n  Zoo z; static class C extends Zed { Zip z; static class D { Zop p; } void m() { Zap q; } } Zebra w; Object g() { return new Zurg(); }\n  ^\n  symbol:   class Zoo\n  location: class Main\nMain.java:7: error: cannot find symbol\n  Zoo z; static class C extends Zed { Zip z; static class D { Zop p; } void m() { Zap q; } } Zebra w; Object g() { return new Zurg(); }\n                                                                                             ^\n  symbol:   class Zebra\n  location: class Main\nMain.java:7: error: cannot find symbol\n  Zoo z; static class C extends Zed { Zip z; static class D { Zop p; } void m() { Zap q; } } Zebra w; Object g() { return new Zurg(); }\n                                ^\n  symbol:   class Zed\n  location: class Main\nMain.java:7: error: cannot find symbol\n  Zoo z; static class C extends Zed { Zip z; static class D { Zop p; } void m() { Zap q; } } Zebra w; Object g() { return new Zurg(); }\n                                      ^\n  symbol:   class Zip\n  location: class C\nMain.java:7: error: cannot find symbol\n  Zoo z; static class C extends Zed { Zip z; static class D { Zop p; } void m() { Zap q; } } Zebra w; Object g() { return new Zurg(); }\n                                                              ^\n  symbol:   class Zop\n  location: class D\nMain.java:7: error: cannot find symbol\n  Zoo z; static class C extends Zed { Zip z; static class D { Zop p; } void m() { Zap q; } } Zebra w; Object g() { return new Zurg(); }\n                                                                                  ^\n  symbol:   class Zap\n  location: class C\nMain.java:7: error: cannot find symbol\n  Zoo z; static class C extends Zed { Zip z; static class D { Zop p; } void m() { Zap q; } } Zebra w; Object g() { return new Zurg(); }\n                                                                                                                              ^\n  symbol:   class Zurg\n  location: class Main\n7 errors"
+  },
+  "new Main().g(); ## static class C { void m() { int x = \"\"; } } static class A extends B { int a = \"\"; } static class B { int b = \"\"; } Object g() { return 1 + null; }": {
+   "javac": "Main.java:7: error: incompatible types: String cannot be converted to int\n  static class C { void m() { int x = \"\"; } } static class A extends B { int a = \"\"; } static class B { int b = \"\"; } Object g() { return 1 + null; }\n                                      ^\nMain.java:7: error: incompatible types: String cannot be converted to int\n  static class C { void m() { int x = \"\"; } } static class A extends B { int a = \"\"; } static class B { int b = \"\"; } Object g() { return 1 + null; }\n                                                                                                                ^\nMain.java:7: error: incompatible types: String cannot be converted to int\n  static class C { void m() { int x = \"\"; } } static class A extends B { int a = \"\"; } static class B { int b = \"\"; } Object g() { return 1 + null; }\n                                                                                 ^\nMain.java:7: error: bad operand types for binary operator '+'\n  static class C { void m() { int x = \"\"; } } static class A extends B { int a = \"\"; } static class B { int b = \"\"; } Object g() { return 1 + null; }\n                                                                                                                                            ^\n  first type:  int\n  second type: <null>\n4 errors"
+  },
+  "new B(); ## static class B { @Overide public String toString() { return \"\"; } @Override void g() { int x = \"\"; } Zop z; @Zap int w; }": {
+   "javac": "Main.java:7: error: cannot find symbol\n  static class B { @Overide public String toString() { return \"\"; } @Override void g() { int x = \"\"; } Zop z; @Zap int w; }\n                                                                                                       ^\n  symbol:   class Zop\n  location: class B\nMain.java:7: error: cannot find symbol\n  static class B { @Overide public String toString() { return \"\"; } @Override void g() { int x = \"\"; } Zop z; @Zap int w; }\n                    ^\n  symbol:   class Overide\n  location: class B\nMain.java:7: error: cannot find symbol\n  static class B { @Overide public String toString() { return \"\"; } @Override void g() { int x = \"\"; } Zop z; @Zap int w; }\n                                                                                                               ^\n  symbol:   class Zap\n  location: class B\nMain.java:7: error: method does not override or implement a method from a supertype\n  static class B { @Overide public String toString() { return \"\"; } @Override void g() { int x = \"\"; } Zop z; @Zap int w; }\n                                                                    ^\nMain.java:7: error: incompatible types: String cannot be converted to int\n  static class B { @Overide public String toString() { return \"\"; } @Override void g() { int x = \"\"; } Zop z; @Zap int w; }\n                                                                                                 ^\n5 errors"
+  },
+  "new B(); ## static class A { void f() { } } static class B extends A { private void f() { } private Strin g; abstract void h(); public public int x; }": {
+   "javac": "Main.java:7: error: repeated modifier\n  static class A { void f() { } } static class B extends A { private void f() { } private Strin g; abstract void h(); public public int x; }\n                                                                                                                             ^\n1 error"
+  },
+  "new B(); ## static class A { void f() { } } static class B extends A { private void f() { } abstract void h(); }": {
+   "javac": "Main.java:7: error: B is not abstract and does not override abstract method h() in B\n  static class A { void f() { } } static class B extends A { private void f() { } abstract void h(); }\n                                         ^\nMain.java:7: error: f() in B cannot override f() in A\n  static class A { void f() { } } static class B extends A { private void f() { } abstract void h(); }\n                                                                          ^\n  attempting to assign weaker access privileges; was package\n2 errors"
+  },
+  "Object o = switch (args.length) { case 1 -> throw new RuntimeException(); default -> throw new IllegalStateException(); };": {
+   "javac": "Main.java:9: error: switch expression does not have any result expressions\n    Object o = switch (args.length) { case 1 -> throw new RuntimeException(); default -> throw new IllegalStateException(); };\n               ^\n1 error"
+  },
+  "int y = switch (args.length) { case 1 -> \"a\"; default -> 2; };": {
+   "javac": "Main.java:9: error: incompatible types: bad type in switch expression\n    int y = switch (args.length) { case 1 -> \"a\"; default -> 2; };\n                                             ^\n    String cannot be converted to int\n1 error"
+  },
+  "int y = switch (args.length) { case 1 -> 1.5; default -> 2; };": {
+   "javac": "Main.java:9: error: incompatible types: bad type in switch expression\n    int y = switch (args.length) { case 1 -> 1.5; default -> 2; };\n                                             ^\n    possible lossy conversion from double to int\n1 error"
+  },
+  "String s = switch (args.length) { case 1 -> { yield 5; } default -> \"b\"; };": {
+   "javac": "Main.java:9: error: incompatible types: bad type in switch expression\n    String s = switch (args.length) { case 1 -> { yield 5; } default -> \"b\"; };\n                                                        ^\n    int cannot be converted to String\n1 error"
+  },
+  "yield 5;": {
+   "javac": "Main.java:9: error: yield outside of switch expression\n    yield 5;\n    ^\n1 error"
+  },
+  "switch (args.length) { case 0 -> { yield 5; } default -> { } }": {
+   "javac": "Main.java:9: error: yield outside of switch expression\n    switch (args.length) { case 0 -> { yield 5; } default -> { } }\n                                       ^\n1 error"
+  },
+  "Supplier<Integer> s = () -> System.out.println();": {
+   "javac": "Main.java:9: error: incompatible types: bad return type in lambda expression\n    Supplier<Integer> s = () -> System.out.println();\n                                                  ^\n    void cannot be converted to Integer\n1 error"
+  },
+  "Comparator<String> c = new Comparator<>() { int n; void helper() { } public int compare(String a, String b) { return 0; } };": {
+   "javac": "Main.java:9: error: method does not override or implement a method from a supertype\n    Comparator<String> c = new Comparator<>() { int n; void helper() { } public int compare(String a, String b) { return 0; } };\n                                                            ^\n  (due to <>, every non-private method declared in this anonymous class must override or implement a method from a supertype)\n1 error"
+  },
+  "new B(); ## interface I { void f(); } interface J extends I { int f(); } static class B { }": {
+   "javac": "Main.java:7: error: f() in J clashes with f() in I\n  interface I { void f(); } interface J extends I { int f(); } static class B { }\n                                                        ^\n  return type int is not compatible with void\n1 error"
+  },
+  "new B(); ## static class A { static int f() { return 1; } } static class B extends A { static String f() { return \"\"; } }": {
+   "javac": "Main.java:7: error: f() in B cannot hide f() in A\n  static class A { static int f() { return 1; } } static class B extends A { static String f() { return \"\"; } }\n                                                                                           ^\n  return type String is not compatible with int\n1 error"
+  },
+  "new B(); ## static class A { public static int f() { return 1; } } static class B extends A { static int f() { return 2; } }": {
+   "javac": "Main.java:7: error: f() in B cannot override f() in A\n  static class A { public static int f() { return 1; } } static class B extends A { static int f() { return 2; } }\n                                                                                               ^\n  attempting to assign weaker access privileges; was public\n1 error"
+  },
+  "new B(); ## static class A { static final int f() { return 1; } } static class B extends A { static int f() { return 2; } }": {
+   "javac": "Main.java:7: error: f() in B cannot override f() in A\n  static class A { static final int f() { return 1; } } static class B extends A { static int f() { return 2; } }\n                                                                                              ^\n  overridden method is static,final\n1 error"
+  },
+  "new B(); ## static class B implements Foo { @Override public void x() { } }": {
+   "javac": "Main.java:7: error: cannot find symbol\n  static class B implements Foo { @Override public void x() { } }\n                            ^\n  symbol:   class Foo\n  location: class Main\nMain.java:7: error: method does not override or implement a method from a supertype\n  static class B implements Foo { @Override public void x() { } }\n                                  ^\n2 errors"
+  },
+  "new B(); ## static class B implements AutoCloseable { @Override public void close() { } } static class C implements java.io.Closeable { @Override public void close() throws Exception { } }": {
+   "javac": "Main.java:7: error: close() in C cannot implement close() in Closeable\n  static class B implements AutoCloseable { @Override public void close() { } } static class C implements java.io.Closeable { @Override public void close() throws Exception { } }\n                                                                                                                                                    ^\n  overridden method does not throw Exception\n1 error"
+  },
+  "System.out.println(f(new A())); ## sealed interface S permits A, B { } record A() implements S { } record B() implements S { } static int f(S s) { return switch (s) { case A a -> 1; }; }": {
+   "javac": "Main.java:7: error: the switch expression does not cover all possible input values\n  sealed interface S permits A, B { } record A() implements S { } record B() implements S { } static int f(S s) { return switch (s) { case A a -> 1; }; }\n                                                                                                                         ^\n1 error"
+  },
+  "System.out.println(f(new C())); ## sealed interface S { } sealed interface A extends S { } record C() implements A { } record B() implements S { } static void f(S s) { switch (s) { case C a -> System.out.println(1); } }": {
+   "javac": "Main.java:9: error: 'void' type not allowed here\n    System.out.println(f(new C()));\n                        ^\n1 error"
+  },
+  "new B(); ## static non-sealed class B { }": {
+   "javac": "Main.java:7: error: non-sealed modifier not allowed here\n  static non-sealed class B { }\n                    ^\n  (class B does not have any sealed supertypes)\n1 error"
+  },
+  "S s = new S() { }; ## sealed interface S { } record A() implements S { }": {
+   "javac": "Main.java:9: error: anonymous classes must not extend sealed classes\n    S s = new S() { };\n                  ^\n1 error"
+  },
+  "class L implements S { } ## sealed interface S { } record A() implements S { }": {
+   "javac": "Main.java:9: error: local classes must not extend sealed classes\n    class L implements S { }\n    ^\n1 error"
+  },
+  "new B(); ## static class A { void f() { } } static class B extends A { @Override final public void f() { } @Override public boolean equals(Object o) { return false; } @Override public int hashcode() { return 1; } }": {
+   "javac": "Main.java:7: error: method does not override or implement a method from a supertype\n  static class A { void f() { } } static class B extends A { @Override final public void f() { } @Override public boolean equals(Object o) { return false; } @Override public int hashcode() { return 1; } }\n                                                                                                                                                             ^\n1 error"
+  },
+  "new B(); ## static class G { void f(List<String> t) { } } static class B extends G { @Override void f(List s) { } } static class C extends G { @Override void f(List<Integer> s) { } }": {
+   "javac": "Main.java:7: error: name clash: f(List<Integer>) in C and f(List<String>) in G have the same erasure, yet neither overrides the other\n  static class G { void f(List<String> t) { } } static class B extends G { @Override void f(List s) { } } static class C extends G { @Override void f(List<Integer> s) { } }\n                                                                                                                                                    ^\nMain.java:7: error: method does not override or implement a method from a supertype\n  static class G { void f(List<String> t) { } } static class B extends G { @Override void f(List s) { } } static class C extends G { @Override void f(List<Integer> s) { } }\n                                                                                                                                     ^\n2 errors"
+  },
+  "int x = 5; @Overide int y = 6; @Override int z = 7;": {
+   "javac": "Main.java:9: error: cannot find symbol\n    int x = 5; @Overide int y = 6; @Override int z = 7;\n                ^\n  symbol:   class Overide\n  location: class Main\nMain.java:9: error: annotation interface not applicable to this kind of declaration\n    int x = 5; @Overide int y = 6; @Override int z = 7;\n                                   ^\n2 errors"
+  },
+  "f(1); ## static void f(@NotNull int x) { }": {
+   "javac": "Main.java:7: error: cannot find symbol\n  static void f(@NotNull int x) { }\n                 ^\n  symbol:   class NotNull\n  location: class Main\n1 error"
+  },
+  "Map<String, Integer> m = new HashMap<String>();": {
+   "javac": "Main.java:9: error: wrong number of type arguments; required 2\n    Map<String, Integer> m = new HashMap<String>();\n                                        ^\n1 error"
+  },
+  "Class<String, String> c; Optional<int[]> o; Collector<String, ?, List<String>> q = Collectors.toList(); Iterable<String> it; Map.Entry<String, List<Integer>> en; BiFunction<Integer, Integer, Integer> bf; Comparable<String> cs;": {
+   "javac": "Main.java:9: error: wrong number of type arguments; required 1\n    Class<String, String> c; Optional<int[]> o; Collector<String, ?, List<String>> q = Collectors.toList(); Iterable<String> it; Map.Entry<String, List<Integer>> en; BiFunction<Integer, Integer, Integer> bf; Comparable<String> cs;\n         ^\n1 error"
+  },
+  "new B(); ## static class B extends Zed1 { Zip1 z; static class E extends Zed3 { Zip3 k; } } static class A extends Zed2 { Zip2 z; } static class D extends B { Zip4 r; }": {
+   "javac": "Main.java:7: error: cannot find symbol\n  static class B extends Zed1 { Zip1 z; static class E extends Zed3 { Zip3 k; } } static class A extends Zed2 { Zip2 z; } static class D extends B { Zip4 r; }\n                         ^\n  symbol:   class Zed1\n  location: class Main\nMain.java:7: error: cannot find symbol\n  static class B extends Zed1 { Zip1 z; static class E extends Zed3 { Zip3 k; } } static class A extends Zed2 { Zip2 z; } static class D extends B { Zip4 r; }\n                                ^\n  symbol:   class Zip1\n  location: class B\nMain.java:7: error: cannot find symbol\n  static class B extends Zed1 { Zip1 z; static class E extends Zed3 { Zip3 k; } } static class A extends Zed2 { Zip2 z; } static class D extends B { Zip4 r; }\n                                                               ^\n  symbol:   class Zed3\n  location: class B\nMain.java:7: error: cannot find symbol\n  static class B extends Zed1 { Zip1 z; static class E extends Zed3 { Zip3 k; } } static class A extends Zed2 { Zip2 z; } static class D extends B { Zip4 r; }\n                                                                      ^\n  symbol:   class Zip3\n  location: class E\nMain.java:7: error: cannot find symbol\n  static class B extends Zed1 { Zip1 z; static class E extends Zed3 { Zip3 k; } } static class A extends Zed2 { Zip2 z; } static class D extends B { Zip4 r; }\n                                                                                                         ^\n  symbol:   class Zed2\n  location: class Main\nMain.java:7: error: cannot find symbol\n  static class B extends Zed1 { Zip1 z; static class E extends Zed3 { Zip3 k; } } static class A extends Zed2 { Zip2 z; } static class D extends B { Zip4 r; }\n                                                                                                                ^\n  symbol:   class Zip2\n  location: class A\nMain.java:7: error: cannot find symbol\n  static class B extends Zed1 { Zip1 z; static class E extends Zed3 { Zip3 k; } } static class A extends Zed2 { Zip2 z; } static class D extends B { Zip4 r; }\n                                                                                                                                                     ^\n  symbol:   class Zip4\n  location: class D\n7 errors"
+  },
+  "new B(); ## Zip0 a; ## class B extends Zed1 { Zip1 z; static class E extends Zed3 { Zip3 k; } } class A extends Zed2 { Zip2 z; }": {
+   "javac": "Main.java:5: error: cannot find symbol\nclass B extends Zed1 { Zip1 z; static class E extends Zed3 { Zip3 k; } } class A extends Zed2 { Zip2 z; }\n                ^\n  symbol: class Zed1\nMain.java:5: error: cannot find symbol\nclass B extends Zed1 { Zip1 z; static class E extends Zed3 { Zip3 k; } } class A extends Zed2 { Zip2 z; }\n                       ^\n  symbol:   class Zip1\n  location: class B\nMain.java:5: error: cannot find symbol\nclass B extends Zed1 { Zip1 z; static class E extends Zed3 { Zip3 k; } } class A extends Zed2 { Zip2 z; }\n                                                      ^\n  symbol:   class Zed3\n  location: class B\nMain.java:5: error: cannot find symbol\nclass B extends Zed1 { Zip1 z; static class E extends Zed3 { Zip3 k; } } class A extends Zed2 { Zip2 z; }\n                                                             ^\n  symbol:   class Zip3\n  location: class E\nMain.java:5: error: cannot find symbol\nclass B extends Zed1 { Zip1 z; static class E extends Zed3 { Zip3 k; } } class A extends Zed2 { Zip2 z; }\n                                                                                         ^\n  symbol: class Zed2\nMain.java:5: error: cannot find symbol\nclass B extends Zed1 { Zip1 z; static class E extends Zed3 { Zip3 k; } } class A extends Zed2 { Zip2 z; }\n                                                                                                ^\n  symbol:   class Zip2\n  location: class A\nMain.java:7: error: cannot find symbol\n  Zip0 a;\n  ^\n  symbol:   class Zip0\n  location: class Main\n7 errors"
+  },
+  "new B(); ## Zip0 a; static class F extends C { Zip5 f; } ## class B extends A { Zip1 z; static class E extends Zed3 { Zip3 k; } } class A extends Zed2 { Zip2 z; } class C extends Zed6 { Zip6 g; }": {
+   "javac": "Main.java:5: error: cannot find symbol\nclass B extends A { Zip1 z; static class E extends Zed3 { Zip3 k; } } class A extends Zed2 { Zip2 z; } class C extends Zed6 { Zip6 g; }\n                                                                                      ^\n  symbol: class Zed2\nMain.java:5: error: cannot find symbol\nclass B extends A { Zip1 z; static class E extends Zed3 { Zip3 k; } } class A extends Zed2 { Zip2 z; } class C extends Zed6 { Zip6 g; }\n                    ^\n  symbol:   class Zip1\n  location: class B\nMain.java:5: error: cannot find symbol\nclass B extends A { Zip1 z; static class E extends Zed3 { Zip3 k; } } class A extends Zed2 { Zip2 z; } class C extends Zed6 { Zip6 g; }\n                                                                                             ^\n  symbol:   class Zip2\n  location: class A\nMain.java:5: error: cannot find symbol\nclass B extends A { Zip1 z; static class E extends Zed3 { Zip3 k; } } class A extends Zed2 { Zip2 z; } class C extends Zed6 { Zip6 g; }\n                                                   ^\n  symbol:   class Zed3\n  location: class B\nMain.java:5: error: cannot find symbol\nclass B extends A { Zip1 z; static class E extends Zed3 { Zip3 k; } } class A extends Zed2 { Zip2 z; } class C extends Zed6 { Zip6 g; }\n                                                          ^\n  symbol:   class Zip3\n  location: class E\nMain.java:5: error: cannot find symbol\nclass B extends A { Zip1 z; static class E extends Zed3 { Zip3 k; } } class A extends Zed2 { Zip2 z; } class C extends Zed6 { Zip6 g; }\n                                                                                                                       ^\n  symbol: class Zed6\nMain.java:5: error: cannot find symbol\nclass B extends A { Zip1 z; static class E extends Zed3 { Zip3 k; } } class A extends Zed2 { Zip2 z; } class C extends Zed6 { Zip6 g; }\n                                                                                                                              ^\n  symbol:   class Zip6\n  location: class C\nMain.java:7: error: cannot find symbol\n  Zip0 a; static class F extends C { Zip5 f; }\n  ^\n  symbol:   class Zip0\n  location: class Main\nMain.java:7: error: cannot find symbol\n  Zip0 a; static class F extends C { Zip5 f; }\n                                     ^\n  symbol:   class Zip5\n  location: class F\n9 errors"
+  },
+  "new B(); ## int a; int a; ## private class B { Zip z; protected private int k; int k; } class B { } static class C extends Zed { }": {
+   "javac": "Main.java:5: error: modifier private not allowed here\nprivate class B { Zip z; protected private int k; int k; } class B { } static class C extends Zed { }\n        ^\nMain.java:5: error: duplicate class: B\nprivate class B { Zip z; protected private int k; int k; } class B { } static class C extends Zed { }\n                                                           ^\nMain.java:5: error: modifier static not allowed here\nprivate class B { Zip z; protected private int k; int k; } class B { } static class C extends Zed { }\n                                                                              ^\nMain.java:5: error: cannot find symbol\nprivate class B { Zip z; protected private int k; int k; } class B { } static class C extends Zed { }\n                  ^\n  symbol:   class Zip\n  location: class B\nMain.java:5: error: illegal combination of modifiers: private and protected\nprivate class B { Zip z; protected private int k; int k; } class B { } static class C extends Zed { }\n                                               ^\nMain.java:5: error: variable k is already defined in class B\nprivate class B { Zip z; protected private int k; int k; } class B { } static class C extends Zed { }\n                                                      ^\nMain.java:5: error: cannot find symbol\nprivate class B { Zip z; protected private int k; int k; } class B { } static class C extends Zed { }\n                                                                                              ^\n  symbol: class Zed\nMain.java:7: error: variable a is already defined in class Main\n  int a; int a;\n             ^\n8 errors"
+  },
+  "new B(); ## ## class B { @Foo int x; B(Zip a) throws Zap { } <T extends Zup> Zop f() { return null; } } class C<T extends Zed> extends Zod implements Zad { }": {
+   "javac": "Main.java:5: error: cannot find symbol\nclass B { @Foo int x; B(Zip a) throws Zap { } <T extends Zup> Zop f() { return null; } } class C<T extends Zed> extends Zod implements Zad { }\n                        ^\n  symbol:   class Zip\n  location: class B\nMain.java:5: error: cannot find symbol\nclass B { @Foo int x; B(Zip a) throws Zap { } <T extends Zup> Zop f() { return null; } } class C<T extends Zed> extends Zod implements Zad { }\n                                      ^\n  symbol:   class Zap\n  location: class B\nMain.java:5: error: cannot find symbol\nclass B { @Foo int x; B(Zip a) throws Zap { } <T extends Zup> Zop f() { return null; } } class C<T extends Zed> extends Zod implements Zad { }\n                                                         ^\n  symbol:   class Zup\n  location: class B\nMain.java:5: error: cannot find symbol\nclass B { @Foo int x; B(Zip a) throws Zap { } <T extends Zup> Zop f() { return null; } } class C<T extends Zed> extends Zod implements Zad { }\n                                                              ^\n  symbol:   class Zop\n  location: class B\nMain.java:5: error: cannot find symbol\nclass B { @Foo int x; B(Zip a) throws Zap { } <T extends Zup> Zop f() { return null; } } class C<T extends Zed> extends Zod implements Zad { }\n                                                                                                                        ^\n  symbol: class Zod\nMain.java:5: error: cannot find symbol\nclass B { @Foo int x; B(Zip a) throws Zap { } <T extends Zup> Zop f() { return null; } } class C<T extends Zed> extends Zod implements Zad { }\n                                                                                                                                       ^\n  symbol: class Zad\nMain.java:5: error: cannot find symbol\nclass B { @Foo int x; B(Zip a) throws Zap { } <T extends Zup> Zop f() { return null; } } class C<T extends Zed> extends Zod implements Zad { }\n                                                                                                           ^\n  symbol: class Zed\nMain.java:5: error: cannot find symbol\nclass B { @Foo int x; B(Zip a) throws Zap { } <T extends Zup> Zop f() { return null; } } class C<T extends Zed> extends Zod implements Zad { }\n           ^\n  symbol:   class Foo\n  location: class B\nMain.java:9: error: constructor B in class B cannot be applied to given types;\n    new B();\n    ^\n  required: Zip\n  found:    no arguments\n  reason: actual and formal argument lists differ in length\n9 errors"
+  },
+  "new B(); ## ## class B { List<Integer, String> x; Integer<String> f(Map<String> m) { return null; } } class A<T extends Number> { A<String> s; A<A<Integer>> t; A<List<A<String>>> u; }": {
+   "javac": "Main.java:5: error: wrong number of type arguments; required 1\nclass B { List<Integer, String> x; Integer<String> f(Map<String> m) { return null; } } class A<T extends Number> { A<String> s; A<A<Integer>> t; A<List<A<String>>> u; }\n              ^\nMain.java:5: error: wrong number of type arguments; required 2\nclass B { List<Integer, String> x; Integer<String> f(Map<String> m) { return null; } } class A<T extends Number> { A<String> s; A<A<Integer>> t; A<List<A<String>>> u; }\n                                                        ^\nMain.java:5: error: type Integer does not take parameters\nclass B { List<Integer, String> x; Integer<String> f(Map<String> m) { return null; } } class A<T extends Number> { A<String> s; A<A<Integer>> t; A<List<A<String>>> u; }\n                                          ^\nMain.java:5: error: type argument String is not within bounds of type-variable T\nclass B { List<Integer, String> x; Integer<String> f(Map<String> m) { return null; } } class A<T extends Number> { A<String> s; A<A<Integer>> t; A<List<A<String>>> u; }\n                                                                                                                     ^\n  where T is a type-variable:\n    T extends Number declared in class A\nMain.java:5: error: type argument A<Integer> is not within bounds of type-variable T\nclass B { List<Integer, String> x; Integer<String> f(Map<String> m) { return null; } } class A<T extends Number> { A<String> s; A<A<Integer>> t; A<List<A<String>>> u; }\n                                                                                                                                   ^\n  where T is a type-variable:\n    T extends Number declared in class A\nMain.java:5: error: type argument List<A<String>> is not within bounds of type-variable T\nclass B { List<Integer, String> x; Integer<String> f(Map<String> m) { return null; } } class A<T extends Number> { A<String> s; A<A<Integer>> t; A<List<A<String>>> u; }\n                                                                                                                                                       ^\n  where T is a type-variable:\n    T extends Number declared in class A\nMain.java:5: error: type argument String is not within bounds of type-variable T\nclass B { List<Integer, String> x; Integer<String> f(Map<String> m) { return null; } } class A<T extends Number> { A<String> s; A<A<Integer>> t; A<List<A<String>>> u; }\n                                                                                                                                                          ^\n  where T is a type-variable:\n    T extends Number declared in class A\n7 errors"
+  },
+  "new B(); ## ## class B extends A<String> { void f() { A<String> a = new A<String>(); List<A<Integer>> l; } } class A<T extends Number> { }": {
+   "javac": "Main.java:5: error: type argument String is not within bounds of type-variable T\nclass B extends A<String> { void f() { A<String> a = new A<String>(); List<A<Integer>> l; } } class A<T extends Number> { }\n                  ^\n  where T is a type-variable:\n    T extends Number declared in class A\nMain.java:5: error: type argument String is not within bounds of type-variable T\nclass B extends A<String> { void f() { A<String> a = new A<String>(); List<A<Integer>> l; } } class A<T extends Number> { }\n                                         ^\n  where T is a type-variable:\n    T extends Number declared in class A\nMain.java:5: error: type argument String is not within bounds of type-variable T\nclass B extends A<String> { void f() { A<String> a = new A<String>(); List<A<Integer>> l; } } class A<T extends Number> { }\n                                                           ^\n  where T is a type-variable:\n    T extends Number declared in class A\n3 errors"
+  },
+  "Runnable r = new Runnable() { };": {
+   "javac": "Main.java:9: error: <anonymous Main$1> is not abstract and does not override abstract method run() in Runnable\n    Runnable r = new Runnable() { };\n                                ^\n1 error"
+  },
+  "Runnable r = new Runnable() { public void run() { } int x; int x; void f() { int y = \"a\"; } };": {
+   "javac": "Main.java:9: error: variable x is already defined in class <anonymous Main$1>\n    Runnable r = new Runnable() { public void run() { } int x; int x; void f() { int y = \"a\"; } };\n                                                                   ^\nMain.java:9: error: incompatible types: String cannot be converted to int\n    Runnable r = new Runnable() { public void run() { } int x; int x; void f() { int y = \"a\"; } };\n                                                                                         ^\n2 errors"
+  },
+  "new B(); ## static class B<T extends Comparable<? super T>> { B<Integer> i; B<String> s; B<java.sql.Date> d; B<? extends Number> w; B<?> u; B<Object> o; }": {
+   "javac": "Main.java:7: error: type argument Object is not within bounds of type-variable T\n  static class B<T extends Comparable<? super T>> { B<Integer> i; B<String> s; B<java.sql.Date> d; B<? extends Number> w; B<?> u; B<Object> o; }\n                                                                                                                                    ^\n  where T is a type-variable:\n    T extends Comparable<? super T> declared in class B\n1 error"
+  },
+  "Runnable r = new Runnable() { public void run() { foo(); int x = y; } };": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Runnable r = new Runnable() { public void run() { foo(); int x = y; } };\n                                                      ^\n  symbol: method foo()\nMain.java:9: error: cannot find symbol\n    Runnable r = new Runnable() { public void run() { foo(); int x = y; } };\n                                                                     ^\n  symbol: variable y\n2 errors"
+  },
+  "Runnable r = new Runnable() { public void run() { } void f() { } void f() { } Foo g; };": {
+   "javac": "Main.java:9: error: method f() is already defined in class <anonymous Main$1>\n    Runnable r = new Runnable() { public void run() { } void f() { } void f() { } Foo g; };\n                                                                          ^\nMain.java:9: error: cannot find symbol\n    Runnable r = new Runnable() { public void run() { } void f() { } void f() { } Foo g; };\n                                                                                  ^\n  symbol: class Foo\n2 errors"
+  },
+  "E.A.f(); ## enum E { A { void g() { } }, B { void f() { } }; abstract void f(); }": {
+   "javac": "Main.java:7: error: <anonymous Main$E$1> is not abstract and does not override abstract method f() in E\n  enum E { A { void g() { } }, B { void f() { } }; abstract void f(); }\n           ^\n1 error"
+  },
+  "E.A.f(); ## enum E { A { void f() { h(); } }; abstract void f(); }": {
+   "javac": "Main.java:7: error: cannot find symbol\n  enum E { A { void f() { h(); } }; abstract void f(); }\n                          ^\n  symbol: method h()\n1 error"
   }
  },
  "programs": {
@@ -2589,6 +3033,162 @@
   },
   "System.out.println(new H<>(new D()).sum()); ## interface A { int a(); } interface B { int b(); } static class D implements A, B { public int a() { return 1; } public int b() { return 2; } } static class H<T extends A & B> { T t; H(T t) { this.t = t; } int sum() { B b = t; A a = t; return a.a() + b.b(); } }": {
    "stdout": "3"
+  },
+  "new B(); ## static class B { @Override public String toString() { return \"\"; } @Override public int hashCode() { return 1; } @Override protected Object clone() { return null; } }": {
+   "stdout": ""
+  },
+  "new R(1); ## record R(int x) { @Override public int x() { return x; } }": {
+   "stdout": ""
+  },
+  "Comparator<String> c = new Comparator<>() { @Override public int compare(String a, String b) { return 0; } };": {
+   "stdout": ""
+  },
+  "new B(); ## interface I { boolean equals(Object o); @Override String toString(); } static class B { }": {
+   "stdout": ""
+  },
+  "@Deprecated int x = 1; @SuppressWarnings(\"unused\") int y = 2;": {
+   "stdout": ""
+  },
+  "new B(); ## @FunctionalInterface interface I { int f(); boolean equals(Object o); default void g() { } } static class B { }": {
+   "stdout": ""
+  },
+  "Box<Integer> b = new Box<>(); Box<? extends Number> c = b; Box<? super Integer> d = b; ## static class Box<T extends Number> { }": {
+   "stdout": ""
+  },
+  "Box<Dog> b = null; ## static class Box<T extends Comparable<T>> { } static class Dog implements Comparable<Dog> { public int compareTo(Dog d) { return 0; } }": {
+   "stdout": ""
+  },
+  "new B(); ## static class A { void f() throws Exception { } } static class B extends A { void f() throws java.io.IOException, RuntimeException { } }": {
+   "stdout": ""
+  },
+  "Runnable r = () -> \"a\".length();": {
+   "stdout": ""
+  },
+  "Scanner s = new Scanner(\"a\"); try (s) { System.out.println(s.next()); }": {
+   "stdout": "a"
+  },
+  "final class L { } abstract class M { } new L();": {
+   "stdout": ""
+  },
+  "final int x = 1; System.out.println(x);": {
+   "stdout": "1"
+  },
+  "S s = null; ## sealed interface S { } final static class A implements S { } non-sealed static class B implements S { } static class C extends B { }": {
+   "stdout": ""
+  },
+  "new R(1); ## record R(int x) { R(long x) { this((int) x); } R { if (x < 0) throw new IllegalArgumentException(); } }": {
+   "stdout": ""
+  },
+  "int y = switch (args.length) { case 1 -> 1; default -> throw new RuntimeException(); }; System.out.println(y);": {
+   "stdout": "",
+   "exception": "java.lang.RuntimeException"
+  },
+  "Object o = \"a\"; List<String> l = (List<String>) o; System.out.println(o instanceof List<?>);": {
+   "stdout": "",
+   "exception": "java.lang.ClassCastException"
+  },
+  "List<String> o = null; if (o instanceof ArrayList<String> l) { }": {
+   "stdout": ""
+  },
+  "Integer i = 5; if (i instanceof Integer j) { System.out.println(j); }": {
+   "stdout": "5"
+  },
+  "synchronized (\"a\") { System.out.println(1); }": {
+   "stdout": "1"
+  },
+  "byte b = switch (args.length) { case 1 -> 5; default -> 6; }; System.out.println(b);": {
+   "stdout": "6"
+  },
+  "Comparator<String> c = new Comparator<String>() { int n; void helper() { } public int compare(String a, String b) { return 0; } }; System.out.println(c.compare(\"a\", \"b\"));": {
+   "stdout": "0"
+  },
+  "Comparator<String> c = new Comparator<>() { int n; private void helper() { } public int compare(String a, String b) { return 0; } }; System.out.println(c.compare(\"a\", \"b\"));": {
+   "stdout": "0"
+  },
+  "new B(); ## static class B { @Override protected Object clone() throws CloneNotSupportedException { return super.clone(); } @Override protected void finalize() { } }": {
+   "stdout": ""
+  },
+  "new B(); ## static class B implements Iterator<String> { @Override public boolean hasNext() { return false; } @Override public String next() { return \"\"; } @Override public void remove() { } @Override public void forEachRemaining(Consumer<? super String> c) { } }": {
+   "stdout": ""
+  },
+  "new B(); ## static class B extends Exception { @Override public String getMessage() { return \"\"; } @Override public synchronized Throwable fillInStackTrace() { return this; } @Override public Throwable getCause() { return null; } @Override public StackTraceElement[] getStackTrace() { return null; } }": {
+   "stdout": ""
+  },
+  "System.out.println(f(new A())); ## sealed interface S permits A, B { } record A() implements S { } record B() implements S { } static int f(S s) { return switch (s) { case A a -> 1; case B b -> 2; }; }": {
+   "stdout": "1"
+  },
+  "System.out.println(f(new C())); ## sealed interface S permits A, B { } sealed interface A extends S permits C { } record C() implements A { } record B() implements S { } static int f(S s) { return switch (s) { case C a -> 1; case B b -> 2; }; }": {
+   "stdout": "1"
+  },
+  "new B(); ## interface I { @Override String toString(); @Override boolean equals(Object o); } static class B { }": {
+   "stdout": ""
+  },
+  "new B(); ## static class G<T> { void f(List<T> t) { } } static class B extends G<String> { @Override void f(List<String> s) { } } static class C<U> extends G<U> { @Override void f(List<U> s) { } }": {
+   "stdout": ""
+  },
+  "new B(); ## static class B { @SafeVarargs static <T> void f(T... t) { } @SuppressWarnings(\"unchecked\") int x; @Deprecated void g() { } @Deprecated @Override public String toString() { return \"\"; } }": {
+   "stdout": ""
+  },
+  "new B(); ## enum B2 { X { @Override public String toString() { return \"x\"; } @Override int f() { return 1; } }; int f() { return 0; } } static class B { }": {
+   "stdout": ""
+  },
+  "new B(); ## @FunctionalInterface interface F<T> { T get(); boolean equals(Object o); String toString(); default void g() { } static void h() { } } static class B { }": {
+   "stdout": ""
+  },
+  "int x = 1; switch (x) { case 1: int y = switch (x) { default: switch (x) { case 1: yield 3; default: break; } yield 4; }; System.out.println(y); }": {
+   "stdout": "3"
+  },
+  "new B(); ## static class G { <T> void f(T t) { } <T extends Comparable<T>> T g(List<T> l) { return null; } } static class B extends G { @Override <U> void f(U u) { } @Override <S extends Comparable<S>> S g(List<S> l) { return null; } }": {
+   "stdout": ""
+  },
+  "new B(); ## static abstract class G<K, V> { abstract V get(K k); abstract void all(Map<K, List<V>> m); } static class B extends G<String, Integer> { @Override Integer get(String k) { return 1; } @Override void all(Map<String, List<Integer>> m) { } }": {
+   "stdout": ""
+  },
+  "new B(); ## static class B<T> implements Comparable<B<T>>, Iterable<T> { @Override public int compareTo(B<T> o) { return 0; } @Override public Iterator<T> iterator() { return null; } }": {
+   "stdout": ""
+  },
+  "List<? extends Number> l = new ArrayList<Integer>(); Map<? super Integer, ?> m = new HashMap<Number, String>(); Class<? extends Number> c = Integer.class; Comparable<Integer> k = 5;": {
+   "stdout": ""
+  },
+  "Object o = \"a\"; List<?> l = (List<?>) o; if (o instanceof Map<?, ?> m) { } List<String> s = null; if (s instanceof ArrayList<String> a) { } Collection<Integer> ci = null; boolean b = ci instanceof List<Integer>; boolean q = ci instanceof ArrayList<?>;": {
+   "stdout": "",
+   "exception": "java.lang.ClassCastException"
+  },
+  "Object o = switch (args.length) { case 0 -> \"a\"; case 1 -> 5; default -> 'c'; }; System.out.println(o); double d = switch (args.length) { case 0 -> 1; default -> 2.5; }; System.out.println(d); long n = switch (args.length) { case 0 -> 1; default -> 2; }; System.out.println(n);": {
+   "stdout": "a\n1.0\n1"
+  },
+  "Runnable r = switch (args.length) { case 0 -> () -> System.out.println(\"zero\"); default -> { yield () -> System.out.println(\"more\"); } }; r.run(); var v = switch (args.length) { case 0 -> 1; default -> 2.5; }; System.out.println(v);": {
+   "stdout": "zero\n1.0"
+  },
+  "try (AutoCloseable a = () -> System.out.println(\"closed\")) { System.out.println(\"in\"); }": {
+   "stdout": "in\nclosed"
+  },
+  "R r = new R(1); try (r; R q = new R(2)) { System.out.println(\"in\"); } ## record R(int n) implements AutoCloseable { @Override public void close() { System.out.println(\"close \" + n); } }": {
+   "stdout": "in\nclose 2\nclose 1"
+  },
+  "new B().close(); ## static class B implements AutoCloseable { public void close() throws IOException { } }": {
+   "stdout": ""
+  },
+  "new B(); ## static class A { Object f() throws Exception { return null; } } static class B extends A { @Override String f() throws IOException, RuntimeException { return \"\"; } }": {
+   "stdout": ""
+  },
+  "System.out.println(new R(3, 4)); ## record R(int x, int y) { R(int x, int y) { this.x = x; if (y > 0) this.y = y; else this.y = -y; } R(int x) { this(x, 0); } int sum() { return x + y; } static int z = 5; static R of() { return new R(0); } }": {
+   "stdout": "R[x=3, y=4]"
+  },
+  "System.out.println(new R(3)); ## record R(int x) { R { if (x < 0) throw new IllegalArgumentException(); x = x * 2; } public int x() { return x + 1; } record Q() { } }": {
+   "stdout": "R[x=6]"
+  },
+  "System.out.println(new R(3)); ## record R(int x) { static int y = 1; }": {
+   "stdout": "R[x=3]"
+  },
+  "System.out.println(new R(3)); ## record R(int x) { class Q { } }": {
+   "stdout": "R[x=3]"
+  },
+  "int y = switch (args.length) { case 0: { int z = 5; yield z; } default: throw new RuntimeException(); }; System.out.println(y); outer: for (int i = 0; i < 2; i++) { int w = switch (i) { case 0 -> { for (int j = 0; j < 5; j++) if (j == 3) break; yield 1; } default -> 2; }; System.out.println(w); if (i == 1) break outer; }": {
+   "stdout": "5\n1\n2"
+  },
+  "final class L { } abstract class K { } record P(int x) { } enum Z { A } interface W { } System.out.println(new P(1)); new L();": {
+   "stdout": "P[x=1]"
   }
  }
 }

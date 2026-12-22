@@ -534,8 +534,9 @@ export interface NewObject extends Node {
   type: ClassType;
   diamond: boolean;
   args: Expr[];
-  /** An anonymous class's body. */
+  /** An anonymous class's body, and where it is: javac points at the class there, at its `{`. */
   body?: Member[];
+  bodyRange?: Range;
 }
 
 /** `new int[3][]` (`dimExprs` [3], one more dimension) or `new int[] {1, 2}`. */

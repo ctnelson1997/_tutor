@@ -108,8 +108,16 @@ export function toAst(cst: CstNode, source: string): A.CompilationUnit {
 function recordFromMethod(m: A.MethodDecl): A.MethodDecl | A.RecordDecl {
   const r = m.result;
   if (r.kind !== 'ClassType' || r.parts.length !== 1 || r.parts[0].name !== 'record' || r.parts[0].typeArgs) return m;
-  if (m.typeParams.length || m.dims || m.throws.length || m.receiver || !m.body || m.body.statements.length) return m;
-  return { kind: 'RecordDecl', modifiers: m.modifiers, name: m.name, typeParams: [], components: m.params, interfaces: [], members: [], range: m.range };
+  if (m.typeParams.length || m.dims || m.throws.length || m.receiver || !m.body) return m;
+  // Declarations in its body are the record's: an instance field, which a record can't have (#111), a class, an initializer.
+  const members: A.Member[] = [];
+  for (const s of m.body.statements) {
+    if (s.kind === 'LocalVarDecl') members.push({ kind: 'FieldDecl', modifiers: s.modifiers, type: s.type, declarators: s.declarators, range: s.range });
+    else if (s.kind === 'LocalClassDecl') members.push(s.decl);
+    else if (s.kind === 'Block') members.push({ kind: 'Initializer', isStatic: false, body: s, range: s.range });
+    else return m;
+  }
+  return { kind: 'RecordDecl', modifiers: m.modifiers, name: m.name, typeParams: [], components: m.params, interfaces: [], members, range: m.range };
 }
 
 function rangeOf(e: CstElement | CstLocation): A.Range {
@@ -1150,6 +1158,7 @@ class Converter {
       diamond: argsOrDiamond ? has(argsOrDiamond, 'diamond') : false,
       args: args ? this.argumentList(args) : [],
       body: body ? this.classBody(body) : undefined,
+      bodyRange: body && rangeOf(body),
       range: rangeOf(n),
     };
   }

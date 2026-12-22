@@ -20,7 +20,8 @@
  *   or a call whose method declares it) must be caught or declared, and a
  *   catch clause for a checked exception the try block can't throw is an
  *   error.
- * - `break` and `continue` outside a loop or switch.
+ * - `break` and `continue` outside a loop or switch, and jumps out of a
+ *   switch expression; a switch expression that can end without a value.
  */
 
 import type * as A from '../ast/ast';
@@ -46,8 +47,8 @@ interface State {
 
 interface Jump {
   label?: string;
-  /** A loop takes break and continue; a switch break; a labeled statement break with its label. */
-  kind: 'loop' | 'switch' | 'labeled';
+  /** A loop takes break and continue; a switch break; a labeled statement break with its label; a switch expression yield, and lets nothing else out (#111). */
+  kind: 'loop' | 'switch' | 'labeled' | 'switchExpression';
   breaks: State[];
   continues: State[];
 }
@@ -119,6 +120,8 @@ class Flow {
   private initializing?: { cls: ClassSymbol; isStatic: boolean };
   /** The checked exceptions a catch parameter can rethrow (JLS §11.2.2: what its try block throws). */
   private readonly rethrows = new Map<LocalSymbol, ClassSymbol[]>();
+  /** In a record's compact constructor, which assigns no field itself (JLS §8.10.4.2). */
+  private compact = false;
   private readonly reported = new Set<string>();
 
   private readonly source: string;
@@ -162,13 +165,13 @@ class Flow {
     for (const item of c.instanceInit) afterInit = this.initializer(item, afterInit);
     this.reportUncaught = true;
     this.initializing = undefined;
-    const finals = blankFinals(false);
+    const finals = [...blankFinals(false), ...[...sym.fields.values()].filter(x => x.recordComponent)];
     for (const m of c.methods) this.method(m, undefined);
     for (const ctor of c.constructors) {
       const delegates = ctor.explicitCall?.target === 'this';
       // The default constructor has no body: what the initializers assign is all it assigns.
       const end = ctor.body ? this.method(ctor, delegates ? undefined : afterInit) : copy(afterInit);
-      if (delegates || sym.kind === 'record' || ctor.symbol.synthetic) continue;
+      if (delegates || ctor.compact || ctor.symbol.synthetic) continue;
       // A blank final field the constructor leaves unassigned.
       for (const f of finals) {
         if (end.da === 'dead' || end.da.has(f)) continue;
@@ -205,6 +208,7 @@ class Flow {
     let s: State = { da: new Set(m.params), pa: new Set() };
     if (sym.isConstructor) {
       this.initializing = { cls: sym.owner, isStatic: false };
+      this.compact = m.compact === true;
       if (m.explicitCall) {
         for (const a of m.explicitCall.args) s = this.expr(a, s);
         if (m.explicitCall.ctor) this.calls(m.explicitCall.ctor, m.explicitCall.range);
@@ -217,6 +221,7 @@ class Flow {
       this.error('missing return statement', endOf(m.body.range));
     }
     this.initializing = undefined;
+    this.compact = false;
     this.ownLocals = outerLocals;
     return end;
   }
@@ -302,18 +307,21 @@ class Flow {
       }
       case 'SwitchStmt': return this.switch_(st.switch, s, false).state;
       case 'Break': {
-        const target = this.target(st.label, false);
-        if (!target) this.error(st.label ? `undefined label: ${st.label}` : 'break outside switch or loop', st.range);
-        else target.breaks.push(copy(s));
+        const { target, crosses } = this.target(st.label, false);
+        if (crosses) this.error('attempt to break out of a switch expression', st.range, true);
+        else if (!target) this.error(st.label ? `undefined label: ${st.label}` : 'break outside switch or loop', st.range, true);
+        target?.breaks.push(copy(s));
         return dead();
       }
       case 'Continue': {
-        const target = this.target(st.label, true);
-        if (!target) this.error(st.label ? `undefined label: ${st.label}` : 'continue outside of loop', st.range);
-        else target.continues.push(copy(s));
+        const { target, crosses } = this.target(st.label, true);
+        if (crosses) this.error('attempt to continue out of a switch expression', st.range, true);
+        else if (!target) this.error(st.label ? `undefined label: ${st.label}` : 'continue outside of loop', st.range, true);
+        target?.continues.push(copy(s));
         return dead();
       }
       case 'Return': {
+        if (this.jumps.some(j => j.kind === 'switchExpression')) this.error('attempt to return out of a switch expression', st.range, true);
         if (st.value) this.expr(st.value, s);
         return dead();
       }
@@ -324,7 +332,8 @@ class Flow {
       }
       case 'Yield': {
         const after = this.expr(st.value, s);
-        const target = [...this.jumps].reverse().find(j => j.kind === 'switch');
+        const target = [...this.jumps].reverse().find(j => j.kind === 'switchExpression');
+        if (!target) this.error('yield outside of switch expression', st.range, true);
         target?.breaks.push(copy(after));
         return dead();
       }
@@ -352,17 +361,16 @@ class Flow {
     this.loopDepth--;
   }
 
-  /** What `break [label]` or `continue [label]` jumps to. */
-  private target(label: string | undefined, isContinue: boolean): Jump | undefined {
+  /** What `break [label]` or `continue [label]` jumps to, and whether that is out of a switch expression. */
+  private target(label: string | undefined, isContinue: boolean): { target?: Jump; crosses: boolean } {
+    let crosses = false;
     for (let i = this.jumps.length - 1; i >= 0; i--) {
       const j = this.jumps[i];
-      if (label === undefined) {
-        if (j.kind === 'loop' || (!isContinue && j.kind === 'switch')) return j;
-      } else if (j.label === label && (!isContinue || j.kind === 'loop')) {
-        return j;
-      }
+      if (j.kind === 'switchExpression') crosses = true;
+      else if (label === undefined ? j.kind === 'loop' || (!isContinue && j.kind === 'switch') : j.label === label && (!isContinue || j.kind === 'loop')) return { target: j, crosses };
     }
-    return undefined;
+    // javac names an unknown label before the switch expression it would leave.
+    return { crosses: crosses && label === undefined };
   }
 
   /**
@@ -395,7 +403,7 @@ class Flow {
 
   private switch_(sw: B.BSwitch, s: State, isExpression: boolean): { state: State } {
     const after = this.expr(sw.selector, s);
-    const jump: Jump = { kind: 'switch', breaks: [], continues: [] };
+    const jump: Jump = { kind: isExpression ? 'switchExpression' : 'switch', breaks: [], continues: [] };
     this.jumps.push(jump);
     let fall: State = dead();
     const ends: State[] = [];
@@ -404,11 +412,22 @@ class Flow {
       let cur = sw.arrow ? copy(after) : join(fall, copy(after));
       if (c.guard) cur = this.cond(c.guard, cur).t;
       if (c.value) cur = this.expr(c.value, cur);
-      else cur = this.block(c.body, cur);
+      else {
+        cur = this.block(c.body, cur);
+        const body = c.body[0];
+        if (isExpression && sw.arrow && cur.da !== 'dead' && body?.kind === 'Block') {
+          this.error('switch rule completes without providing a value\n  (switch rules in switch expressions must either provide a value or throw)', endOf(body.range));
+          cur = dead();
+        }
+      }
       if (sw.arrow) ends.push(cur);
       else fall = cur;
     }
     this.jumps.pop();
+    if (isExpression && !sw.arrow && fall.da !== 'dead' && sw.cases.length) {
+      this.error('switch expression completes without providing a value\n  (switch expressions must either provide a value or throw for all possible input values)', endOf(sw.range));
+      fall = dead();
+    }
     if (!sw.arrow) ends.push(fall);
     // Without a default (a statement over an enum or int, say), no case may run.
     const exhaustive = hasDefault || isExpression;
@@ -519,7 +538,7 @@ class Flow {
       case 'Unary': return this.expr(e.operand, s);
       case 'IncDec': {
         const cur = this.lvalue(e.target, s, true);
-        return this.assign(e.target, cur, e.range);
+        return this.assign(e.target, cur);
       }
       case 'Binary': case 'RefEquals': case 'Concat': return this.expr(e.right, this.expr(e.left, s));
       case 'Logical': case 'Conditional': {
@@ -532,11 +551,11 @@ class Flow {
       }
       case 'Assign': {
         const cur = this.expr(e.value, this.lvalue(e.target, s, false));
-        return this.assign(e.target, cur, e.range);
+        return this.assign(e.target, cur);
       }
       case 'CompoundAssign': {
         const cur = this.expr(e.value, this.lvalue(e.target, s, true));
-        return this.assign(e.target, cur, e.range);
+        return this.assign(e.target, cur);
       }
       case 'Convert': return this.expr(e.expr, s);
       case 'InstanceOf': {
@@ -579,11 +598,25 @@ class Flow {
   }
 
   private isBlankFinal(f: FieldSymbol): boolean {
-    return f.isFinal && f.constant === undefined && f.enumOrdinal === undefined && !f.recordComponent && f.decl?.init === undefined
+    return f.isFinal && f.constant === undefined && f.enumOrdinal === undefined && f.decl?.init === undefined
       && f.name !== 'this$0' && !f.name.startsWith('val$');
   }
 
-  private assign(t: B.BLValue, s: State, range: A.Range): State {
+  /** Where javac points at the variable an assignment writes: a member's `.`, else its name. */
+  private variableAt(t: B.BLValue): A.Range {
+    const { range } = t;
+    if (t.kind !== 'Field' && t.kind !== 'StaticField') return range;
+    const text = this.source.slice(range.start, range.end);
+    const dot = text.lastIndexOf('.');
+    if (dot < 0) return range;
+    const newline = text.lastIndexOf('\n', dot);
+    const line = range.line + text.slice(0, dot).split('\n').length - 1;
+    const column = newline < 0 ? range.column + dot : dot - newline;
+    return { start: range.start + dot, end: range.start + dot + 1, line, column, endLine: line, endColumn: column };
+  }
+
+  private assign(t: B.BLValue, s: State): State {
+    const range = this.variableAt(t);
     if (t.kind === 'Local') {
       const local = t.local;
       if (local.isFinal) {
@@ -605,7 +638,7 @@ class Flow {
   /** An assignment to a field: a final one only in its own class's constructors and initializers, once. */
   private assignField(f: FieldSymbol, s: State, range: A.Range, throughThis: boolean): State {
     if (f.isFinal && f.name !== 'this$0' && !f.name.startsWith('val$')) {
-      const allowed = this.initializing && this.initializing.cls === f.owner && this.initializing.isStatic === f.isStatic && throughThis && this.isBlankFinalOrInit(f);
+      const allowed = this.initializing && this.initializing.cls === f.owner && this.initializing.isStatic === f.isStatic && throughThis && this.isBlankFinalOrInit(f) && !this.compact;
       if (!allowed) this.error(`cannot assign a value to ${f.isStatic ? 'static final' : 'final'} variable ${f.name}`, range);
       else if (s.pa.has(f)) this.error(`variable ${f.name} might already have been assigned`, range);
       else if (this.loopDepth > 0) this.error(`variable ${f.name} might be assigned in loop`, range);
@@ -640,7 +673,7 @@ class Flow {
       const start: State = { da, pa: new Set() };
       if (e.body.kind === 'Block') {
         const end = this.stmt(e.body as B.BBlock, start);
-        if (end.da !== 'dead' && e.sam.returnType.tag !== 'void' && hasValueReturn(e.body as B.BBlock)) {
+        if (end.da !== 'dead' && e.samReturn.tag !== 'void' && !isLoose(e.samReturn)) {
           // javac finds it while attributing the lambda, and then doesn't analyze the flow (#74).
           this.error('incompatible types: bad return type in lambda expression\n    missing return value', e.range, true);
         }
@@ -748,21 +781,4 @@ function endOf(r: A.Range): A.Range {
 
 function isLoose(t: JType): boolean {
   return t.tag === 'dynamic' || t.tag === 'error';
-}
-
-/** Does a lambda's block return a value somewhere (so it is value-compatible, not void-compatible)? */
-function hasValueReturn(block: B.BBlock): boolean {
-  const visit = (st: B.BStmt): boolean => {
-    switch (st.kind) {
-      case 'Return': return st.value !== undefined;
-      case 'Block': return st.statements.some(visit);
-      case 'If': return visit(st.then) || (st.else !== undefined && visit(st.else));
-      case 'While': case 'DoWhile': case 'For': case 'ForEach': case 'Labeled': return visit(st.body);
-      case 'Try': return visit(st.block) || st.catches.some(c => visit(c.body)) || (st.finally !== undefined && visit(st.finally));
-      case 'Synchronized': return visit(st.body);
-      case 'SwitchStmt': return st.switch.cases.some(c => c.body.some(visit));
-      default: return false;
-    }
-  };
-  return visit(block);
 }

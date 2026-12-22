@@ -51,7 +51,7 @@ export function typeText(t: JType): string {
     case 'null': return '<null>';
     case 'void': return 'void';
     case 'dynamic': return 'Object';
-    case 'error': return '<error>';
+    case 'error': return t.name ?? '<any>';
   }
 }
 

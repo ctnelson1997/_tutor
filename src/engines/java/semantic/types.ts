@@ -34,7 +34,8 @@ export interface WildcardT { tag: 'wildcard'; kind: 'extends' | 'super' | 'unbou
 export interface NullT { tag: 'null' }
 export interface VoidT { tag: 'void' }
 export interface DynamicT { tag: 'dynamic' }
-export interface ErrorT { tag: 'error' }
+/** A type javac has reported an error for; `name` is what the program calls it, as later messages do. */
+export interface ErrorT { tag: 'error'; name?: string }
 
 const primitives = new Map<PrimitiveName, PrimitiveT>();
 export function primitive(name: PrimitiveName): PrimitiveT {

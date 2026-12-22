@@ -119,7 +119,7 @@ The Java engine re-implements Java, so its main test compares it with the real t
 
 Checks that fail today are listed in `known-failures.json`, each with the issue that should fix it (today those of the December 2026 bug hunt, [#102](https://github.com/ctnelson1997/_tutor/issues/102)). They run as expected failures, so the suite stays green. When a fix makes one pass, the suite turns red, and you delete the entry. A known failure that waits on a construct JavaTutor rejects must still stop with an error; printing wrong output instead fails the suite. The test run ends with a summary: how many programs pass, how many print wrong output with no error, and how many fail with an error.
 
-For breadth, [`snippets/`](src/engines/java/__tests__/jdk/snippets/) holds some 780 one-line programs with real Java's answer: 425 with one mistake each, whose javac listing JavaTutor must give, and the rest valid, whose output it must print. A line tagged `[#111]` is one JavaTutor gets wrong today, waiting on that issue.
+For breadth, [`snippets/`](src/engines/java/__tests__/jdk/snippets/) holds some 1,050 one-line programs with real Java's answer: 620 with a mistake or two each, whose javac listing JavaTutor must give, and the rest valid, whose output it must print. A line tagged `[#111]` is one JavaTutor gets wrong today, waiting on that issue.
 
 | Task | How |
 |---|---|
@@ -210,7 +210,7 @@ src/
 │       ├── index.ts            # LanguageEngine implementation
 │       ├── interpreter.ts      # JavaInterpreter: runs the three stages; a program javac would reject stops before any step
 │       ├── ast/                # The Java AST: node types, CST → AST conversion, printer (#12)
-│       ├── semantic/           # The binder: library stubs, static types, name resolution, overloads (#13), javac's flow checks (#23)
+│       ├── semantic/           # The binder: library stubs, static types, name resolution, overloads (#13), javac's checks of declarations (#111) and flow (#23)
 │       ├── eval/               # The evaluator: frames on an explicit stack, pythontutor.com-style steps, heap drawing (#14)
 │       ├── references.ts       # Reference model: assignable variables (locals, fields, statics, array elements)
 │       ├── numeric.ts          # Java arithmetic: promotion, conversions, operators, exact long, float, Float.toString

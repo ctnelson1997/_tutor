@@ -257,7 +257,7 @@ public interface Iterable<T> {
   java.util.Iterator<T> iterator();
   default void forEach(java.util.function.Consumer<? super T> action) {}
 }
-public interface AutoCloseable { void close(); }
+public interface AutoCloseable { void close() throws Exception; }
 public interface Cloneable {}
 public interface Runnable { void run(); }
 public final class String implements CharSequence, Comparable<String> {
@@ -421,7 +421,7 @@ public final class System {
 
 const JAVA_IO = `
 public interface Serializable {}
-public interface Closeable extends AutoCloseable {}
+public interface Closeable extends AutoCloseable { void close() throws IOException; }
 public abstract class InputStream implements Closeable {}
 public class PrintStream implements Closeable {
   public void println();

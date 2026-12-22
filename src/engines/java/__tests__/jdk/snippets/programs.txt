@@ -381,3 +381,54 @@ A.B.go(); ## ## class A { private int s = 5; static class B { static void go() {
 System.out.println(max(3, 5)); ## static <T extends Number & Comparable<T>> int max(T a, T b) { return a.compareTo(b) > 0 ? a.intValue() : b.intValue(); }
 System.out.println(both(new D())); ## interface A { int a(); } interface B { int b(); } static class D implements A, B { public int a() { return 1; } public int b() { return 2; } } static <T extends A & B> int both(T t) { return t.a() + t.b(); }
 System.out.println(new H<>(new D()).sum()); ## interface A { int a(); } interface B { int b(); } static class D implements A, B { public int a() { return 1; } public int b() { return 2; } } static class H<T extends A & B> { T t; H(T t) { this.t = t; } int sum() { B b = t; A a = t; return a.a() + b.b(); } }
+new B(); ## static class B { @Override public String toString() { return ""; } @Override public int hashCode() { return 1; } @Override protected Object clone() { return null; } }
+new R(1); ## record R(int x) { @Override public int x() { return x; } }
+Comparator<String> c = new Comparator<>() { @Override public int compare(String a, String b) { return 0; } };
+new B(); ## interface I { boolean equals(Object o); @Override String toString(); } static class B { }
+@Deprecated int x = 1; @SuppressWarnings("unused") int y = 2;
+new B(); ## @FunctionalInterface interface I { int f(); boolean equals(Object o); default void g() { } } static class B { }
+Box<Integer> b = new Box<>(); Box<? extends Number> c = b; Box<? super Integer> d = b; ## static class Box<T extends Number> { }
+Box<Dog> b = null; ## static class Box<T extends Comparable<T>> { } static class Dog implements Comparable<Dog> { public int compareTo(Dog d) { return 0; } }
+new B(); ## static class A { void f() throws Exception { } } static class B extends A { void f() throws java.io.IOException, RuntimeException { } }
+Runnable r = () -> "a".length();
+Scanner s = new Scanner("a"); try (s) { System.out.println(s.next()); }
+final class L { } abstract class M { } new L();
+final int x = 1; System.out.println(x);
+S s = null; ## sealed interface S { } final static class A implements S { } non-sealed static class B implements S { } static class C extends B { }
+new R(1); ## record R(int x) { R(long x) { this((int) x); } R { if (x < 0) throw new IllegalArgumentException(); } }
+int y = switch (args.length) { case 1 -> 1; default -> throw new RuntimeException(); }; System.out.println(y);
+Object o = "a"; List<String> l = (List<String>) o; System.out.println(o instanceof List<?>);
+List<String> o = null; if (o instanceof ArrayList<String> l) { }
+Integer i = 5; if (i instanceof Integer j) { System.out.println(j); }
+synchronized ("a") { System.out.println(1); }
+byte b = switch (args.length) { case 1 -> 5; default -> 6; }; System.out.println(b);
+Comparator<String> c = new Comparator<String>() { int n; void helper() { } public int compare(String a, String b) { return 0; } }; System.out.println(c.compare("a", "b"));
+Comparator<String> c = new Comparator<>() { int n; private void helper() { } public int compare(String a, String b) { return 0; } }; System.out.println(c.compare("a", "b"));
+new B(); ## static class B { @Override protected Object clone() throws CloneNotSupportedException { return super.clone(); } @Override protected void finalize() { } }
+new B(); ## static class B implements Iterator<String> { @Override public boolean hasNext() { return false; } @Override public String next() { return ""; } @Override public void remove() { } @Override public void forEachRemaining(Consumer<? super String> c) { } }
+new B(); ## static class B extends Exception { @Override public String getMessage() { return ""; } @Override public synchronized Throwable fillInStackTrace() { return this; } @Override public Throwable getCause() { return null; } @Override public StackTraceElement[] getStackTrace() { return null; } }
+System.out.println(f(new A())); ## sealed interface S permits A, B { } record A() implements S { } record B() implements S { } static int f(S s) { return switch (s) { case A a -> 1; case B b -> 2; }; }
+System.out.println(f(new C())); ## sealed interface S permits A, B { } sealed interface A extends S permits C { } record C() implements A { } record B() implements S { } static int f(S s) { return switch (s) { case C a -> 1; case B b -> 2; }; }
+new B(); ## interface I { @Override String toString(); @Override boolean equals(Object o); } static class B { }
+new B(); ## static class G<T> { void f(List<T> t) { } } static class B extends G<String> { @Override void f(List<String> s) { } } static class C<U> extends G<U> { @Override void f(List<U> s) { } }
+new B(); ## static class B { @SafeVarargs static <T> void f(T... t) { } @SuppressWarnings("unchecked") int x; @Deprecated void g() { } @Deprecated @Override public String toString() { return ""; } }
+new B(); ## enum B2 { X { @Override public String toString() { return "x"; } @Override int f() { return 1; } }; int f() { return 0; } } static class B { }
+new B(); ## @FunctionalInterface interface F<T> { T get(); boolean equals(Object o); String toString(); default void g() { } static void h() { } } static class B { }
+int x = 1; switch (x) { case 1: int y = switch (x) { default: switch (x) { case 1: yield 3; default: break; } yield 4; }; System.out.println(y); }
+new B(); ## static class G { <T> void f(T t) { } <T extends Comparable<T>> T g(List<T> l) { return null; } } static class B extends G { @Override <U> void f(U u) { } @Override <S extends Comparable<S>> S g(List<S> l) { return null; } }
+new B(); ## static abstract class G<K, V> { abstract V get(K k); abstract void all(Map<K, List<V>> m); } static class B extends G<String, Integer> { @Override Integer get(String k) { return 1; } @Override void all(Map<String, List<Integer>> m) { } }
+new B(); ## static class B<T> implements Comparable<B<T>>, Iterable<T> { @Override public int compareTo(B<T> o) { return 0; } @Override public Iterator<T> iterator() { return null; } }
+List<? extends Number> l = new ArrayList<Integer>(); Map<? super Integer, ?> m = new HashMap<Number, String>(); Class<? extends Number> c = Integer.class; Comparable<Integer> k = 5;
+Object o = "a"; List<?> l = (List<?>) o; if (o instanceof Map<?, ?> m) { } List<String> s = null; if (s instanceof ArrayList<String> a) { } Collection<Integer> ci = null; boolean b = ci instanceof List<Integer>; boolean q = ci instanceof ArrayList<?>;
+Object o = switch (args.length) { case 0 -> "a"; case 1 -> 5; default -> 'c'; }; System.out.println(o); double d = switch (args.length) { case 0 -> 1; default -> 2.5; }; System.out.println(d); long n = switch (args.length) { case 0 -> 1; default -> 2; }; System.out.println(n);
+Runnable r = switch (args.length) { case 0 -> () -> System.out.println("zero"); default -> { yield () -> System.out.println("more"); } }; r.run(); var v = switch (args.length) { case 0 -> 1; default -> 2.5; }; System.out.println(v);
+try (AutoCloseable a = () -> System.out.println("closed")) { System.out.println("in"); }
+R r = new R(1); try (r; R q = new R(2)) { System.out.println("in"); } ## record R(int n) implements AutoCloseable { @Override public void close() { System.out.println("close " + n); } }
+new B().close(); ## static class B implements AutoCloseable { public void close() throws IOException { } }
+new B(); ## static class A { Object f() throws Exception { return null; } } static class B extends A { @Override String f() throws IOException, RuntimeException { return ""; } }
+System.out.println(new R(3, 4)); ## record R(int x, int y) { R(int x, int y) { this.x = x; if (y > 0) this.y = y; else this.y = -y; } R(int x) { this(x, 0); } int sum() { return x + y; } static int z = 5; static R of() { return new R(0); } }
+System.out.println(new R(3)); ## record R(int x) { R { if (x < 0) throw new IllegalArgumentException(); x = x * 2; } public int x() { return x + 1; } record Q() { } }
+System.out.println(new R(3)); ## record R(int x) { static int y = 1; }
+System.out.println(new R(3)); ## record R(int x) { class Q { } }
+int y = switch (args.length) { case 0: { int z = 5; yield z; } default: throw new RuntimeException(); }; System.out.println(y); outer: for (int i = 0; i < 2; i++) { int w = switch (i) { case 0 -> { for (int j = 0; j < 5; j++) if (j == 3) break; yield 1; } default -> 2; }; System.out.println(w); if (i == 1) break outer; }
+final class L { } abstract class K { } record P(int x) { } enum Z { A } interface W { } System.out.println(new P(1)); new L();
