@@ -8,7 +8,7 @@
 import { describe, it, expect } from 'vitest';
 import { parseJava } from '../parser';
 import { JavaInterpreter } from '../interpreter';
-import { hashCodeOf, newTable, hashInsert, presize, tableSizeFor } from '../stdlib/hashing';
+import { hashCodeOf, newTable, hashInsert, growForCompute, presize, tableSizeFor } from '../stdlib/hashing';
 import { newBuiltin, callInstanceMethod } from '../stdlib/collections';
 import type { StdlibContext } from '../stdlib/context';
 import { type JavaValue, type JavaHeapEntry, javaInt, javaLong, javaDouble, javaChar, javaBool, javaString, javaNull, javaValueToString } from '../types';
@@ -131,7 +131,10 @@ describe("HashMap's table", () => {
 
   it('puts a key as compute, computeIfAbsent and merge do (#68): at the head of its bucket, growing the table first', () => {
     const computed = (hashes: number[], table = newTable(), keys: JavaValue[] = []) => {
-      for (const h of hashes) hashInsert(table, [keys], [javaInt(h)], h, true, true);
+      for (const h of hashes) {
+        growForCompute(table, [keys], true);
+        hashInsert(table, [keys], [javaInt(h)], h, true, true);
+      }
       return keys.map(k => (k as { value: number }).value);
     };
     // "Aa" and "BB" share a hash: merge puts BB before Aa, put after it.
@@ -141,7 +144,10 @@ describe("HashMap's table", () => {
     const table = newTable(), keys: JavaValue[] = [];
     computed([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], table, keys);
     expect(table.capacity).toBe(16);
-    computed([13], table, keys);
+    // The next call grows it even if its key is already there (#134).
+    growForCompute(table, [keys], true);
+    expect(table.capacity).toBe(32);
+    growForCompute(table, [keys], true);
     expect(table.capacity).toBe(32);
     // A bucket of 8 keys in a small table grows it (putVal waits for 9).
     const bin = newTable(), binKeys: JavaValue[] = [];

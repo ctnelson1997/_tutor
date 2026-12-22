@@ -54,7 +54,7 @@ import {
   compareWith, comparatorOf, isComparator, libraryComparator,
   valuesEqual, backingArray, mapArrays, allocCollection, allocMap, builtinObject,
 } from './util';
-import { hashCodeOf, spreadHash, newTable, hashFind, hashInsert, hashRemove, presize } from './hashing';
+import { hashCodeOf, spreadHash, newTable, hashFind, hashInsert, growForCompute, hashRemove, presize } from './hashing';
 import { timSort } from './timsort';
 import { isExceptionClass, newException, exceptionMethod } from './exceptions';
 import { newScanner, scannerMethod, newStringTokenizer, tokenizerMethod } from './scanner';
@@ -1215,15 +1215,39 @@ function mapPut(c: Coll, key: JavaValue, value: JavaValue, compute = false): Jav
   return javaNull();
 }
 
+/** Before a hash map's compute, computeIfAbsent or merge looks for its key (#134); a TreeMap has no table. */
+function beforeCompute(c: Coll): void {
+  if (!isTree(c.cls)) growForCompute(tableOf(c), [keysOf(c), valuesOf(c)], bucketOrdered(c.cls));
+}
+
 /**
- * A key put as HashMap's computeIfAbsent puts it (#68), for a hash map's
- * compute, computeIfAbsent and merge, and Collectors.groupingBy, which
- * collects through computeIfAbsent: a TreeMap's put is its own.
+ * The value of the function given to compute, computeIfAbsent,
+ * computeIfPresent or merge. If it changed the map (a recursive memo:
+ * `memo.computeIfAbsent(n, k -> fib(k - 1) + fib(k - 2))`), a
+ * ConcurrentModificationException, as HashMap and TreeMap check.
  */
-export function computePut(ref: JavaValue, key: JavaValue, value: JavaValue, ctx: StdlibContext): void {
+function computed(c: Coll, fn: JavaValue, args: JavaValue[]): JavaValue {
+  const before = modCountOf(c.obj, c.ctx);
+  const value = applyFunction(fn, 'apply', args, c.ctx);
+  if (modCountOf(c.obj, c.ctx) !== before) throw concurrentModification();
+  return value;
+}
+
+/** Map.computeIfAbsent for the library's own code (Collectors.groupingBy, #68): the key's value, or the one `make` gives, put as computeIfAbsent puts it. */
+export function valueOrPut(ref: JavaValue, key: JavaValue, make: () => JavaValue, ctx: StdlibContext): JavaValue {
   const c = collArg(ref, ctx);
-  if (isTree(c.cls)) callInstanceMethod(ref, 'put', [key, value], ctx);
-  else mapPut(c, key, value, true);
+  beforeCompute(c);
+  const i = mapFind(c, key);
+  if (i >= 0) return valuesOf(c)[i];
+  const value = make();
+  mapPut(c, key, value, true);
+  return value;
+}
+
+/** Each of a map's values replaced where it is, for the library's own code. */
+export function replaceValues(ref: JavaValue, replace: (value: JavaValue) => JavaValue, ctx: StdlibContext): void {
+  const values = valuesOf(collArg(ref, ctx));
+  values.forEach((v, i) => { values[i] = replace(v); });
 }
 
 /** In an access-ordered LinkedHashMap, using an entry moves it to the end (and counts as a change). */
@@ -1629,6 +1653,7 @@ export function collectionFunctional(ref: JavaValue, method: string, args: JavaV
   const call = (name: string, a: JavaValue[]) => callInstanceMethod(ref, name, a, ctx) ?? javaNull();
   const obj = ctx.heap.get((ref as JavaObjectRef).heapId) as JavaObject;
   if (isMap) {
+    const map = collArg(ref, ctx);
     switch (method) {
       case 'forEach': {
         if (args[0]?.kind === 'null') throw nullPointer();
@@ -1637,35 +1662,41 @@ export function collectionFunctional(ref: JavaValue, method: string, args: JavaV
         return javaNull();
       }
       case 'computeIfAbsent': {
+        if (args[1]?.kind === 'null') throw nullPointer();
+        beforeCompute(map);
         const old = call('get', [args[0]]);
         if (old.kind !== 'null') return old;
-        const value = applyFunction(args[1], 'apply', [args[0]], ctx);
-        if (value.kind !== 'null') computePut(ref, args[0], value, ctx);
+        const value = computed(map, args[1], [args[0]]);
+        if (value.kind !== 'null') mapPut(map, args[0], value, true);
         return value;
       }
       case 'computeIfPresent': {
+        if (args[1]?.kind === 'null') throw nullPointer();
         const old = call('get', [args[0]]);
         if (old.kind === 'null') return javaNull();
-        const value = applyFunction(args[1], 'apply', [args[0], old], ctx);
+        const value = computed(map, args[1], [args[0], old]);
         call(value.kind === 'null' ? 'remove' : 'put', value.kind === 'null' ? [args[0]] : [args[0], value]);
         return value;
       }
       case 'compute': {
+        if (args[1]?.kind === 'null') throw nullPointer();
+        beforeCompute(map);
         const old = call('get', [args[0]]);
-        const value = applyFunction(args[1], 'apply', [args[0], old], ctx);
+        const value = computed(map, args[1], [args[0], old]);
         if (value.kind === 'null') {
           if (old.kind !== 'null' || javaValueToBoolean(call('containsKey', [args[0]]))) call('remove', [args[0]]);
         } else {
-          computePut(ref, args[0], value, ctx);
+          mapPut(map, args[0], value, true);
         }
         return value;
       }
       case 'merge': {
-        if (args[1]?.kind === 'null') throw nullPointer();
+        if (args[1]?.kind === 'null' || args[2]?.kind === 'null') throw nullPointer();
+        beforeCompute(map);
         const old = call('get', [args[0]]);
-        const value = old.kind === 'null' ? args[1] : applyFunction(args[2], 'apply', [old, args[1]], ctx);
+        const value = old.kind === 'null' ? args[1] : computed(map, args[2], [old, args[1]]);
         if (value.kind === 'null') call('remove', [args[0]]);
-        else computePut(ref, args[0], value, ctx);
+        else mapPut(map, args[0], value, true);
         return value;
       }
       case 'replaceAll': {

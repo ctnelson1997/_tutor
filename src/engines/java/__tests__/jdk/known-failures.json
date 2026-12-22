@@ -42,12 +42,6 @@
       ],
       "reason": "constructors and functional interfaces the JDK has are rejected as compile errors"
     },
-    "extra/map-growth-on-merge": {
-      "issues": [
-        134
-      ],
-      "reason": "merge and compute on a key already there don't grow a table over its threshold, so the order differs"
-    },
     "extra/methodref-primitive-parameter": {
       "issues": [
         112

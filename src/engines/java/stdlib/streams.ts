@@ -42,7 +42,7 @@ import { type StdlibContext, StdlibError } from './context';
 import { allocCollection, compareWith, valuesEqual } from './util';
 import { applyFunction, makeOptional } from './functional';
 import { timSort } from './timsort';
-import { callInstanceMethod, newBuiltin, immutableList, immutableSet, immutableMap, computePut } from './collections';
+import { callInstanceMethod, newBuiltin, immutableList, immutableSet, immutableMap, valueOrPut, replaceValues } from './collections';
 
 /** A long value (a bigint) as a bigint, whatever the function gave. */
 const longOf = (v: JavaValue) => (v.kind === 'primitive' && typeof v.value === 'bigint' ? v.value : BigInt(Math.trunc(javaValueToNumber(v))));
@@ -500,19 +500,17 @@ function collect(collectorRef: JavaValue, items: JavaValue[], ctx: StdlibContext
     }
     case 'groupingBy': {
       const map = fields.has('mapFactory') ? applyFunction(fields.get('mapFactory'), 'get', [], ctx) : newBuiltin('HashMap', [], ctx)!;
-      const groups: [JavaValue, JavaValue[]][] = [];
+      // Each element's key looked for, and put, by computeIfAbsent, as groupingBy's accumulator does (#68, #134); a key's value is its group's number until all are in.
+      const groups: JavaValue[][] = [];
       for (const v of items) {
         const key = applyFunction(fields.get('classifier'), 'apply', [v], ctx);
         if (key.kind === 'null') throw new StdlibError('NullPointerException: element cannot be mapped to a null key');
-        const group = groups.find(([k]) => valuesEqual(k, key, ctx));
-        if (group) group[1].push(v);
-        else groups.push([key, [v]]);
+        const group = valueOrPut(map, key, () => javaInt(groups.push([]) - 1), ctx);
+        groups[javaValueToNumber(group)].push(v);
       }
-      // Each key as computeIfAbsent puts it, where groupingBy's accumulator does (#68), in the order the keys first came.
       const downstream = fields.get('downstream');
-      for (const [key, group] of groups) {
-        computePut(map, key, downstream ? collect(downstream, group, ctx) : allocCollection('ArrayList', group, 'Object', ctx), ctx);
-      }
+      const results = groups.map(group => (downstream ? collect(downstream, group, ctx) : allocCollection('ArrayList', group, 'Object', ctx)));
+      replaceValues(map, group => results[javaValueToNumber(group)], ctx);
       return map;
     }
     case 'toMap': {
