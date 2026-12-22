@@ -32,6 +32,8 @@ describe('values as Python writes them', () => {
   it('shows floats as their repr: 5.0, -0.0, 1e+16, 1e-07, inf, nan', () => {
     const s = finalState('a = 5.0\nb = -0.0\nc = 1e16\nd = 1e-7\ne = float("inf")\nf = float("-inf")\ng = float("nan")\nh = 0.1 + 0.2\n');
     expect(shown(s)).toEqual({ a: '5.0', b: '-0.0', c: '1e+16', d: '1e-07', e: 'inf', f: '-inf', g: 'nan', h: '0.30000000000000004' });
+    // JSON has no infinities: their values are names, for change detection and the exported file.
+    expect(s.callStack[0].variables.filter(v => 'ef'.includes(v.name)).map(v => v.value)).toMatchObject([{ value: 'Infinity' }, { value: '-Infinity' }]);
   });
 
   it('shows every digit of a big int, and an int JavaScript holds exactly as a plain number', () => {

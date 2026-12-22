@@ -330,6 +330,22 @@ describe('steps where CPython has events (#80, extra/steps-and-labels)', () => {
     expect(comp.filter(s => !returnOf(s)).every(s => names(s.callStack.at(-1)!).includes('x'))).toBe(true);
   });
 
+  it("steps at a statement that starts on another statement's last line, and not at the lines in between", () => {
+    const all = steps(['def add(a, b, c):', '    return a + b + c', 'x = add(1,', '        2,', '        3); y = 5', 'z = x + y'].join('\n'));
+    const module = all.filter(s => s.callStack.length === 1);
+    expect(module.map(s => s.line)).not.toContain(4);
+    // The step before `y = 5` runs: x is set, y isn't yet.
+    expect(module.filter(s => s.line === 5).map(s => names(s.callStack[0]))).toContainEqual(['add', 'x']);
+  });
+
+  it("steps through the lines of a lambda and a generator expression inside a multi-line statement", () => {
+    const all = steps(['ys = list(map(', '    lambda v: (', '        abs(v)', '        + 1),', '    [-3]))', 't = sum(', '    abs(k)', '    for k in [5]', ')'].join('\n'));
+    const lines = (frame: string) => new Set(all.filter(s => s.callStack.at(-1)!.name === frame && !returnOf(s)).map(s => s.line));
+    expect([...lines('<lambda>')]).toEqual([2, 3, 4]);
+    expect([...lines('generator expression')]).toEqual([6, 8, 7]);
+    expect([...lines('Global frame')]).toEqual([1, 6]);
+  });
+
   it("labels a generator's yields yield ↵, and shows no return value for a class body (super()'s cell)", () => {
     const all = steps([
       'def gen():',

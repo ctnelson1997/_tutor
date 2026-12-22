@@ -1,0 +1,2159 @@
+{
+ "compile-errors": {
+  "A a = new A(); a.x = 1; ## ## class A { private int x; }": {
+   "javac": "Main.java:9: error: x has private access in A\n    A a = new A(); a.x = 1;\n                    ^\n1 error"
+  },
+  "A a = new A(); System.out.println(a.x); ## ## class A { private int x; int getX() { return x; } }": {
+   "javac": "Main.java:9: error: x has private access in A\n    A a = new A(); System.out.println(a.x);\n                                       ^\n1 error"
+  },
+  "new A().f(); ## ## class A { private void f() { } }": {
+   "javac": "Main.java:9: error: f() has private access in A\n    new A().f();\n           ^\n1 error"
+  },
+  "new A(1); ## ## class A { private A(int q) { } }": {
+   "javac": "Main.java:9: error: A(int) has private access in A\n    new A(1);\n    ^\n1 error"
+  },
+  "A.s(); ## ## class A { private static void s() { } }": {
+   "javac": "Main.java:9: error: s() has private access in A\n    A.s();\n     ^\n1 error"
+  },
+  "System.out.println(A.S); ## ## class A { private static final int S = 1; }": {
+   "javac": "Main.java:9: error: S has private access in A\n    System.out.println(A.S);\n                        ^\n1 error"
+  },
+  "new B().g(); ## ## class A { private int x; } class B extends A { void g() { x = 1; } }": {
+   "javac": "Main.java:5: error: x has private access in A\nclass A { private int x; } class B extends A { void g() { x = 1; } }\n                                                          ^\n1 error"
+  },
+  "new B().g(); ## ## class A { private void h() { } } class B extends A { void g() { h(); } }": {
+   "javac": "Main.java:5: error: cannot find symbol\nclass A { private void h() { } } class B extends A { void g() { h(); } }\n                                                                ^\n  symbol:   method h()\n  location: class B\n1 error"
+  },
+  "new B().g(); ## ## class A { private void h() { } } class B extends A { void g() { super.h(); } }": {
+   "javac": "Main.java:5: error: h() has private access in A\nclass A { private void h() { } } class B extends A { void g() { super.h(); } }\n                                                                     ^\n1 error"
+  },
+  "System.out.println(1); ## static class B { @Override public String tostring() { return \"\"; } }": {
+   "javac": "Main.java:7: error: method does not override or implement a method from a supertype\n  static class B { @Override public String tostring() { return \"\"; } }\n                   ^\n1 error"
+  },
+  "System.out.println(1); ## static class B { @Override public boolean equals(B o) { return true; } }": {
+   "javac": "Main.java:7: error: method does not override or implement a method from a supertype\n  static class B { @Override public boolean equals(B o) { return true; } }\n                   ^\n1 error"
+  },
+  "System.out.println(1); ## interface I { void f(int x); } static class B implements I { public void f(int x) { } @Override public void f(double x) { } }": {
+   "javac": "Main.java:7: error: method does not override or implement a method from a supertype\n  interface I { void f(int x); } static class B implements I { public void f(int x) { } @Override public void f(double x) { } }\n                                                                                        ^\n1 error"
+  },
+  "System.out.println(1); ## @FunctionalInterface interface I { void f(); void g(); }": {
+   "javac": "Main.java:7: error: Unexpected @FunctionalInterface annotation\n  @FunctionalInterface interface I { void f(); void g(); }\n  ^\n  I is not a functional interface\n    multiple non-overriding abstract methods found in interface I\n1 error"
+  },
+  "Function<String> g = null;": {
+   "javac": "Main.java:9: error: wrong number of type arguments; required 2\n    Function<String> g = null;\n            ^\n1 error"
+  },
+  "Map<String> m = null;": {
+   "javac": "Main.java:9: error: wrong number of type arguments; required 2\n    Map<String> m = null;\n       ^\n1 error"
+  },
+  "Box<String, String> b = null; ## static class Box<T> { }": {
+   "javac": "Main.java:9: error: wrong number of type arguments; required 1\n    Box<String, String> b = null;\n       ^\n1 error"
+  },
+  "String<Integer> s = null;": {
+   "javac": "Main.java:9: error: type String does not take parameters\n    String<Integer> s = null;\n          ^\n1 error"
+  },
+  "int x = 1; x.foo();": {
+   "javac": "Main.java:9: error: int cannot be dereferenced\n    int x = 1; x.foo();\n                ^\n1 error"
+  },
+  "int x = 1; x.y = 2;": {
+   "javac": "Main.java:9: error: int cannot be dereferenced\n    int x = 1; x.y = 2;\n                ^\n1 error"
+  },
+  "int x = 1; x = x.length;": {
+   "javac": "Main.java:9: error: int cannot be dereferenced\n    int x = 1; x = x.length;\n                    ^\n1 error"
+  },
+  "final int[] a = {1}; a = null;": {
+   "javac": "Main.java:9: error: cannot assign a value to final variable a\n    final int[] a = {1}; a = null;\n                         ^\n1 error"
+  },
+  "int i = 1; i++ + 1;": {
+   "javac": "Main.java:9: error: not a statement\n    int i = 1; i++ + 1;\n                   ^\n1 error"
+  },
+  "int i = 1; i + 1;": {
+   "javac": "Main.java:9: error: not a statement\n    int i = 1; i + 1;\n                 ^\n1 error"
+  },
+  "5;": {
+   "javac": "Main.java:9: error: not a statement\n    5;\n    ^\n1 error"
+  },
+  "\"abc\";": {
+   "javac": "Main.java:9: error: not a statement\n    \"abc\";\n    ^\n1 error"
+  },
+  "new int[3];": {
+   "javac": "Main.java:9: error: not a statement\n    new int[3];\n    ^\n1 error"
+  },
+  "int x = 1; if (x) { }": {
+   "javac": "Main.java:9: error: incompatible types: int cannot be converted to boolean\n    int x = 1; if (x) { }\n                   ^\n1 error"
+  },
+  "if (1) { }": {
+   "javac": "Main.java:9: error: incompatible types: int cannot be converted to boolean\n    if (1) { }\n        ^\n1 error"
+  },
+  "while (1) { }": {
+   "javac": "Main.java:9: error: incompatible types: int cannot be converted to boolean\n    while (1) { }\n           ^\n1 error"
+  },
+  "String s = null; if (s = null) { }": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to boolean\n    String s = null; if (s = null) { }\n                           ^\n1 error"
+  },
+  "boolean b = true; b++;": {
+   "javac": "Main.java:9: error: bad operand type boolean for unary operator '++'\n    boolean b = true; b++;\n                       ^\n1 error"
+  },
+  "boolean b = 1 > 2 > 3;": {
+   "javac": "Main.java:9: error: bad operand types for binary operator '>'\n    boolean b = 1 > 2 > 3;\n                      ^\n  first type:  boolean\n  second type: int\n1 error"
+  },
+  "int x = 5; if (1 < x < 10) { }": {
+   "javac": "Main.java:9: error: bad operand types for binary operator '<'\n    int x = 5; if (1 < x < 10) { }\n                         ^\n  first type:  boolean\n  second type: int\n1 error"
+  },
+  "int x = \"a\" * 2;": {
+   "javac": "Main.java:9: error: bad operand types for binary operator '*'\n    int x = \"a\" * 2;\n                ^\n  first type:  String\n  second type: int\n1 error"
+  },
+  "String s = \"a\" - \"b\";": {
+   "javac": "Main.java:9: error: bad operand types for binary operator '-'\n    String s = \"a\" - \"b\";\n                   ^\n  first type:  String\n  second type: String\n1 error"
+  },
+  "String s = -\"a\";": {
+   "javac": "Main.java:9: error: bad operand type String for unary operator '-'\n    String s = -\"a\";\n               ^\n1 error"
+  },
+  "boolean b = \"a\" > \"b\";": {
+   "javac": "Main.java:9: error: bad operand types for binary operator '>'\n    boolean b = \"a\" > \"b\";\n                    ^\n  first type:  String\n  second type: String\n1 error"
+  },
+  "Object o = 1; int x = o + 1;": {
+   "javac": "Main.java:9: error: bad operand types for binary operator '+'\n    Object o = 1; int x = o + 1;\n                            ^\n  first type:  Object\n  second type: int\n1 error"
+  },
+  "Object o = 1; int x = o;": {
+   "javac": "Main.java:9: error: incompatible types: Object cannot be converted to int\n    Object o = 1; int x = o;\n                          ^\n1 error"
+  },
+  "Integer i = 1; String s = i;": {
+   "javac": "Main.java:9: error: incompatible types: Integer cannot be converted to String\n    Integer i = 1; String s = i;\n                              ^\n1 error"
+  },
+  "Integer i = (Integer) \"s\";": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to Integer\n    Integer i = (Integer) \"s\";\n                          ^\n1 error"
+  },
+  "int x = (int) \"5\";": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to int\n    int x = (int) \"5\";\n                  ^\n1 error"
+  },
+  "String s = (String) 5;": {
+   "javac": "Main.java:9: error: incompatible types: int cannot be converted to String\n    String s = (String) 5;\n                        ^\n1 error"
+  },
+  "int x = (int) true;": {
+   "javac": "Main.java:9: error: incompatible types: boolean cannot be converted to int\n    int x = (int) true;\n                  ^\n1 error"
+  },
+  "boolean b = (boolean) 1;": {
+   "javac": "Main.java:9: error: incompatible types: int cannot be converted to boolean\n    boolean b = (boolean) 1;\n                          ^\n1 error"
+  },
+  "char c = 'ab';": {
+   "javac": "Main.java:9: error: unclosed character literal\n    char c = 'ab';\n             ^\nMain.java:9: error: unclosed character literal\n    char c = 'ab';\n                ^\nMain.java:9: error: not a statement\n    char c = 'ab';\n               ^\n3 errors"
+  },
+  "char c = '';": {
+   "javac": "Main.java:9: error: empty character literal\n    char c = '';\n             ^\n1 error"
+  },
+  "int[] a = new int[2]; a[1.5] = 1;": {
+   "javac": "Main.java:9: error: incompatible types: possible lossy conversion from double to int\n    int[] a = new int[2]; a[1.5] = 1;\n                            ^\n1 error"
+  },
+  "int[] a = new int[\"x\"];": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to int\n    int[] a = new int[\"x\"];\n                      ^\n1 error"
+  },
+  "int a[] = new int[2]{1, 2};": {
+   "javac": "Main.java:9: error: array creation with both dimension expression and initialization is illegal\n    int a[] = new int[2]{1, 2};\n                        ^\n1 error"
+  },
+  "int[] a = {1, 2.5};": {
+   "javac": "Main.java:9: error: incompatible types: possible lossy conversion from double to int\n    int[] a = {1, 2.5};\n                  ^\n1 error"
+  },
+  "int[] a = {\"a\"};": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to int\n    int[] a = {\"a\"};\n               ^\n1 error"
+  },
+  "int a = {1};": {
+   "javac": "Main.java:9: error: illegal initializer for int\n    int a = {1};\n            ^\n1 error"
+  },
+  "int[] a = 5;": {
+   "javac": "Main.java:9: error: incompatible types: int cannot be converted to int[]\n    int[] a = 5;\n              ^\n1 error"
+  },
+  "int[] a; a = {1, 2};": {
+   "javac": "Main.java:9: error: illegal start of expression\n    int[] a; a = {1, 2};\n                 ^\nMain.java:9: error: not a statement\n    int[] a; a = {1, 2};\n                  ^\nMain.java:9: error: ';' expected\n    int[] a; a = {1, 2};\n                   ^\n3 errors"
+  },
+  "String[] s = {1, 2};": {
+   "javac": "Main.java:9: error: incompatible types: int cannot be converted to String\n    String[] s = {1, 2};\n                  ^\nMain.java:9: error: incompatible types: int cannot be converted to String\n    String[] s = {1, 2};\n                     ^\n2 errors"
+  },
+  "int[][] a = {1, 2};": {
+   "javac": "Main.java:9: error: incompatible types: int cannot be converted to int[]\n    int[][] a = {1, 2};\n                 ^\nMain.java:9: error: incompatible types: int cannot be converted to int[]\n    int[][] a = {1, 2};\n                    ^\n2 errors"
+  },
+  "int x = 08;": {
+   "javac": "Main.java:9: error: ';' expected\n    int x = 08;\n             ^\n1 error"
+  },
+  "int x = 99999999999;": {
+   "javac": "Main.java:9: error: integer number too large\n    int x = 99999999999;\n            ^\n1 error"
+  },
+  "long x = 99999999999;": {
+   "javac": "Main.java:9: error: integer number too large\n    long x = 99999999999;\n             ^\n1 error"
+  },
+  "float f = 3.14;": {
+   "javac": "Main.java:9: error: incompatible types: possible lossy conversion from double to float\n    float f = 3.14;\n              ^\n1 error"
+  },
+  "long l = 3.0;": {
+   "javac": "Main.java:9: error: incompatible types: possible lossy conversion from double to long\n    long l = 3.0;\n             ^\n1 error"
+  },
+  "byte b = 200;": {
+   "javac": "Main.java:9: error: incompatible types: possible lossy conversion from int to byte\n    byte b = 200;\n             ^\n1 error"
+  },
+  "byte b = 1; b = b + 1;": {
+   "javac": "Main.java:9: error: incompatible types: possible lossy conversion from int to byte\n    byte b = 1; b = b + 1;\n                      ^\n1 error"
+  },
+  "short s = 1; s = s * 2;": {
+   "javac": "Main.java:9: error: incompatible types: possible lossy conversion from int to short\n    short s = 1; s = s * 2;\n                       ^\n1 error"
+  },
+  "char c = 'a'; c = c + 1;": {
+   "javac": "Main.java:9: error: incompatible types: possible lossy conversion from int to char\n    char c = 'a'; c = c + 1;\n                        ^\n1 error"
+  },
+  "int x = 5L;": {
+   "javac": "Main.java:9: error: incompatible types: possible lossy conversion from long to int\n    int x = 5L;\n            ^\n1 error"
+  },
+  "int x = 1_;": {
+   "javac": "Main.java:9: error: illegal underscore\n    int x = 1_;\n             ^\n1 error"
+  },
+  "int 2x = 1;": {
+   "javac": "Main.java:9: error: not a statement\n    int 2x = 1;\n    ^\nMain.java:9: error: ';' expected\n    int 2x = 1;\n       ^\n2 errors"
+  },
+  "int class = 1;": {
+   "javac": "Main.java:9: error: not a statement\n    int class = 1;\n    ^\nMain.java:9: error: ';' expected\n    int class = 1;\n       ^\nMain.java:9: error: <identifier> expected\n    int class = 1;\n             ^\n3 errors"
+  },
+  "int my-var = 1;": {
+   "javac": "Main.java:9: error: ';' expected\n    int my-var = 1;\n          ^\n1 error"
+  },
+  "int x; x++;": {
+   "javac": "Main.java:9: error: variable x might not have been initialized\n    int x; x++;\n           ^\n1 error"
+  },
+  "int x; if (args.length > 0) { x = 1; } System.out.println(x);": {
+   "javac": "Main.java:9: error: variable x might not have been initialized\n    int x; if (args.length > 0) { x = 1; } System.out.println(x);\n                                                              ^\n1 error"
+  },
+  "int x; while (args.length > 5) { x = 1; } System.out.println(x);": {
+   "javac": "Main.java:9: error: variable x might not have been initialized\n    int x; while (args.length > 5) { x = 1; } System.out.println(x);\n                                                                 ^\n1 error"
+  },
+  "int x; try { x = 1; } catch (RuntimeException e) { } System.out.println(x);": {
+   "javac": "Main.java:9: error: variable x might not have been initialized\n    int x; try { x = 1; } catch (RuntimeException e) { } System.out.println(x);\n                                                                            ^\n1 error"
+  },
+  "int x; switch (args.length) { case 0: x = 1; break; case 1: x = 2; } System.out.println(x);": {
+   "javac": "Main.java:9: error: variable x might not have been initialized\n    int x; switch (args.length) { case 0: x = 1; break; case 1: x = 2; } System.out.println(x);\n                                                                                            ^\n1 error"
+  },
+  "return 1;": {
+   "javac": "Main.java:9: error: incompatible types: unexpected return value\n    return 1;\n           ^\n1 error"
+  },
+  "return; System.out.println(1);": {
+   "javac": "Main.java:9: error: unreachable statement\n    return; System.out.println(1);\n            ^\n1 error"
+  },
+  "throw new RuntimeException(); System.out.println(1);": {
+   "javac": "Main.java:9: error: unreachable statement\n    throw new RuntimeException(); System.out.println(1);\n                                  ^\n1 error"
+  },
+  "throw \"x\";": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to Throwable\n    throw \"x\";\n    ^\n1 error"
+  },
+  "throw new Object();": {
+   "javac": "Main.java:9: error: incompatible types: Object cannot be converted to Throwable\n    throw new Object();\n    ^\n1 error"
+  },
+  "f(); ## static void f() throws Exception { }": {
+   "javac": "Main.java:9: error: unreported exception Exception; must be caught or declared to be thrown\n    f();\n     ^\n1 error"
+  },
+  "int x = f(); ## static void f() { }": {
+   "javac": "Main.java:9: error: incompatible types: void cannot be converted to int\n    int x = f();\n             ^\n1 error"
+  },
+  "System.out.println(f()); ## static void f() { }": {
+   "javac": "Main.java:9: error: 'void' type not allowed here\n    System.out.println(f());\n                        ^\n1 error"
+  },
+  "f(1); ## static int f(int x) { }": {
+   "javac": "Main.java:7: error: missing return statement\n  static int f(int x) { }\n                        ^\n1 error"
+  },
+  "f(1); ## static int f(int x) { return; }": {
+   "javac": "Main.java:7: error: incompatible types: missing return value\n  static int f(int x) { return; }\n                        ^\n1 error"
+  },
+  "f(1); ## static void f(int x) { return 1; }": {
+   "javac": "Main.java:7: error: incompatible types: unexpected return value\n  static void f(int x) { return 1; }\n                                ^\n1 error"
+  },
+  "f(1); ## static int f(int x) { return \"a\"; }": {
+   "javac": "Main.java:7: error: incompatible types: String cannot be converted to int\n  static int f(int x) { return \"a\"; }\n                               ^\n1 error"
+  },
+  "f(1); ## static f(int x) { return 1; }": {
+   "javac": "Main.java:7: error: invalid method declaration; return type required\n  static f(int x) { return 1; }\n         ^\n1 error"
+  },
+  "f(1); ## int f(int x) { return 1; }": {
+   "javac": "Main.java:9: error: non-static method f(int) cannot be referenced from a static context\n    f(1);\n    ^\n1 error"
+  },
+  "f(); ## static int f(int x) { return 1; }": {
+   "javac": "Main.java:9: error: method f in class Main cannot be applied to given types;\n    f();\n    ^\n  required: int\n  found:    no arguments\n  reason: actual and formal argument lists differ in length\n1 error"
+  },
+  "f(1.5); ## static int f(int x) { return 1; }": {
+   "javac": "Main.java:9: error: incompatible types: possible lossy conversion from double to int\n    f(1.5);\n      ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "f(1); ## static int f(int x) { return 1; } static int f(int y) { return 2; }": {
+   "javac": "Main.java:7: error: method f(int) is already defined in class Main\n  static int f(int x) { return 1; } static int f(int y) { return 2; }\n                                               ^\n1 error"
+  },
+  "f(1); ## static int f(int x) { return 1; } static void f(int y) { }": {
+   "javac": "Main.java:7: error: method f(int) is already defined in class Main\n  static int f(int x) { return 1; } static void f(int y) { }\n                                                ^\n1 error"
+  },
+  "f(null); ## static void f(String s) { } static void f(Integer s) { }": {
+   "javac": "Main.java:9: error: reference to f is ambiguous\n    f(null);\n    ^\n  both method f(String) in Main and method f(Integer) in Main match\n1 error"
+  },
+  "f(1, 2); ## static void f(int a, long b) { } static void f(long a, int b) { }": {
+   "javac": "Main.java:9: error: reference to f is ambiguous\n    f(1, 2);\n    ^\n  both method f(int,long) in Main and method f(long,int) in Main match\n1 error"
+  },
+  "int f() { return 1; }": {
+   "javac": "Main.java:9: error: ';' expected\n    int f() { return 1; }\n         ^\n1 error"
+  },
+  "Main m = null; m.nope();": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Main m = null; m.nope();\n                    ^\n  symbol:   method nope()\n  location: variable m of type Main\n1 error"
+  },
+  "Main m = new Main(5);": {
+   "javac": "Main.java:9: error: constructor Main in class Main cannot be applied to given types;\n    Main m = new Main(5);\n             ^\n  required: no arguments\n  found:    int\n  reason: actual and formal argument lists differ in length\n1 error"
+  },
+  "Strin s = \"a\";": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Strin s = \"a\";\n    ^\n  symbol:   class Strin\n  location: class Main\n1 error"
+  },
+  "String s = new Strin(\"a\");": {
+   "javac": "Main.java:9: error: cannot find symbol\n    String s = new Strin(\"a\");\n                   ^\n  symbol:   class Strin\n  location: class Main\n1 error"
+  },
+  "string s = \"a\";": {
+   "javac": "Main.java:9: error: cannot find symbol\n    string s = \"a\";\n    ^\n  symbol:   class string\n  location: class Main\n1 error"
+  },
+  "System.out.printn(\"a\");": {
+   "javac": "Main.java:9: error: cannot find symbol\n    System.out.printn(\"a\");\n              ^\n  symbol:   method printn(String)\n  location: variable out of type PrintStream\n1 error"
+  },
+  "System.out.Println(\"a\");": {
+   "javac": "Main.java:9: error: cannot find symbol\n    System.out.Println(\"a\");\n              ^\n  symbol:   method Println(String)\n  location: variable out of type PrintStream\n1 error"
+  },
+  "system.out.println(\"a\");": {
+   "javac": "Main.java:9: error: package system does not exist\n    system.out.println(\"a\");\n          ^\n1 error"
+  },
+  "System.println(\"a\");": {
+   "javac": "Main.java:9: error: cannot find symbol\n    System.println(\"a\");\n          ^\n  symbol:   method println(String)\n  location: class System\n1 error"
+  },
+  "System.out.println(\"a\", \"b\");": {
+   "javac": "Main.java:9: error: no suitable method found for println(String,String)\n    System.out.println(\"a\", \"b\");\n              ^\n    method PrintStream.println() is not applicable\n      (actual and formal argument lists differ in length)\n    method PrintStream.println(boolean) is not applicable\n      (actual and formal argument lists differ in length)\n    method PrintStream.println(char) is not applicable\n      (actual and formal argument lists differ in length)\n    method PrintStream.println(int) is not applicable\n      (actual and formal argument lists differ in length)\n    method PrintStream.println(long) is not applicable\n      (actual and formal argument lists differ in length)\n    method PrintStream.println(float) is not applicable\n      (actual and formal argument lists differ in length)\n    method PrintStream.println(double) is not applicable\n      (actual and formal argument lists differ in length)\n    method PrintStream.println(char[]) is not applicable\n      (actual and formal argument lists differ in length)\n    method PrintStream.println(String) is not applicable\n      (actual and formal argument lists differ in length)\n    method PrintStream.println(Object) is not applicable\n      (actual and formal argument lists differ in length)\n1 error"
+  },
+  "System.out.println(\"a\" \"b\");": {
+   "javac": "Main.java:9: error: ')' or ',' expected\n    System.out.println(\"a\" \"b\");\n                          ^\n1 error"
+  },
+  "System.out.println(\"a\" + );": {
+   "javac": "Main.java:9: error: illegal start of expression\n    System.out.println(\"a\" + );\n                             ^\n1 error"
+  },
+  "System.out.println(a);": {
+   "javac": "Main.java:9: error: cannot find symbol\n    System.out.println(a);\n                       ^\n  symbol:   variable a\n  location: class Main\n1 error"
+  },
+  "System.out.println(\"a);": {
+   "javac": "Main.java:9: error: unclosed string literal\n    System.out.println(\"a);\n                       ^\n1 error"
+  },
+  "System.out.println('hello');": {
+   "javac": "Main.java:9: error: unclosed character literal\n    System.out.println('hello');\n                       ^\nMain.java:9: error: unclosed character literal\n    System.out.println('hello');\n                             ^\nMain.java:9: error: not a statement\n    System.out.println('hello');\n                         ^\n3 errors"
+  },
+  "System.out.println(\"a\")": {
+   "javac": "Main.java:9: error: ';' expected\n    System.out.println(\"a\")\n                           ^\n1 error"
+  },
+  "System.out.printf(5);": {
+   "javac": "Main.java:9: error: no suitable method found for printf(int)\n    System.out.printf(5);\n              ^\n    method PrintStream.printf(String,Object...) is not applicable\n      (argument mismatch; int cannot be converted to String)\n    method PrintStream.printf(Locale,String,Object...) is not applicable\n      (argument mismatch; int cannot be converted to Locale)\n1 error"
+  },
+  "Math.max(1);": {
+   "javac": "Main.java:9: error: no suitable method found for max(int)\n    Math.max(1);\n        ^\n    method Math.max(int,int) is not applicable\n      (actual and formal argument lists differ in length)\n    method Math.max(long,long) is not applicable\n      (actual and formal argument lists differ in length)\n    method Math.max(float,float) is not applicable\n      (actual and formal argument lists differ in length)\n    method Math.max(double,double) is not applicable\n      (actual and formal argument lists differ in length)\n1 error"
+  },
+  "Math.max(1, 2, 3);": {
+   "javac": "Main.java:9: error: no suitable method found for max(int,int,int)\n    Math.max(1, 2, 3);\n        ^\n    method Math.max(int,int) is not applicable\n      (actual and formal argument lists differ in length)\n    method Math.max(long,long) is not applicable\n      (actual and formal argument lists differ in length)\n    method Math.max(float,float) is not applicable\n      (actual and formal argument lists differ in length)\n    method Math.max(double,double) is not applicable\n      (actual and formal argument lists differ in length)\n1 error"
+  },
+  "Math.max(\"a\", \"b\");": {
+   "javac": "Main.java:9: error: no suitable method found for max(String,String)\n    Math.max(\"a\", \"b\");\n        ^\n    method Math.max(int,int) is not applicable\n      (argument mismatch; String cannot be converted to int)\n    method Math.max(long,long) is not applicable\n      (argument mismatch; String cannot be converted to long)\n    method Math.max(float,float) is not applicable\n      (argument mismatch; String cannot be converted to float)\n    method Math.max(double,double) is not applicable\n      (argument mismatch; String cannot be converted to double)\n1 error"
+  },
+  "Math m = new Math();": {
+   "javac": "Main.java:9: error: Math() has private access in Math\n    Math m = new Math();\n             ^\n1 error"
+  },
+  "String s = \"abc\"; s.charAt(\"0\");": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to int\n    String s = \"abc\"; s.charAt(\"0\");\n                               ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "String s = \"abc\"; s[0];": {
+   "javac": "Main.java:9: error: not a statement\n    String s = \"abc\"; s[0];\n                       ^\n1 error"
+  },
+  "String s = \"abc\"; char c = s[0];": {
+   "javac": "Main.java:9: error: array required, but String found\n    String s = \"abc\"; char c = s[0];\n                                ^\n1 error"
+  },
+  "String s = \"abc\"; s.length;": {
+   "javac": "Main.java:9: error: not a statement\n    String s = \"abc\"; s.length;\n                       ^\n1 error"
+  },
+  "String s = \"abc\"; int n = s.length;": {
+   "javac": "Main.java:9: error: cannot find symbol\n    String s = \"abc\"; int n = s.length;\n                               ^\n  symbol:   variable length\n  location: variable s of type String\n1 error"
+  },
+  "String s = \"abc\"; int n = s.size();": {
+   "javac": "Main.java:9: error: cannot find symbol\n    String s = \"abc\"; int n = s.size();\n                               ^\n  symbol:   method size()\n  location: variable s of type String\n1 error"
+  },
+  "int[] a = {1}; int n = a.length();": {
+   "javac": "Main.java:9: error: cannot find symbol\n    int[] a = {1}; int n = a.length();\n                            ^\n  symbol:   method length()\n  location: variable a of type int[]\n1 error"
+  },
+  "int[] a = {1}; int n = a.size();": {
+   "javac": "Main.java:9: error: cannot find symbol\n    int[] a = {1}; int n = a.size();\n                            ^\n  symbol:   method size()\n  location: variable a of type int[]\n1 error"
+  },
+  "int[] a = {1}; a.push(2);": {
+   "javac": "Main.java:9: error: cannot find symbol\n    int[] a = {1}; a.push(2);\n                    ^\n  symbol:   method push(int)\n  location: variable a of type int[]\n1 error"
+  },
+  "ArrayList<String> l = new ArrayList<String>(); l.length();": {
+   "javac": "Main.java:9: error: cannot find symbol\n    ArrayList<String> l = new ArrayList<String>(); l.length();\n                                                    ^\n  symbol:   method length()\n  location: variable l of type ArrayList<String>\n1 error"
+  },
+  "ArrayList<String> l = new ArrayList<String>(); int n = l.length;": {
+   "javac": "Main.java:9: error: cannot find symbol\n    ArrayList<String> l = new ArrayList<String>(); int n = l.length;\n                                                            ^\n  symbol:   variable length\n  location: variable l of type ArrayList<String>\n1 error"
+  },
+  "ArrayList<String> l = new ArrayList<String>(); l[0] = \"a\";": {
+   "javac": "Main.java:9: error: array required, but ArrayList<String> found\n    ArrayList<String> l = new ArrayList<String>(); l[0] = \"a\";\n                                                    ^\n1 error"
+  },
+  "ArrayList<String> l = new ArrayList<String>(); l.add(1);": {
+   "javac": "Main.java:9: error: incompatible types: int cannot be converted to String\n    ArrayList<String> l = new ArrayList<String>(); l.add(1);\n                                                         ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "ArrayList<String> l = new ArrayList<String>(); int x = l.get(0);": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to int\n    ArrayList<String> l = new ArrayList<String>(); int x = l.get(0);\n                                                                ^\n1 error"
+  },
+  "ArrayList<int> l = new ArrayList<int>();": {
+   "javac": "Main.java:9: error: unexpected type\n    ArrayList<int> l = new ArrayList<int>();\n              ^\n  required: reference\n  found:    int\nMain.java:9: error: unexpected type\n    ArrayList<int> l = new ArrayList<int>();\n                                     ^\n  required: reference\n  found:    int\n2 errors"
+  },
+  "ArrayList<String> l = new ArrayList<Integer>();": {
+   "javac": "Main.java:9: error: incompatible types: ArrayList<Integer> cannot be converted to ArrayList<String>\n    ArrayList<String> l = new ArrayList<Integer>();\n                          ^\n1 error"
+  },
+  "List<String> l = new List<>();": {
+   "javac": "Main.java:9: error: List is abstract; cannot be instantiated\n    List<String> l = new List<>();\n                     ^\n1 error"
+  },
+  "List<Object> l = new ArrayList<String>();": {
+   "javac": "Main.java:9: error: incompatible types: ArrayList<String> cannot be converted to List<Object>\n    List<Object> l = new ArrayList<String>();\n                     ^\n1 error"
+  },
+  "List l = new ArrayList(); String s = l.get(0);": {
+   "javac": "Main.java:9: error: incompatible types: Object cannot be converted to String\n    List l = new ArrayList(); String s = l.get(0);\n                                              ^\n1 error"
+  },
+  "for (int i = 0; i < 3; i++) int x = i;": {
+   "javac": "Main.java:9: error: variable declaration not allowed here\n    for (int i = 0; i < 3; i++) int x = i;\n                                    ^\n1 error"
+  },
+  "if (true) int x = 1;": {
+   "javac": "Main.java:9: error: variable declaration not allowed here\n    if (true) int x = 1;\n                  ^\n1 error"
+  },
+  "for (int i = 0, i < 3, i++) { }": {
+   "javac": "Main.java:9: error: ';' expected\n    for (int i = 0, i < 3, i++) { }\n                     ^\nMain.java:9: error: illegal start of type\n    for (int i = 0, i < 3, i++) { }\n                        ^\n2 errors"
+  },
+  "for (int i = 0; i < 3; i++ { }": {
+   "javac": "Main.java:9: error: ')' expected\n    for (int i = 0; i < 3; i++ { }\n                              ^\n1 error"
+  },
+  "for (String s : 5) { }": {
+   "javac": "Main.java:9: error: for-each not applicable to expression type\n    for (String s : 5) { }\n                    ^\n  required: array or java.lang.Iterable\n  found:    int\n1 error"
+  },
+  "for (int x : List.of(\"a\")) { }": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to int\n    for (int x : List.of(\"a\")) { }\n                        ^\n1 error"
+  },
+  "for (String s : \"abc\") { }": {
+   "javac": "Main.java:9: error: for-each not applicable to expression type\n    for (String s : \"abc\") { }\n                    ^\n  required: array or java.lang.Iterable\n  found:    String\n1 error"
+  },
+  "int x = 1; { int x = 2; }": {
+   "javac": "Main.java:9: error: variable x is already defined in method main(String[])\n    int x = 1; { int x = 2; }\n                     ^\n1 error"
+  },
+  "int x = 1; for (int x = 0; ; ) { }": {
+   "javac": "Main.java:9: error: variable x is already defined in method main(String[])\n    int x = 1; for (int x = 0; ; ) { }\n                        ^\n1 error"
+  },
+  "int args = 1;": {
+   "javac": "Main.java:9: error: variable args is already defined in method main(String[])\n    int args = 1;\n        ^\n1 error"
+  },
+  "else { }": {
+   "javac": "Main.java:9: error: 'else' without 'if'\n    else { }\n    ^\n1 error"
+  },
+  "if (true) { } else { } else { }": {
+   "javac": "Main.java:9: error: 'else' without 'if'\n    if (true) { } else { } else { }\n                           ^\n1 error"
+  },
+  "if true { }": {
+   "javac": "Main.java:9: error: '(' expected\n    if true { }\n      ^\nMain.java:9: error: ')' expected\n    if true { }\n           ^\n2 errors"
+  },
+  "if (true) then { }": {
+   "javac": "Main.java:9: error: not a statement\n    if (true) then { }\n              ^\nMain.java:9: error: ';' expected\n    if (true) then { }\n                  ^\n2 errors"
+  },
+  "if (args.length = 0) { }": {
+   "javac": "Main.java:9: error: cannot assign a value to final variable length\n    if (args.length = 0) { }\n            ^\nMain.java:9: error: incompatible types: int cannot be converted to boolean\n    if (args.length = 0) { }\n                    ^\n2 errors"
+  },
+  "int x = 1; if (x => 1) { }": {
+   "javac": "Main.java:9: error: illegal start of expression\n    int x = 1; if (x => 1) { }\n                      ^\n1 error"
+  },
+  "int x = 1; if (x =< 1) { }": {
+   "javac": "Main.java:9: error: illegal start of type\n    int x = 1; if (x =< 1) { }\n                        ^\nMain.java:9: error: ';' expected\n    int x = 1; if (x =< 1) { }\n                         ^\n2 errors"
+  },
+  "int x = 1; x =+ 1; x =! 1;": {
+   "javac": "Main.java:9: error: bad operand type int for unary operator '!'\n    int x = 1; x =+ 1; x =! 1;\n                          ^\n1 error"
+  },
+  "int x = 1; if (x == 1) && (x == 2) { }": {
+   "javac": "Main.java:9: error: illegal start of expression\n    int x = 1; if (x == 1) && (x == 2) { }\n                           ^\nMain.java:9: error: ';' expected\n    int x = 1; if (x == 1) && (x == 2) { }\n                                      ^\n2 errors"
+  },
+  "boolean b = !5;": {
+   "javac": "Main.java:9: error: bad operand type int for unary operator '!'\n    boolean b = !5;\n                ^\n1 error"
+  },
+  "boolean b = true & 1;": {
+   "javac": "Main.java:9: error: bad operand types for binary operator '&'\n    boolean b = true & 1;\n                     ^\n  first type:  boolean\n  second type: int\n1 error"
+  },
+  "int x = true ? 1 : \"a\";": {
+   "javac": "Main.java:9: error: incompatible types: bad type in conditional expression\n    int x = true ? 1 : \"a\";\n                       ^\n    String cannot be converted to int\n1 error"
+  },
+  "int x = 1 ? 2 : 3;": {
+   "javac": "Main.java:9: error: incompatible types: int cannot be converted to boolean\n    int x = 1 ? 2 : 3;\n            ^\n1 error"
+  },
+  "switch (1.5) { }": {
+   "javac": "Main.java:9: error: selector type double is not allowed\n    switch (1.5) { }\n           ^\n1 error"
+  },
+  "switch (\"a\") { case 1: }": {
+   "javac": "Main.java:9: error: incompatible types: int cannot be converted to String\n    switch (\"a\") { case 1: }\n                        ^\n1 error"
+  },
+  "switch (1) { case 1: case 1: }": {
+   "javac": "Main.java:9: error: duplicate case label\n    switch (1) { case 1: case 1: }\n                         ^\n1 error"
+  },
+  "int k = 1; switch (1) { case k: }": {
+   "javac": "Main.java:9: error: constant expression required\n    int k = 1; switch (1) { case k: }\n                                 ^\n1 error"
+  },
+  "switch (1) { default: default: }": {
+   "javac": "Main.java:9: error: duplicate default label\n    switch (1) { default: default: }\n                          ^\n1 error"
+  },
+  "switch (1) { case 1 -> System.out.println(); case 2: break; }": {
+   "javac": "Main.java:9: error: different case kinds used in the switch\n    switch (1) { case 1 -> System.out.println(); case 2: break; }\n                                                 ^\n1 error"
+  },
+  "int x = switch (1) { case 1 -> 2; };": {
+   "javac": "Main.java:9: error: the switch expression does not cover all possible input values\n    int x = switch (1) { case 1 -> 2; };\n            ^\n1 error"
+  },
+  "int x = switch (1) { case 1 -> \"a\"; default -> 2; };": {
+   "javac": "Main.java:9: error: incompatible types: bad type in switch expression\n    int x = switch (1) { case 1 -> \"a\"; default -> 2; };\n                                   ^\n    String cannot be converted to int\n1 error"
+  },
+  "int x = switch (1) { case 1: yield 1; };": {
+   "javac": "Main.java:9: error: the switch expression does not cover all possible input values\n    int x = switch (1) { case 1: yield 1; };\n            ^\n1 error"
+  },
+  "break;": {
+   "javac": "Main.java:9: error: break outside switch or loop\n    break;\n    ^\n1 error"
+  },
+  "continue;": {
+   "javac": "Main.java:9: error: continue outside of loop\n    continue;\n    ^\n1 error"
+  },
+  "foo: { continue foo; }": {
+   "javac": "Main.java:9: error: not a loop label: foo\n    foo: { continue foo; }\n           ^\n1 error"
+  },
+  "while (true) { } int x = 1;": {
+   "javac": "Main.java:9: error: unreachable statement\n    while (true) { } int x = 1;\n                         ^\n1 error"
+  },
+  "while (false) { int x = 1; }": {
+   "javac": "Main.java:9: error: unreachable statement\n    while (false) { int x = 1; }\n                  ^\n1 error"
+  },
+  "try { }": {
+   "javac": "Main.java:9: error: 'try' without 'catch', 'finally' or resource declarations\n    try { }\n    ^\n1 error"
+  },
+  "try { } catch (IOException e) { }": {
+   "javac": "Main.java:9: error: exception IOException is never thrown in body of corresponding try statement\n    try { } catch (IOException e) { }\n            ^\n1 error"
+  },
+  "try { throw new IOException(); } catch (FileNotFoundException e) { }": {
+   "javac": "Main.java:9: error: unreported exception IOException; must be caught or declared to be thrown\n    try { throw new IOException(); } catch (FileNotFoundException e) { }\n          ^\n1 error"
+  },
+  "catch (Exception e) { }": {
+   "javac": "Main.java:9: error: 'catch' without 'try'\n    catch (Exception e) { }\n    ^\n1 error"
+  },
+  "int x = 1; Runnable r = () -> { x++; };": {
+   "javac": "Main.java:9: error: local variables referenced from a lambda expression must be final or effectively final\n    int x = 1; Runnable r = () -> { x++; };\n                                    ^\n1 error"
+  },
+  "int x = 1; x++; Runnable r = () -> System.out.println(x);": {
+   "javac": "Main.java:9: error: local variables referenced from a lambda expression must be final or effectively final\n    int x = 1; x++; Runnable r = () -> System.out.println(x);\n                                                          ^\n1 error"
+  },
+  "Runnable r = () -> 5;": {
+   "javac": "Main.java:9: error: incompatible types: lambda body is not compatible with a void functional interface\n    Runnable r = () -> 5;\n                       ^\n    (consider using a block lambda body, or use a statement expression instead)\n1 error"
+  },
+  "Runnable r = () -> { return 5; };": {
+   "javac": "Main.java:9: error: incompatible types: bad return type in lambda expression\n    Runnable r = () -> { return 5; };\n                                ^\n    unexpected return value\n1 error"
+  },
+  "Supplier<Integer> s = () -> { };": {
+   "javac": "Main.java:9: error: incompatible types: bad return type in lambda expression\n    Supplier<Integer> s = () -> { };\n                          ^\n    missing return value\n1 error"
+  },
+  "Supplier<Integer> s = () -> \"a\";": {
+   "javac": "Main.java:9: error: incompatible types: bad return type in lambda expression\n    Supplier<Integer> s = () -> \"a\";\n                                ^\n    String cannot be converted to Integer\n1 error"
+  },
+  "Function<String, Integer> f = (a, b) -> 1;": {
+   "javac": "Main.java:9: error: incompatible types: incompatible parameter types in lambda expression\n    Function<String, Integer> f = (a, b) -> 1;\n                                  ^\n1 error"
+  },
+  "Comparator<String> c = (a, b) -> a.length() > b.length();": {
+   "javac": "Main.java:9: error: incompatible types: bad return type in lambda expression\n    Comparator<String> c = (a, b) -> a.length() > b.length();\n                                                ^\n    boolean cannot be converted to int\n1 error"
+  },
+  "Comparator<String> c = (a, b) -> a - b;": {
+   "javac": "Main.java:9: error: bad operand types for binary operator '-'\n    Comparator<String> c = (a, b) -> a - b;\n                                       ^\n  first type:  String\n  second type: String\n1 error"
+  },
+  "var x;": {
+   "javac": "Main.java:9: error: cannot infer type for local variable x\n    var x;\n        ^\n  (cannot use 'var' on variable without initializer)\n1 error"
+  },
+  "var x = null;": {
+   "javac": "Main.java:9: error: cannot infer type for local variable x\n    var x = null;\n        ^\n  (variable initializer is 'null')\n1 error"
+  },
+  "var x = {1};": {
+   "javac": "Main.java:9: error: cannot infer type for local variable x\n    var x = {1};\n        ^\n  (array initializer needs an explicit target-type)\n1 error"
+  },
+  "var x = () -> 1;": {
+   "javac": "Main.java:9: error: cannot infer type for local variable x\n    var x = () -> 1;\n        ^\n  (lambda expression needs an explicit target-type)\n1 error"
+  },
+  "var x = 1, y = 2;": {
+   "javac": "Main.java:9: error: 'var' is not allowed in a compound declaration\n    var x = 1, y = 2;\n    ^\n1 error"
+  },
+  "A a = new A(); ## ## abstract class A { }": {
+   "javac": "Main.java:9: error: A is abstract; cannot be instantiated\n    A a = new A();\n          ^\n1 error"
+  },
+  "A a = new A(); ## ## interface A { }": {
+   "javac": "Main.java:9: error: A is abstract; cannot be instantiated\n    A a = new A();\n          ^\n1 error"
+  },
+  "new B(); ## ## class A { A(int x) { } } class B extends A { }": {
+   "javac": "Main.java:5: error: constructor A in class A cannot be applied to given types;\nclass A { A(int x) { } } class B extends A { }\n                         ^\n  required: int\n  found:    no arguments\n  reason: actual and formal argument lists differ in length\n1 error"
+  },
+  "new B(); ## ## class A { A(int x) { } } class B extends A { B() { } }": {
+   "javac": "Main.java:5: error: constructor A in class A cannot be applied to given types;\nclass A { A(int x) { } } class B extends A { B() { } }\n                                                 ^\n  required: int\n  found:    no arguments\n  reason: actual and formal argument lists differ in length\n1 error"
+  },
+  "new B(); ## ## class A { } class B extends A { B() { int x = 1; super(); } }": {
+   "javac": "Main.java:5: error: call to super must be first statement in constructor\nclass A { } class B extends A { B() { int x = 1; super(); } }\n                                                      ^\n1 error"
+  },
+  "new B(); ## ## class A { } class B extends A, C { } class C { }": {
+   "javac": "Main.java:5: error: '{' expected\nclass A { } class B extends A, C { } class C { }\n                             ^\n1 error"
+  },
+  "new B(); ## ## interface A { } class B extends A { }": {
+   "javac": "Main.java:5: error: no interface expected here\ninterface A { } class B extends A { }\n                                ^\n1 error"
+  },
+  "new B(); ## ## class A { } class B implements A { }": {
+   "javac": "Main.java:5: error: interface expected here\nclass A { } class B implements A { }\n                               ^\n1 error"
+  },
+  "new B(); ## ## final class A { } class B extends A { }": {
+   "javac": "Main.java:5: error: cannot inherit from final A\nfinal class A { } class B extends A { }\n                                  ^\n1 error"
+  },
+  "new B(); ## ## abstract class A { abstract void f(); } class B extends A { }": {
+   "javac": "Main.java:5: error: B is not abstract and does not override abstract method f() in A\nabstract class A { abstract void f(); } class B extends A { }\n                                        ^\n1 error"
+  },
+  "new B(); ## ## abstract class A { abstract void f() { } } class B extends A { void f() { } }": {
+   "javac": "Main.java:5: error: abstract methods cannot have a body\nabstract class A { abstract void f() { } } class B extends A { void f() { } }\n                                 ^\n1 error"
+  },
+  "new B(); ## ## class A { abstract void f(); } class B extends A { void f() { } }": {
+   "javac": "Main.java:5: error: A is not abstract and does not override abstract method f() in A\nclass A { abstract void f(); } class B extends A { void f() { } }\n^\n1 error"
+  },
+  "new B(); ## ## interface A { void f(); } class B implements A { void f() { } }": {
+   "javac": "Main.java:5: error: f() in B cannot implement f() in A\ninterface A { void f(); } class B implements A { void f() { } }\n                                                      ^\n  attempting to assign weaker access privileges; was public\n1 error"
+  },
+  "new B(); ## ## class A { public void f() { } } class B extends A { void f() { } }": {
+   "javac": "Main.java:5: error: f() in B cannot override f() in A\nclass A { public void f() { } } class B extends A { void f() { } }\n                                                         ^\n  attempting to assign weaker access privileges; was public\n1 error"
+  },
+  "new B(); ## ## class A { void f() { } } class B extends A { int f() { return 1; } }": {
+   "javac": "Main.java:5: error: f() in B cannot override f() in A\nclass A { void f() { } } class B extends A { int f() { return 1; } }\n                                                 ^\n  return type int is not compatible with void\n1 error"
+  },
+  "new B(); ## ## class A { final void f() { } } class B extends A { void f() { } }": {
+   "javac": "Main.java:5: error: f() in B cannot override f() in A\nclass A { final void f() { } } class B extends A { void f() { } }\n                                                        ^\n  overridden method is final\n1 error"
+  },
+  "new B(); ## ## class A { static void f() { } } class B extends A { void f() { } }": {
+   "javac": "Main.java:5: error: f() in B cannot override f() in A\nclass A { static void f() { } } class B extends A { void f() { } }\n                                                         ^\n  overridden method is static\n1 error"
+  },
+  "new B(); ## ## class A { void f() { } } class B extends A { void f() throws Exception { } }": {
+   "javac": "Main.java:5: error: f() in B cannot override f() in A\nclass A { void f() { } } class B extends A { void f() throws Exception { } }\n                                                  ^\n  overridden method does not throw Exception\n1 error"
+  },
+  "B b = new A(); ## ## class A { } class B extends A { }": {
+   "javac": "Main.java:9: error: incompatible types: A cannot be converted to B\n    B b = new A();\n          ^\n1 error"
+  },
+  "A a = new B(); a.g(); ## ## class A { } class B extends A { void g() { } }": {
+   "javac": "Main.java:9: error: cannot find symbol\n    A a = new B(); a.g();\n                    ^\n  symbol:   method g()\n  location: variable a of type A\n1 error"
+  },
+  "new A().x = \"s\"; ## ## class A { int x; }": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to int\n    new A().x = \"s\";\n                ^\n1 error"
+  },
+  "A a = new A(\"x\"); ## ## class A { String n; public void A(String n) { this.n = n; } }": {
+   "javac": "Main.java:9: error: constructor A in class A cannot be applied to given types;\n    A a = new A(\"x\");\n          ^\n  required: no arguments\n  found:    String\n  reason: actual and formal argument lists differ in length\n1 error"
+  },
+  "new A(); ## ## class A { final int x; }": {
+   "javac": "Main.java:5: error: variable x not initialized in the default constructor\nclass A { final int x; }\n                    ^\n1 error"
+  },
+  "new A(); ## ## class A { final int x; A() { } }": {
+   "javac": "Main.java:5: error: variable x might not have been initialized\nclass A { final int x; A() { } }\n                             ^\n1 error"
+  },
+  "new A().f(); ## ## class A { final int x = 1; void f() { x = 2; } }": {
+   "javac": "Main.java:5: error: cannot assign a value to final variable x\nclass A { final int x = 1; void f() { x = 2; } }\n                                      ^\n1 error"
+  },
+  "new A(); ## ## class A { int x; int x; }": {
+   "javac": "Main.java:5: error: variable x is already defined in class A\nclass A { int x; int x; }\n                     ^\n1 error"
+  },
+  "new A(); ## ## class A { static void f() { this.g(); } void g() { } }": {
+   "javac": "Main.java:5: error: non-static variable this cannot be referenced from a static context\nclass A { static void f() { this.g(); } void g() { } }\n                            ^\n1 error"
+  },
+  "new A(); ## ## class A { static int f() { return x; } int x; }": {
+   "javac": "Main.java:5: error: non-static variable x cannot be referenced from a static context\nclass A { static int f() { return x; } int x; }\n                                  ^\n1 error"
+  },
+  "new Inner(); ## class Inner { }": {
+   "javac": "Main.java:9: error: non-static variable this cannot be referenced from a static context\n    new Inner();\n    ^\n1 error"
+  },
+  "E e = new E(); ## enum E { A, B }": {
+   "javac": "Main.java:9: error: enum classes may not be instantiated\n    E e = new E();\n          ^\n1 error"
+  },
+  "E e = E.C; ## enum E { A, B }": {
+   "javac": "Main.java:9: error: cannot find symbol\n    E e = E.C;\n           ^\n  symbol:   variable C\n  location: class E\n1 error"
+  },
+  "E e = \"A\"; ## enum E { A, B }": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to E\n    E e = \"A\";\n          ^\n1 error"
+  },
+  "R r = new R(1); r.x = 2; ## record R(int x) { }": {
+   "javac": "Main.java:9: error: cannot assign a value to final variable x\n    R r = new R(1); r.x = 2;\n                     ^\n1 error"
+  },
+  "R r = new R(); ## record R(int x) { }": {
+   "javac": "Main.java:9: error: constructor R in record R cannot be applied to given types;\n    R r = new R();\n          ^\n  required: int\n  found:    no arguments\n  reason: actual and formal argument lists differ in length\n1 error"
+  },
+  "new R(1); ## record R(int x) { int y; }": {
+   "javac": "Main.java:7: error: field declaration must be static\n  record R(int x) { int y; }\n                        ^\n  (consider replacing field with record component)\n1 error"
+  },
+  "new R(1); ## record R(int x) { R { return; } }": {
+   "javac": "Main.java:7: error: invalid compact constructor in record <init>\n  record R(int x) { R { return; } }\n                    ^\n  (compact constructor must not have return statements)\n1 error"
+  },
+  "S s = null; ## sealed interface S permits A { } record A() implements S { } record B() implements S { }": {
+   "javac": "Main.java:7: error: class is not allowed to extend sealed class: S (as it is not listed in its 'permits' clause)\n  sealed interface S permits A { } record A() implements S { } record B() implements S { }\n                                                               ^\n1 error"
+  },
+  "Object o = \"a\"; if (o instanceof String s && s.length() > 0) { } System.out.println(s);": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Object o = \"a\"; if (o instanceof String s && s.length() > 0) { } System.out.println(s);\n                                                                                        ^\n  symbol:   variable s\n  location: class Main\n1 error"
+  },
+  "Integer i = 1; if (i instanceof String) { }": {
+   "javac": "Main.java:9: error: incompatible types: Integer cannot be converted to String\n    Integer i = 1; if (i instanceof String) { }\n                       ^\n1 error"
+  },
+  "Scanner in = new Scanner();": {
+   "javac": "Main.java:9: error: no suitable constructor found for Scanner(no arguments)\n    Scanner in = new Scanner();\n                 ^\n    constructor Scanner.Scanner(Readable,Pattern) is not applicable\n      (actual and formal argument lists differ in length)\n    constructor Scanner.Scanner(Readable) is not applicable\n      (actual and formal argument lists differ in length)\n    constructor Scanner.Scanner(InputStream) is not applicable\n      (actual and formal argument lists differ in length)\n    constructor Scanner.Scanner(InputStream,String) is not applicable\n      (actual and formal argument lists differ in length)\n    constructor Scanner.Scanner(InputStream,Charset) is not applicable\n      (actual and formal argument lists differ in length)\n    constructor Scanner.Scanner(File) is not applicable\n      (actual and formal argument lists differ in length)\n    constructor Scanner.Scanner(File,String) is not applicable\n      (actual and formal argument lists differ in length)\n    constructor Scanner.Scanner(File,Charset) is not applicable\n      (actual and formal argument lists differ in length)\n    constructor Scanner.Scanner(File,CharsetDecoder) is not applicable\n      (actual and formal argument lists differ in length)\n    constructor Scanner.Scanner(Path) is not applicable\n      (actual and formal argument lists differ in length)\n    constructor Scanner.Scanner(Path,String) is not applicable\n      (actual and formal argument lists differ in length)\n    constructor Scanner.Scanner(Path,Charset) is not applicable\n      (actual and formal argument lists differ in length)\n    constructor Scanner.Scanner(String) is not applicable\n      (actual and formal argument lists differ in length)\n    constructor Scanner.Scanner(ReadableByteChannel) is not applicable\n      (actual and formal argument lists differ in length)\n    constructor Scanner.Scanner(ReadableByteChannel,String) is not applicable\n      (actual and formal argument lists differ in length)\n    constructor Scanner.Scanner(ReadableByteChannel,Charset) is not applicable\n      (actual and formal argument lists differ in length)\n1 error"
+  },
+  "Scanner in = new Scanner(System.in); String s = in.nextInt();": {
+   "javac": "Main.java:9: error: incompatible types: int cannot be converted to String\n    Scanner in = new Scanner(System.in); String s = in.nextInt();\n                                                              ^\n1 error"
+  },
+  "Scanner in = new Scanner(System.in); int s = in.nextLine();": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to int\n    Scanner in = new Scanner(System.in); int s = in.nextLine();\n                                                            ^\n1 error"
+  },
+  "Scanner in = new Scanner(System.in); char c = in.nextChar();": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Scanner in = new Scanner(System.in); char c = in.nextChar();\n                                                    ^\n  symbol:   method nextChar()\n  location: variable in of type Scanner\n1 error"
+  },
+  "Random r = new Random(); int x = r.nextInt(1.5);": {
+   "javac": "Main.java:9: error: incompatible types: possible lossy conversion from double to int\n    Random r = new Random(); int x = r.nextInt(1.5);\n                                               ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "double d = Math.random;": {
+   "javac": "Main.java:9: error: cannot find symbol\n    double d = Math.random;\n                   ^\n  symbol:   variable random\n  location: class Math\n1 error"
+  },
+  "int x = Math.pow(2, 3);": {
+   "javac": "Main.java:9: error: incompatible types: possible lossy conversion from double to int\n    int x = Math.pow(2, 3);\n                    ^\n1 error"
+  },
+  "int x = Math.sqrt(4);": {
+   "javac": "Main.java:9: error: incompatible types: possible lossy conversion from double to int\n    int x = Math.sqrt(4);\n                     ^\n1 error"
+  },
+  "int x = Math.round(2.5);": {
+   "javac": "Main.java:9: error: incompatible types: possible lossy conversion from long to int\n    int x = Math.round(2.5);\n                      ^\n1 error"
+  },
+  "int x = Integer.parseInt(5);": {
+   "javac": "Main.java:9: error: incompatible types: int cannot be converted to String\n    int x = Integer.parseInt(5);\n                             ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "int x = Integer.parseInt('5');": {
+   "javac": "Main.java:9: error: incompatible types: char cannot be converted to String\n    int x = Integer.parseInt('5');\n                             ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "String s = Integer.toString(\"5\");": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to int\n    String s = Integer.toString(\"5\");\n                                ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "String s = null + null;": {
+   "javac": "Main.java:9: error: bad operand types for binary operator '+'\n    String s = null + null;\n                    ^\n  first type:  <null>\n  second type: <null>\n1 error"
+  },
+  "goto x;": {
+   "javac": "Main.java:9: error: illegal start of expression\n    goto x;\n    ^\nMain.java:9: error: not a statement\n    goto x;\n         ^\n2 errors"
+  },
+  "const int x = 1;": {
+   "javac": "Main.java:9: error: illegal start of expression\n    const int x = 1;\n    ^\n1 error"
+  },
+  "int x = 1; assert x;": {
+   "javac": "Main.java:9: error: incompatible types: int cannot be converted to boolean\n    int x = 1; assert x;\n                      ^\n1 error"
+  },
+  "synchronized (1) { }": {
+   "javac": "Main.java:9: error: unexpected type\n    synchronized (1) { }\n    ^\n  required: reference\n  found:    int\n1 error"
+  },
+  "int[] a = {1, 2}; System.out.println(a[0].length);": {
+   "javac": "Main.java:9: error: int cannot be dereferenced\n    int[] a = {1, 2}; System.out.println(a[0].length);\n                                             ^\n1 error"
+  },
+  "int[] a = {1, 2}; for (String s : a) { }": {
+   "javac": "Main.java:9: error: incompatible types: int cannot be converted to String\n    int[] a = {1, 2}; for (String s : a) { }\n                                      ^\n1 error"
+  },
+  "int[] a = {1, 2}; a.sort();": {
+   "javac": "Main.java:9: error: cannot find symbol\n    int[] a = {1, 2}; a.sort();\n                       ^\n  symbol:   method sort()\n  location: variable a of type int[]\n1 error"
+  },
+  "int[] a = new int[];": {
+   "javac": "Main.java:9: error: array dimension missing\n    int[] a = new int[];\n                       ^\n1 error"
+  },
+  "int[] a = new int[3] {1, 2, 3};": {
+   "javac": "Main.java:9: error: array creation with both dimension expression and initialization is illegal\n    int[] a = new int[3] {1, 2, 3};\n                         ^\n1 error"
+  },
+  "int a[3];": {
+   "javac": "Main.java:9: error: ']' expected\n    int a[3];\n          ^\n1 error"
+  },
+  "int[3] a;": {
+   "javac": "Main.java:9: error: ']' expected\n    int[3] a;\n        ^\nMain.java:9: error: not a statement\n    int[3] a;\n       ^\nMain.java:9: error: not a statement\n    int[3] a;\n           ^\n3 errors"
+  },
+  "String s = \"a\"; s.length() = 5;": {
+   "javac": "Main.java:9: error: unexpected type\n    String s = \"a\"; s.length() = 5;\n                            ^\n  required: variable\n  found:    value\n1 error"
+  },
+  "String s = \"a\"; if (s.equals(\"a\") { }": {
+   "javac": "Main.java:9: error: ')' expected\n    String s = \"a\"; if (s.equals(\"a\") { }\n                                     ^\n1 error"
+  },
+  "String s = \"a\"; s.toUpper();": {
+   "javac": "Main.java:9: error: cannot find symbol\n    String s = \"a\"; s.toUpper();\n                     ^\n  symbol:   method toUpper()\n  location: variable s of type String\n1 error"
+  },
+  "String s = \"a\"; char c = s.charAt(0); c.toUpperCase();": {
+   "javac": "Main.java:9: error: char cannot be dereferenced\n    String s = \"a\"; char c = s.charAt(0); c.toUpperCase();\n                                           ^\n1 error"
+  },
+  "String s = 'a' + 1;": {
+   "javac": "Main.java:9: error: incompatible types: int cannot be converted to String\n    String s = 'a' + 1;\n                   ^\n1 error"
+  },
+  "String s = \"a\"; int n = s;": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to int\n    String s = \"a\"; int n = s;\n                            ^\n1 error"
+  },
+  "String s = \"5\"; int n = s + 1;": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to int\n    String s = \"5\"; int n = s + 1;\n                              ^\n1 error"
+  },
+  "char c = \"a\".charAt(0) + 1;": {
+   "javac": "Main.java:9: error: incompatible types: possible lossy conversion from int to char\n    char c = \"a\".charAt(0) + 1;\n                           ^\n1 error"
+  },
+  "int x = \"a\".length() + \"b\";": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to int\n    int x = \"a\".length() + \"b\";\n                         ^\n1 error"
+  },
+  "double d = 5; int i = d;": {
+   "javac": "Main.java:9: error: incompatible types: possible lossy conversion from double to int\n    double d = 5; int i = d;\n                          ^\n1 error"
+  },
+  "double d = 5; int i = d / 2;": {
+   "javac": "Main.java:9: error: incompatible types: possible lossy conversion from double to int\n    double d = 5; int i = d / 2;\n                            ^\n1 error"
+  },
+  "float f = 1.0;": {
+   "javac": "Main.java:9: error: incompatible types: possible lossy conversion from double to float\n    float f = 1.0;\n              ^\n1 error"
+  },
+  "long l = 5; int i = l;": {
+   "javac": "Main.java:9: error: incompatible types: possible lossy conversion from long to int\n    long l = 5; int i = l;\n                        ^\n1 error"
+  },
+  "int i = 5; i = i / 2.0;": {
+   "javac": "Main.java:9: error: incompatible types: possible lossy conversion from double to int\n    int i = 5; i = i / 2.0;\n                     ^\n1 error"
+  },
+  "int i = 5; i += \"a\";": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to int\n    int i = 5; i += \"a\";\n                    ^\n1 error"
+  },
+  "boolean b = \"true\";": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to boolean\n    boolean b = \"true\";\n                ^\n1 error"
+  },
+  "boolean b = 0;": {
+   "javac": "Main.java:9: error: incompatible types: int cannot be converted to boolean\n    boolean b = 0;\n                ^\n1 error"
+  },
+  "int x = null;": {
+   "javac": "Main.java:9: error: incompatible types: <null> cannot be converted to int\n    int x = null;\n            ^\n1 error"
+  },
+  "Integer x = 5.0;": {
+   "javac": "Main.java:9: error: incompatible types: double cannot be converted to Integer\n    Integer x = 5.0;\n                ^\n1 error"
+  },
+  "Double d = 5;": {
+   "javac": "Main.java:9: error: incompatible types: int cannot be converted to Double\n    Double d = 5;\n               ^\n1 error"
+  },
+  "Long l = 5;": {
+   "javac": "Main.java:9: error: incompatible types: int cannot be converted to Long\n    Long l = 5;\n             ^\n1 error"
+  },
+  "Object o = 5; o++;": {
+   "javac": "Main.java:9: error: bad operand type Object for unary operator '++'\n    Object o = 5; o++;\n                   ^\n1 error"
+  },
+  "f(5); ## static void f(String s) { }": {
+   "javac": "Main.java:9: error: incompatible types: int cannot be converted to String\n    f(5);\n      ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "f(\"a\", 5); ## static void f(int a, String s) { }": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to int\n    f(\"a\", 5);\n      ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "String s = f(5); ## static int f(int s) { return s; }": {
+   "javac": "Main.java:9: error: incompatible types: int cannot be converted to String\n    String s = f(5);\n                ^\n1 error"
+  },
+  "int y = f(5).length(); ## static int f(int s) { return s; }": {
+   "javac": "Main.java:9: error: int cannot be dereferenced\n    int y = f(5).length();\n                ^\n1 error"
+  },
+  "g(); ## void g() { }": {
+   "javac": "Main.java:9: error: non-static method g() cannot be referenced from a static context\n    g();\n    ^\n1 error"
+  },
+  "x = 5; ## int x;": {
+   "javac": "Main.java:9: error: non-static variable x cannot be referenced from a static context\n    x = 5;\n    ^\n1 error"
+  },
+  "System.out.println(x); ## int x;": {
+   "javac": "Main.java:9: error: non-static variable x cannot be referenced from a static context\n    System.out.println(x);\n                       ^\n1 error"
+  },
+  "new Main().y = 5; ## int x;": {
+   "javac": "Main.java:9: error: cannot find symbol\n    new Main().y = 5;\n              ^\n  symbol:   variable y\n  location: class Main\n1 error"
+  },
+  "Main.f(); ## void f() { }": {
+   "javac": "Main.java:9: error: non-static method f() cannot be referenced from a static context\n    Main.f();\n        ^\n1 error"
+  },
+  "int r = f(2); ## static int f(int n) { if (n > 0) { return 1; } else { } }": {
+   "javac": "Main.java:7: error: missing return statement\n  static int f(int n) { if (n > 0) { return 1; } else { } }\n                                                          ^\n1 error"
+  },
+  "int r = f(2); ## static int f(int n) { while (n > 0) { return 1; } }": {
+   "javac": "Main.java:7: error: missing return statement\n  static int f(int n) { while (n > 0) { return 1; } }\n                                                    ^\n1 error"
+  },
+  "int r = f(2); ## static int f(int n) { for (int i = 0; i < n; i++) { return i; } }": {
+   "javac": "Main.java:7: error: missing return statement\n  static int f(int n) { for (int i = 0; i < n; i++) { return i; } }\n                                                                  ^\n1 error"
+  },
+  "int r = f(2); ## static int f(int n) { switch (n) { case 1: return 1; } }": {
+   "javac": "Main.java:7: error: missing return statement\n  static int f(int n) { switch (n) { case 1: return 1; } }\n                                                         ^\n1 error"
+  },
+  "int r = f(2); ## static int f(int n) { try { return 1; } catch (Exception e) { } }": {
+   "javac": "Main.java:7: error: missing return statement\n  static int f(int n) { try { return 1; } catch (Exception e) { } }\n                                                                  ^\n1 error"
+  },
+  "int r = f(2); ## static int f(int n) { System.out.println(); }": {
+   "javac": "Main.java:7: error: missing return statement\n  static int f(int n) { System.out.println(); }\n                                              ^\n1 error"
+  },
+  "f(2); ## static void f(int n) { return n; }": {
+   "javac": "Main.java:7: error: incompatible types: unexpected return value\n  static void f(int n) { return n; }\n                                ^\n1 error"
+  },
+  "f(2); ## static int f(int n) { int n = 5; return n; }": {
+   "javac": "Main.java:7: error: variable n is already defined in method f(int)\n  static int f(int n) { int n = 5; return n; }\n                            ^\n1 error"
+  },
+  "f(2); ## public void static f(int n) { }": {
+   "javac": "Main.java:7: error: <identifier> expected\n  public void static f(int n) { }\n             ^\nMain.java:7: error: '(' expected\n  public void static f(int n) { }\n              ^\nMain.java:7: error: invalid method declaration; return type required\n  public void static f(int n) { }\n                     ^\n3 errors"
+  },
+  "f(2); ## static void f(n) { }": {
+   "javac": "Main.java:7: error: <identifier> expected\n  static void f(n) { }\n                 ^\n1 error"
+  },
+  "f(2); ## static void f(int n, m) { }": {
+   "javac": "Main.java:7: error: <identifier> expected\n  static void f(int n, m) { }\n                        ^\n1 error"
+  },
+  "f(2); ## static void f(int n) { static int c = 0; }": {
+   "javac": "Main.java:7: error: illegal start of expression\n  static void f(int n) { static int c = 0; }\n                         ^\nMain.java:8: error: unnamed classes are a preview feature and are disabled by default.\n  public static void main(String[] args) {\n                ^\n  (use --enable-preview to enable unnamed classes)\nMain.java:11: error: class, interface, enum, or record expected\n}\n^\n3 errors"
+  },
+  "f(2); ## static void f(int n) { private int c = 0; }": {
+   "javac": "Main.java:7: error: illegal start of expression\n  static void f(int n) { private int c = 0; }\n                         ^\nMain.java:8: error: unnamed classes are a preview feature and are disabled by default.\n  public static void main(String[] args) {\n                ^\n  (use --enable-preview to enable unnamed classes)\nMain.java:11: error: class, interface, enum, or record expected\n}\n^\n3 errors"
+  },
+  "f(2); ## static void f(int n) { public void g() { } }": {
+   "javac": "Main.java:7: error: illegal start of expression\n  static void f(int n) { public void g() { } }\n                         ^\nMain.java:8: error: unnamed classes are a preview feature and are disabled by default.\n  public static void main(String[] args) {\n                ^\n  (use --enable-preview to enable unnamed classes)\nMain.java:11: error: class, interface, enum, or record expected\n}\n^\n3 errors"
+  },
+  "f(2); ## static void f(int n)": {
+   "javac": "Main.java:7: error: ';' expected\n  static void f(int n)\n                      ^\n1 error"
+  },
+  "f(2); ## statik void f(int n) { }": {
+   "javac": "Main.java:7: error: <identifier> expected\n  statik void f(int n) { }\n        ^\n1 error"
+  },
+  "f(2); ## static Void f(int n) { }": {
+   "javac": "Main.java:7: error: missing return statement\n  static Void f(int n) { }\n                         ^\n1 error"
+  },
+  "f(2) ## static void f(int n) { }": {
+   "javac": "Main.java:9: error: ';' expected\n    f(2)\n        ^\n1 error"
+  },
+  "Dog d = new Dog(\"a\"); ## ## class Dog { String name; }": {
+   "javac": "Main.java:9: error: constructor Dog in class Dog cannot be applied to given types;\n    Dog d = new Dog(\"a\");\n            ^\n  required: no arguments\n  found:    String\n  reason: actual and formal argument lists differ in length\n1 error"
+  },
+  "Dog d = new Dog(); d.bark(); ## ## class Dog { String name; }": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Dog d = new Dog(); d.bark();\n                        ^\n  symbol:   method bark()\n  location: variable d of type Dog\n1 error"
+  },
+  "Dog d = new Dog(); d.name = 5; ## ## class Dog { String name; }": {
+   "javac": "Main.java:9: error: incompatible types: int cannot be converted to String\n    Dog d = new Dog(); d.name = 5;\n                                ^\n1 error"
+  },
+  "Dog d = new Dog(); String s = d.getName; ## ## class Dog { String name; String getName() { return name; } }": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Dog d = new Dog(); String s = d.getName;\n                                   ^\n  symbol:   variable getName\n  location: variable d of type Dog\n1 error"
+  },
+  "Dog d = new Dog; ## ## class Dog { }": {
+   "javac": "Main.java:9: error: '(' or '[' expected\n    Dog d = new Dog;\n                   ^\n1 error"
+  },
+  "Dog d = Dog(); ## ## class Dog { }": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Dog d = Dog();\n            ^\n  symbol:   method Dog()\n  location: class Main\n1 error"
+  },
+  "Dog d = new dog(); ## ## class Dog { }": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Dog d = new dog();\n                ^\n  symbol:   class dog\n  location: class Main\n1 error"
+  },
+  "Dog d; d.name = \"a\"; ## ## class Dog { String name; }": {
+   "javac": "Main.java:9: error: variable d might not have been initialized\n    Dog d; d.name = \"a\";\n           ^\n1 error"
+  },
+  "Dog d = new Animal(); ## ## class Animal { } class Dog extends Animal { }": {
+   "javac": "Main.java:9: error: incompatible types: Animal cannot be converted to Dog\n    Dog d = new Animal();\n            ^\n1 error"
+  },
+  "Animal a = new Dog(); a.bark(); ## ## class Animal { } class Dog extends Animal { void bark() { } }": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Animal a = new Dog(); a.bark();\n                           ^\n  symbol:   method bark()\n  location: variable a of type Animal\n1 error"
+  },
+  "Dog d = (Dog) \"s\"; ## ## class Dog { }": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to Dog\n    Dog d = (Dog) \"s\";\n                  ^\n1 error"
+  },
+  "Dog.count(); ## ## class Dog { int count() { return 1; } }": {
+   "javac": "Main.java:9: error: non-static method count() cannot be referenced from a static context\n    Dog.count();\n       ^\n1 error"
+  },
+  "new Dog(1); ## ## class Dog { Dog(int a) { this.b = a; } }": {
+   "javac": "Main.java:5: error: cannot find symbol\nclass Dog { Dog(int a) { this.b = a; } }\n                             ^\n  symbol: variable b\n1 error"
+  },
+  "new Dog(1); ## ## class Dog { int a; Dog(int a) { a = a; } void f() { b = 1; } }": {
+   "javac": "Main.java:5: error: cannot find symbol\nclass Dog { int a; Dog(int a) { a = a; } void f() { b = 1; } }\n                                                    ^\n  symbol:   variable b\n  location: class Dog\n1 error"
+  },
+  "new Dog(); ## ## class Dog { Dog() { return 1; } }": {
+   "javac": "Main.java:5: error: incompatible types: unexpected return value\nclass Dog { Dog() { return 1; } }\n                           ^\n1 error"
+  },
+  "new Dog(); ## ## class Dog { int Dog() { } }": {
+   "javac": "Main.java:5: error: missing return statement\nclass Dog { int Dog() { } }\n                        ^\n1 error"
+  },
+  "new Dog(); ## ## class Dog { void f() { int x = 1 } }": {
+   "javac": "Main.java:5: error: ';' expected\nclass Dog { void f() { int x = 1 } }\n                                ^\n1 error"
+  },
+  "new Dog(); ## ## class Dog { String s = 5; }": {
+   "javac": "Main.java:5: error: incompatible types: int cannot be converted to String\nclass Dog { String s = 5; }\n                       ^\n1 error"
+  },
+  "new Dog(); ## ## class Dog { int x = y; }": {
+   "javac": "Main.java:5: error: cannot find symbol\nclass Dog { int x = y; }\n                    ^\n  symbol:   variable y\n  location: class Dog\n1 error"
+  },
+  "new Dog(); ## ## class Dog { x = 5; int x; }": {
+   "javac": "Main.java:5: error: <identifier> expected\nclass Dog { x = 5; int x; }\n             ^\n1 error"
+  },
+  "new Dog(); ## ## class Dog { System.out.println(\"a\"); }": {
+   "javac": "Main.java:5: error: <identifier> expected\nclass Dog { System.out.println(\"a\"); }\n                              ^\nMain.java:5: error: illegal start of type\nclass Dog { System.out.println(\"a\"); }\n                               ^\n2 errors"
+  },
+  "new Dog(); ## ## class Dog { for (int i = 0; i < 3; i++) { } }": {
+   "javac": "Main.java:5: error: illegal start of type\nclass Dog { for (int i = 0; i < 3; i++) { } }\n            ^\nMain.java:5: error: illegal start of type\nclass Dog { for (int i = 0; i < 3; i++) { } }\n                                ^\nMain.java:5: error: <identifier> expected\nclass Dog { for (int i = 0; i < 3; i++) { } }\n                                    ^\n3 errors"
+  },
+  "new Dog(); ## ## class Dog extends Anmal { }": {
+   "javac": "Main.java:5: error: cannot find symbol\nclass Dog extends Anmal { }\n                  ^\n  symbol: class Anmal\n1 error"
+  },
+  "new Dog(); ## ## class Dog implements Runable { }": {
+   "javac": "Main.java:5: error: cannot find symbol\nclass Dog implements Runable { }\n                     ^\n  symbol: class Runable\n1 error"
+  },
+  "new Dog(); ## ## class Dog implements Comparable<Dog> { }": {
+   "javac": "Main.java:5: error: Dog is not abstract and does not override abstract method compareTo(Dog) in Comparable\nclass Dog implements Comparable<Dog> { }\n^\n1 error"
+  },
+  "new Dog(); ## ## class Dog implements Comparable<Dog> { public int compareTo(Object o) { return 0; } }": {
+   "javac": "Main.java:5: error: Dog is not abstract and does not override abstract method compareTo(Dog) in Comparable\nclass Dog implements Comparable<Dog> { public int compareTo(Object o) { return 0; } }\n^\nMain.java:5: error: name clash: compareTo(Object) in Dog and compareTo(Dog) in Comparable have the same erasure, yet neither overrides the other\nclass Dog implements Comparable<Dog> { public int compareTo(Object o) { return 0; } }\n                                                  ^\n2 errors"
+  },
+  "new Dog(); ## ## class Dog implements Comparable<Dog> { int compareTo(Dog o) { return 0; } }": {
+   "javac": "Main.java:5: error: compareTo(Dog) in Dog cannot implement compareTo(T) in Comparable\nclass Dog implements Comparable<Dog> { int compareTo(Dog o) { return 0; } }\n                                           ^\n  attempting to assign weaker access privileges; was public\n  where T is a type-variable:\n    T extends Object declared in interface Comparable\n1 error"
+  },
+  "new Dog(); ## ## class Dog { public String toString() { } }": {
+   "javac": "Main.java:5: error: missing return statement\nclass Dog { public String toString() { } }\n                                       ^\n1 error"
+  },
+  "new Dog(); ## ## class Dog { String toString() { return \"\"; } }": {
+   "javac": "Main.java:5: error: toString() in Dog cannot override toString() in Object\nclass Dog { String toString() { return \"\"; } }\n                   ^\n  attempting to assign weaker access privileges; was public\n1 error"
+  },
+  "new Dog(); ## ## class Dog { public int toString() { return 1; } }": {
+   "javac": "Main.java:5: error: toString() in Dog cannot override toString() in Object\nclass Dog { public int toString() { return 1; } }\n                       ^\n  return type int is not compatible with String\n1 error"
+  },
+  "new Dog(); ## ## class Dog { boolean equals(Object o) { return true; } }": {
+   "javac": "Main.java:5: error: equals(Object) in Dog cannot override equals(Object) in Object\nclass Dog { boolean equals(Object o) { return true; } }\n                    ^\n  attempting to assign weaker access privileges; was public\n1 error"
+  },
+  "new Dog(); ## ## class Dog { private private int x; }": {
+   "javac": "Main.java:5: error: repeated modifier\nclass Dog { private private int x; }\n                    ^\n1 error"
+  },
+  "new Dog(); ## ## class Dog { public private int x; }": {
+   "javac": "Main.java:5: error: illegal combination of modifiers: public and private\nclass Dog { public private int x; }\n                               ^\n1 error"
+  },
+  "new Dog(); ## ## class Dog { abstract int x; }": {
+   "javac": "Main.java:5: error: modifier abstract not allowed here\nclass Dog { abstract int x; }\n                         ^\n1 error"
+  },
+  "new Dog(); ## ## class Dog { final void f(); }": {
+   "javac": "Main.java:5: error: missing method body, or declare abstract\nclass Dog { final void f(); }\n                       ^\n1 error"
+  },
+  "new Dog(); ## ## class Dog { void f() { super(); } }": {
+   "javac": "Main.java:5: error: call to super must be first statement in constructor\nclass Dog { void f() { super(); } }\n                            ^\n1 error"
+  },
+  "new Dog(); ## ## class Dog { void f() { this = null; } }": {
+   "javac": "Main.java:5: error: cannot assign to 'this'\nclass Dog { void f() { this = null; } }\n                       ^\n1 error"
+  },
+  "new Dog(); ## ## private class Dog { }": {
+   "javac": "Main.java:5: error: modifier private not allowed here\nprivate class Dog { }\n        ^\n1 error"
+  },
+  "new Dog(); ## ## static class Dog { }": {
+   "javac": "Main.java:5: error: modifier static not allowed here\nstatic class Dog { }\n       ^\n1 error"
+  },
+  "new Dog(); ## ## class dog { }": {
+   "javac": "Main.java:9: error: cannot find symbol\n    new Dog();\n        ^\n  symbol:   class Dog\n  location: class Main\n1 error"
+  },
+  "new Dog(); ## ## class Dog { } class Dog { }": {
+   "javac": "Main.java:5: error: duplicate class: Dog\nclass Dog { } class Dog { }\n              ^\n1 error"
+  },
+  "new Dog(); ## ## interface I { int x; } class Dog { }": {
+   "javac": "Main.java:5: error: = expected\ninterface I { int x; } class Dog { }\n                   ^\n1 error"
+  },
+  "new Dog(); ## ## interface I { private int x = 1; } class Dog { }": {
+   "javac": "Main.java:5: error: modifier private not allowed here\ninterface I { private int x = 1; } class Dog { }\n                          ^\n1 error"
+  },
+  "new Dog(); ## ## interface I { void f() { } } class Dog { }": {
+   "javac": "Main.java:5: error: interface abstract methods cannot have body\ninterface I { void f() { } } class Dog { }\n                       ^\n1 error"
+  },
+  "new Dog(); ## ## interface I { I() { } } class Dog { }": {
+   "javac": "Main.java:5: error: <identifier> expected\ninterface I { I() { } } class Dog { }\n               ^\n1 error"
+  },
+  "new Dog(); ## ## interface I extends Object { } class Dog { }": {
+   "javac": "Main.java:5: error: interface expected here\ninterface I extends Object { } class Dog { }\n                    ^\n1 error"
+  },
+  "new Dog(); ## ## class Dog implements I { public void f() { } } interface I { void f(); int g(); }": {
+   "javac": "Main.java:5: error: Dog is not abstract and does not override abstract method g() in I\nclass Dog implements I { public void f() { } } interface I { void f(); int g(); }\n^\n1 error"
+  },
+  "new Dog(); ## ## enum E { A, B C } class Dog { }": {
+   "javac": "Main.java:5: error: ',', '}', or ';' expected\nenum E { A, B C } class Dog { }\n             ^\n1 error"
+  },
+  "new Dog(); ## ## enum E { A(1); } class Dog { }": {
+   "javac": "Main.java:5: error: constructor E in enum E cannot be applied to given types;\nenum E { A(1); } class Dog { }\n          ^\n  required: no arguments\n  found:    int\n  reason: actual and formal argument lists differ in length\n1 error"
+  },
+  "new Dog(); ## ## enum E { A; E(int x) { } } class Dog { }": {
+   "javac": "Main.java:5: error: constructor E in enum E cannot be applied to given types;\nenum E { A; E(int x) { } } class Dog { }\n         ^\n  required: int\n  found:    no arguments\n  reason: actual and formal argument lists differ in length\n1 error"
+  },
+  "new Dog(); ## ## enum E { A; public E() { } } class Dog { }": {
+   "javac": "Main.java:5: error: modifier public not allowed here\nenum E { A; public E() { } } class Dog { }\n                   ^\n1 error"
+  },
+  "new Dog(); ## ## record R(int x) { R(int y) { this.x = y; } } class Dog { }": {
+   "javac": "Main.java:5: error: invalid canonical constructor in record R\nrecord R(int x) { R(int y) { this.x = y; } } class Dog { }\n                  ^\n  (invalid parameter names in canonical constructor)\n1 error"
+  },
+  "new Dog(); ## ## record R(int x) { void set() { x = 1; } } class Dog { }": {
+   "javac": "Main.java:5: error: cannot assign a value to final variable x\nrecord R(int x) { void set() { x = 1; } } class Dog { }\n                               ^\n1 error"
+  },
+  "new Dog(); ## ## record R(int x) extends Object { } class Dog { }": {
+   "javac": "Main.java:5: error: '{' expected\nrecord R(int x) extends Object { } class Dog { }\n               ^\n1 error"
+  },
+  "new Dog(); ## ## class Dog<T> { static T x; T y = new T(); T[] z = new T[3]; }": {
+   "javac": "Main.java:5: error: non-static type variable T cannot be referenced from a static context\nclass Dog<T> { static T x; T y = new T(); T[] z = new T[3]; }\n                      ^\nMain.java:5: error: unexpected type\nclass Dog<T> { static T x; T y = new T(); T[] z = new T[3]; }\n                                     ^\n  required: class\n  found:    type parameter T\n  where T is a type-variable:\n    T extends Object declared in class Dog\nMain.java:5: error: generic array creation\nclass Dog<T> { static T x; T y = new T(); T[] z = new T[3]; }\n                                                  ^\n3 errors"
+  },
+  "new Dog(); ## ## class Dog<T> { boolean f(Object o) { return o instanceof T; } }": {
+   "javac": "Main.java:5: error: Object cannot be safely cast to T\nclass Dog<T> { boolean f(Object o) { return o instanceof T; } }\n                                            ^\n  where T is a type-variable:\n    T extends Object declared in class Dog\n1 error"
+  },
+  "new Dog(); ## ## class Dog<T> { int f(T t) { return t.size(); } }": {
+   "javac": "Main.java:5: error: cannot find symbol\nclass Dog<T> { int f(T t) { return t.size(); } }\n                                    ^\n  symbol:   method size()\n  location: variable t of type T\n  where T is a type-variable:\n    T extends Object declared in class Dog\n1 error"
+  },
+  "new Dog(); ## ## class Dog<T extends Number> { Dog<String> d; }": {
+   "javac": "Main.java:5: error: type argument String is not within bounds of type-variable T\nclass Dog<T extends Number> { Dog<String> d; }\n                                  ^\n  where T is a type-variable:\n    T extends Number declared in class Dog\n1 error"
+  },
+  "new Dog(); ## ## class Dog { <T> void f(T t) { } void g() { this.<int>f(1); } }": {
+   "javac": "Main.java:5: error: method f in class Dog cannot be applied to given types;\nclass Dog { <T> void f(T t) { } void g() { this.<int>f(1); } }\n                                               ^\n  reason: explicit type argument int does not conform to declared bound(s) Object\nMain.java:5: error: unexpected type\nclass Dog { <T> void f(T t) { } void g() { this.<int>f(1); } }\n                                                 ^\n  required: reference\n  found:    int\n2 errors"
+  },
+  "int x = 5; switch (x) { case \"a\": break; }": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to int\n    int x = 5; switch (x) { case \"a\": break; }\n                                 ^\n1 error"
+  },
+  "int x = 5; switch (x) { case 1.0: break; }": {
+   "javac": "Main.java:9: error: incompatible types: possible lossy conversion from double to int\n    int x = 5; switch (x) { case 1.0: break; }\n                                 ^\n1 error"
+  },
+  "int x = 5; switch (x) { 1: break; }": {
+   "javac": "Main.java:9: error: case, default, or '}' expected\n    int x = 5; switch (x) { 1: break; }\n                            ^\nMain.java:9: error: case, default, or '}' expected\n    int x = 5; switch (x) { 1: break; }\n                             ^\nMain.java:9: error: case, default, or '}' expected\n    int x = 5; switch (x) { 1: break; }\n                               ^\nMain.java:9: error: case, default, or '}' expected\n    int x = 5; switch (x) { 1: break; }\n                                    ^\n4 errors"
+  },
+  "int x = 5; switch x { case 1: break; }": {
+   "javac": "Main.java:9: error: '(' expected\n    int x = 5; switch x { case 1: break; }\n                     ^\nMain.java:9: error: ')' expected\n    int x = 5; switch x { case 1: break; }\n                       ^\n2 errors"
+  },
+  "String s = switch (5) { case 1 -> \"a\"; default -> { \"b\"; } };": {
+   "javac": "Main.java:9: error: not a statement\n    String s = switch (5) { case 1 -> \"a\"; default -> { \"b\"; } };\n                                                        ^\n1 error"
+  },
+  "String s = switch (5) { case 1 -> \"a\"; default -> { } };": {
+   "javac": "Main.java:9: error: switch rule completes without providing a value\n    String s = switch (5) { case 1 -> \"a\"; default -> { } };\n                                                        ^\n  (switch rules in switch expressions must either provide a value or throw)\n1 error"
+  },
+  "try { int x = 1; } catch { }": {
+   "javac": "Main.java:9: error: '(' expected\n    try { int x = 1; } catch { }\n                            ^\nMain.java:9: error: illegal start of type\n    try { int x = 1; } catch { }\n                             ^\n2 errors"
+  },
+  "try { int x = 1; } catch (e) { }": {
+   "javac": "Main.java:9: error: <identifier> expected\n    try { int x = 1; } catch (e) { }\n                               ^\n1 error"
+  },
+  "try { int x = 1; } catch (String e) { }": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to Throwable\n    try { int x = 1; } catch (String e) { }\n                              ^\n1 error"
+  },
+  "try { throw new Exception(\"a\"); } finally { }": {
+   "javac": "Main.java:9: error: unreported exception Exception; must be caught or declared to be thrown\n    try { throw new Exception(\"a\"); } finally { }\n          ^\n1 error"
+  },
+  "try (int x = 1) { }": {
+   "javac": "Main.java:9: error: incompatible types: try-with-resources not applicable to variable type\n    try (int x = 1) { }\n             ^\n    (int cannot be converted to AutoCloseable)\n1 error"
+  },
+  "try (Object x = new Object()) { }": {
+   "javac": "Main.java:9: error: incompatible types: try-with-resources not applicable to variable type\n    try (Object x = new Object()) { }\n                ^\n    (Object cannot be converted to AutoCloseable)\n1 error"
+  },
+  "int x = 5; do { x--; } while (x > 0)": {
+   "javac": "Main.java:9: error: ';' expected\n    int x = 5; do { x--; } while (x > 0)\n                                        ^\n1 error"
+  },
+  "int x = 5; while (x > 0) x--; }": {
+   "javac": "Main.java:11: error: class, interface, enum, or record expected\n}\n^\n1 error"
+  },
+  "int x = 5; if (x > 3) { System.out.println(x);": {
+   "javac": "Main.java:11: error: reached end of file while parsing\n}\n ^\n1 error"
+  },
+  "int x = 5; { int y = x; } System.out.println(y);": {
+   "javac": "Main.java:9: error: cannot find symbol\n    int x = 5; { int y = x; } System.out.println(y);\n                                                 ^\n  symbol:   variable y\n  location: class Main\n1 error"
+  },
+  "for (int i = 0; i < 5; i++); System.out.println(i);": {
+   "javac": "Main.java:9: error: cannot find symbol\n    for (int i = 0; i < 5; i++); System.out.println(i);\n                                                    ^\n  symbol:   variable i\n  location: class Main\n1 error"
+  },
+  "for (int i = 0; i < 5; i++) { int j = i; } System.out.println(j);": {
+   "javac": "Main.java:9: error: cannot find symbol\n    for (int i = 0; i < 5; i++) { int j = i; } System.out.println(j);\n                                                                  ^\n  symbol:   variable j\n  location: class Main\n1 error"
+  },
+  "for (int i = 0; i < 5, i++) { }": {
+   "javac": "Main.java:9: error: ';' expected\n    for (int i = 0; i < 5, i++) { }\n                         ^\n1 error"
+  },
+  "for (i = 0; i < 5; i++) { }": {
+   "javac": "Main.java:9: error: cannot find symbol\n    for (i = 0; i < 5; i++) { }\n         ^\n  symbol:   variable i\n  location: class Main\nMain.java:9: error: cannot find symbol\n    for (i = 0; i < 5; i++) { }\n                ^\n  symbol:   variable i\n  location: class Main\nMain.java:9: error: cannot find symbol\n    for (i = 0; i < 5; i++) { }\n                       ^\n  symbol:   variable i\n  location: class Main\n3 errors"
+  },
+  "for (int i = 0; i < \"a\"; i++) { }": {
+   "javac": "Main.java:9: error: bad operand types for binary operator '<'\n    for (int i = 0; i < \"a\"; i++) { }\n                      ^\n  first type:  int\n  second type: String\n1 error"
+  },
+  "for (int i = 0; i = 5; i++) { }": {
+   "javac": "Main.java:9: error: incompatible types: int cannot be converted to boolean\n    for (int i = 0; i = 5; i++) { }\n                      ^\n1 error"
+  },
+  "for (int i = 0; 5; i++) { }": {
+   "javac": "Main.java:9: error: incompatible types: int cannot be converted to boolean\n    for (int i = 0; 5; i++) { }\n                    ^\n1 error"
+  },
+  "for (int i : 5) { }": {
+   "javac": "Main.java:9: error: for-each not applicable to expression type\n    for (int i : 5) { }\n                 ^\n  required: array or java.lang.Iterable\n  found:    int\n1 error"
+  },
+  "for (int i in new int[2]) { }": {
+   "javac": "Main.java:9: error: ';' expected\n    for (int i in new int[2]) { }\n              ^\nMain.java:9: error: ';' expected\n    for (int i in new int[2]) { }\n                 ^\nMain.java:9: error: not a statement\n    for (int i in new int[2]) { }\n                  ^\n3 errors"
+  },
+  "for (int i = 0; i++) { }": {
+   "javac": "Main.java:9: error: ';' expected\n    for (int i = 0; i++) { }\n                       ^\n1 error"
+  },
+  "foreach (int i : new int[2]) { }": {
+   "javac": "Main.java:9: error: '.class' expected\n    foreach (int i : new int[2]) { }\n                 ^\nMain.java:9: error: not a statement\n    foreach (int i : new int[2]) { }\n                     ^\nMain.java:9: error: ';' expected\n    foreach (int i : new int[2]) { }\n                               ^\n3 errors"
+  },
+  "Math.sqrt(\"4\");": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to double\n    Math.sqrt(\"4\");\n              ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "Math.PI = 3;": {
+   "javac": "Main.java:9: error: cannot assign a value to static final variable PI\n    Math.PI = 3;\n        ^\n1 error"
+  },
+  "Math.abs();": {
+   "javac": "Main.java:9: error: no suitable method found for abs(no arguments)\n    Math.abs();\n        ^\n    method Math.abs(int) is not applicable\n      (actual and formal argument lists differ in length)\n    method Math.abs(long) is not applicable\n      (actual and formal argument lists differ in length)\n    method Math.abs(float) is not applicable\n      (actual and formal argument lists differ in length)\n    method Math.abs(double) is not applicable\n      (actual and formal argument lists differ in length)\n1 error"
+  },
+  "int r = Math.random() * 10;": {
+   "javac": "Main.java:9: error: incompatible types: possible lossy conversion from double to int\n    int r = Math.random() * 10;\n                          ^\n1 error"
+  },
+  "int r = (int) Math.random() * \"a\";": {
+   "javac": "Main.java:9: error: bad operand types for binary operator '*'\n    int r = (int) Math.random() * \"a\";\n                                ^\n  first type:  int\n  second type: String\n1 error"
+  },
+  "int len = args.length();": {
+   "javac": "Main.java:9: error: cannot find symbol\n    int len = args.length();\n                  ^\n  symbol:   method length()\n  location: variable args of type String[]\n1 error"
+  },
+  "String[] parts = \"a b\".split(' ');": {
+   "javac": "Main.java:9: error: incompatible types: char cannot be converted to String\n    String[] parts = \"a b\".split(' ');\n                                 ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "String s = \"a\".replace(\"a\", 'b');": {
+   "javac": "Main.java:9: error: no suitable method found for replace(String,char)\n    String s = \"a\".replace(\"a\", 'b');\n                  ^\n    method String.replace(char,char) is not applicable\n      (argument mismatch; String cannot be converted to char)\n    method String.replace(CharSequence,CharSequence) is not applicable\n      (argument mismatch; char cannot be converted to CharSequence)\n1 error"
+  },
+  "String s = \"a\".substring(\"1\");": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to int\n    String s = \"a\".substring(\"1\");\n                             ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "int i = \"a\".indexOf(\"a\", \"b\");": {
+   "javac": "Main.java:9: error: no suitable method found for indexOf(String,String)\n    int i = \"a\".indexOf(\"a\", \"b\");\n               ^\n    method String.indexOf(int,int) is not applicable\n      (argument mismatch; String cannot be converted to int)\n    method String.indexOf(String,int) is not applicable\n      (argument mismatch; String cannot be converted to int)\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "List<String> l = new ArrayList<>(); l.get(\"0\");": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to int\n    List<String> l = new ArrayList<>(); l.get(\"0\");\n                                              ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "List<String> l = new ArrayList<>(); for (int s : l) { }": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to int\n    List<String> l = new ArrayList<>(); for (int s : l) { }\n                                                     ^\n1 error"
+  },
+  "List<String> l = new ArrayList<>(); String[] a = l.toArray();": {
+   "javac": "Main.java:9: error: incompatible types: Object[] cannot be converted to String[]\n    List<String> l = new ArrayList<>(); String[] a = l.toArray();\n                                                              ^\n1 error"
+  },
+  "List<String> l = new ArrayList<>(); l.sort();": {
+   "javac": "Main.java:9: error: method sort in interface List<E> cannot be applied to given types;\n    List<String> l = new ArrayList<>(); l.sort();\n                                         ^\n  required: Comparator<? super String>\n  found:    no arguments\n  reason: actual and formal argument lists differ in length\n  where E is a type-variable:\n    E extends Object declared in interface List\n1 error"
+  },
+  "List<Integer> l = new ArrayList<String>();": {
+   "javac": "Main.java:9: error: incompatible types: ArrayList<String> cannot be converted to List<Integer>\n    List<Integer> l = new ArrayList<String>();\n                      ^\n1 error"
+  },
+  "List<Integer> l = List.of(\"a\");": {
+   "javac": "Main.java:9: error: incompatible types: inference variable E has incompatible bounds\n    List<Integer> l = List.of(\"a\");\n                             ^\n    equality constraints: Integer\n    lower bounds: String\n  where E is a type-variable:\n    E extends Object declared in method <E>of(E)\n1 error"
+  },
+  "List<Integer> l = Arrays.asList(1, \"a\");": {
+   "javac": "Main.java:9: error: incompatible types: inference variable T has incompatible bounds\n    List<Integer> l = Arrays.asList(1, \"a\");\n                                   ^\n    equality constraints: Integer\n    lower bounds: String,Integer\n  where T is a type-variable:\n    T extends Object declared in method <T>asList(T...)\n1 error"
+  },
+  "Map<String, Integer> m = new HashMap<>(); m.put(\"a\");": {
+   "javac": "Main.java:9: error: method put in interface Map<K,V> cannot be applied to given types;\n    Map<String, Integer> m = new HashMap<>(); m.put(\"a\");\n                                               ^\n  required: String,Integer\n  found:    String\n  reason: actual and formal argument lists differ in length\n  where K,V are type-variables:\n    K extends Object declared in interface Map\n    V extends Object declared in interface Map\n1 error"
+  },
+  "Map<String, Integer> m = new HashMap<>(); m.add(\"a\", 1);": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Map<String, Integer> m = new HashMap<>(); m.add(\"a\", 1);\n                                               ^\n  symbol:   method add(String,int)\n  location: variable m of type Map<String,Integer>\n1 error"
+  },
+  "Map<String, Integer> m = new HashMap<>(); int x = m[\"a\"];": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to int\n    Map<String, Integer> m = new HashMap<>(); int x = m[\"a\"];\n                                                        ^\nMain.java:9: error: array required, but Map<String,Integer> found\n    Map<String, Integer> m = new HashMap<>(); int x = m[\"a\"];\n                                                       ^\n2 errors"
+  },
+  "Map<String, Integer> m = new HashMap<>(); for (String k : m) { }": {
+   "javac": "Main.java:9: error: for-each not applicable to expression type\n    Map<String, Integer> m = new HashMap<>(); for (String k : m) { }\n                                                              ^\n  required: array or java.lang.Iterable\n  found:    Map<String,Integer>\n1 error"
+  },
+  "Map<String, Integer> m = new HashMap<>(); for (Map.Entry<Integer, String> e : m.entrySet()) { }": {
+   "javac": "Main.java:9: error: incompatible types: Entry<String,Integer> cannot be converted to Entry<Integer,String>\n    Map<String, Integer> m = new HashMap<>(); for (Map.Entry<Integer, String> e : m.entrySet()) { }\n                                                                                            ^\n1 error"
+  },
+  "Set<Integer> s = new HashSet<>(); s.get(0);": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Set<Integer> s = new HashSet<>(); s.get(0);\n                                       ^\n  symbol:   method get(int)\n  location: variable s of type Set<Integer>\n1 error"
+  },
+  "Stack<Integer> s = new Stack<>(); String x = s.pop();": {
+   "javac": "Main.java:9: error: incompatible types: Integer cannot be converted to String\n    Stack<Integer> s = new Stack<>(); String x = s.pop();\n                                                      ^\n1 error"
+  },
+  "Queue<Integer> q = new Queue<>();": {
+   "javac": "Main.java:9: error: Queue is abstract; cannot be instantiated\n    Queue<Integer> q = new Queue<>();\n                       ^\n1 error"
+  },
+  "Iterator<String> it = List.of(1).iterator();": {
+   "javac": "Main.java:9: error: incompatible types: Iterator<Integer> cannot be converted to Iterator<String>\n    Iterator<String> it = List.of(1).iterator();\n                                             ^\n1 error"
+  },
+  "Comparator<Integer> c = (a, b) -> \"x\";": {
+   "javac": "Main.java:9: error: incompatible types: bad return type in lambda expression\n    Comparator<Integer> c = (a, b) -> \"x\";\n                                      ^\n    String cannot be converted to int\n1 error"
+  },
+  "Function<Integer, String> f = x -> x + 1;": {
+   "javac": "Main.java:9: error: incompatible types: bad return type in lambda expression\n    Function<Integer, String> f = x -> x + 1;\n                                         ^\n    int cannot be converted to String\n1 error"
+  },
+  "Function<Integer, Integer> f = (x) -> { x + 1; };": {
+   "javac": "Main.java:9: error: not a statement\n    Function<Integer, Integer> f = (x) -> { x + 1; };\n                                              ^\n1 error"
+  },
+  "Function<Integer, Integer> f = x -> { return; };": {
+   "javac": "Main.java:9: error: incompatible types: bad return type in lambda expression\n    Function<Integer, Integer> f = x -> { return; };\n                                          ^\n    missing return value\n1 error"
+  },
+  "Runnable r = System.out.println(\"a\");": {
+   "javac": "Main.java:9: error: incompatible types: void cannot be converted to Runnable\n    Runnable r = System.out.println(\"a\");\n                                   ^\n1 error"
+  },
+  "Supplier<String> s = () -> 5;": {
+   "javac": "Main.java:9: error: incompatible types: bad return type in lambda expression\n    Supplier<String> s = () -> 5;\n                               ^\n    int cannot be converted to String\n1 error"
+  },
+  "Predicate<Integer> p = x -> x;": {
+   "javac": "Main.java:9: error: incompatible types: bad return type in lambda expression\n    Predicate<Integer> p = x -> x;\n                                ^\n    Integer cannot be converted to boolean\n1 error"
+  },
+  "int x = ((Function<Integer, Integer>) y -> y).apply(\"a\");": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to Integer\n    int x = ((Function<Integer, Integer>) y -> y).apply(\"a\");\n                                                        ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "System.out.println(Stream.of(1, 2, 3).collect(Collectors.collectingAndThen(Collectors.toList(), List::size)));": {
+   "javac": "Main.java:9: error: reference to println is ambiguous\n    System.out.println(Stream.of(1, 2, 3).collect(Collectors.collectingAndThen(Collectors.toList(), List::size)));\n              ^\n  both method println(char[]) in PrintStream and method println(String) in PrintStream match\nMain.java:9: error: incompatible types: inference variable RR has incompatible bounds\n    System.out.println(Stream.of(1, 2, 3).collect(Collectors.collectingAndThen(Collectors.toList(), List::size)));\n                                                 ^\n    upper bounds: char[],Object\n    lower bounds: Integer\n  where RR,T,A,R are type-variables:\n    RR extends Object declared in method <T,A,R,RR>collectingAndThen(Collector<T,A,R>,Function<R,RR>)\n    T extends Object declared in method <T,A,R,RR>collectingAndThen(Collector<T,A,R>,Function<R,RR>)\n    A extends Object declared in method <T,A,R,RR>collectingAndThen(Collector<T,A,R>,Function<R,RR>)\n    R extends Object declared in method <T,A,R,RR>collectingAndThen(Collector<T,A,R>,Function<R,RR>)\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n2 errors"
+  }
+ },
+ "programs": {
+  "Integer a = new Integer(5); System.out.println(a);": {
+   "stdout": "5"
+  },
+  "Double a = new Double(\"2.5\"); System.out.println(a);": {
+   "stdout": "2.5"
+  },
+  "Character a = new Character('c'); System.out.println(a);": {
+   "stdout": "c"
+  },
+  "Boolean a = new Boolean(true); System.out.println(a);": {
+   "stdout": "true"
+  },
+  "Long a = new Long(5L); System.out.println(a);": {
+   "stdout": "5"
+  },
+  "int x = Integer.valueOf(5).intValue(); System.out.println(x);": {
+   "stdout": "5"
+  },
+  "List<Object> o = new ArrayList<>(List.of(\"a\", \"b\")); System.out.println(o);": {
+   "stdout": "[a, b]"
+  },
+  "List<Object> o = Arrays.asList(\"a\", \"b\"); System.out.println(o);": {
+   "stdout": "[a, b]"
+  },
+  "List<Number> o = Arrays.asList(1, 2); System.out.println(o);": {
+   "stdout": "[1, 2]"
+  },
+  "Set<Object> o = Set.of(\"a\"); System.out.println(o);": {
+   "stdout": "[a]"
+  },
+  "Map<String, Object> m = new HashMap<>(Map.of(\"a\", 1)); System.out.println(m);": {
+   "stdout": "{a=1}"
+  },
+  "Map<String, List<Object>> m = Map.of(\"a\", List.of(1)); System.out.println(m);": {
+   "stdout": "{a=[1]}"
+  },
+  "Map<String, Double> m = new HashMap<>(); m.put(\"a\", 1.0); double t = 0; for (double d : m.values()) t += d; System.out.println(t);": {
+   "stdout": "1.0"
+  },
+  "List<List<Object>> l = List.of(List.of(1, \"a\"), List.of(\"b\")); System.out.println(l);": {
+   "stdout": "[[1, a], [b]]"
+  },
+  "List<List<Number>> l = List.of(List.of(1, 2.0), List.of(3)); System.out.println(l);": {
+   "stdout": "[[1, 2.0], [3]]"
+  },
+  "Object[] o = List.of(\"a\").toArray(); System.out.println(o.length);": {
+   "stdout": "1"
+  },
+  "Object[] o = {1, \"a\", 'c', null}; System.out.println(o.length);": {
+   "stdout": "4"
+  },
+  "Number n = true ? 1 : 2.0; System.out.println(n);": {
+   "stdout": "1.0"
+  },
+  "Comparable<String> c = \"a\"; System.out.println(c.compareTo(\"b\"));": {
+   "stdout": "-1"
+  },
+  "Iterable<Integer> it = List.of(1, 2); for (int i : it) System.out.println(i);": {
+   "stdout": "1\n2"
+  },
+  "Collection<Integer> c = new ArrayDeque<>(List.of(1)); System.out.println(c);": {
+   "stdout": "[1]"
+  },
+  "Function<Object, String> f = Object::toString; Function<? super Integer, ? extends CharSequence> g = f; System.out.println(g.apply(5));": {
+   "stdout": "5"
+  },
+  "Function<Integer, Function<Integer, Integer>> add = x -> y -> x + y; System.out.println(add.apply(1).apply(2));": {
+   "stdout": "3"
+  },
+  "BiFunction<Integer, Integer, Integer> f = Integer::sum; System.out.println(f.andThen(x -> x * 2).apply(1, 2));": {
+   "stdout": "6"
+  },
+  "Supplier<Supplier<String>> s = () -> () -> \"x\"; System.out.println(s.get().get());": {
+   "stdout": "x"
+  },
+  "Function<Integer, Integer> f = x -> x + 1; Function<Integer, Integer> g = f.compose(x -> x * 10); System.out.println(g.apply(1) + f.andThen(g).apply(1));": {
+   "stdout": "32"
+  },
+  "Comparator<String> c = Comparator.comparing(s -> s.length()); System.out.println(c.compare(\"a\", \"bb\"));": {
+   "stdout": "-1"
+  },
+  "Comparator<int[]> c = (a, b) -> a[0] - b[0]; System.out.println(c.compare(new int[]{1}, new int[]{2}));": {
+   "stdout": "-1"
+  },
+  "List<String> l = new ArrayList<>(List.of(\"b\", \"a\")); l.sort(null); System.out.println(l);": {
+   "stdout": "[a, b]"
+  },
+  "List<String> l = new ArrayList<>(List.of(\"b\", \"a\")); Collections.sort(l, (x, y) -> x.compareTo(y)); System.out.println(l);": {
+   "stdout": "[a, b]"
+  },
+  "List<String> l = new ArrayList<>(List.of(\"b\", \"a\")); l.sort(String::compareTo); System.out.println(l);": {
+   "stdout": "[a, b]"
+  },
+  "List<String> l = new ArrayList<>(List.of(\"b\", \"A\")); l.sort(String::compareToIgnoreCase); System.out.println(l);": {
+   "stdout": "[A, b]"
+  },
+  "Map<String, Integer> m = new TreeMap<>((a, b) -> b.compareTo(a)); m.put(\"a\", 1); m.put(\"b\", 2); System.out.println(m);": {
+   "stdout": "{b=2, a=1}"
+  },
+  "Map<String, Integer> m = new TreeMap<>(Comparator.reverseOrder()); m.put(\"a\", 1); m.put(\"b\", 2); System.out.println(m);": {
+   "stdout": "{b=2, a=1}"
+  },
+  "Set<Integer> s = new TreeSet<>(Collections.reverseOrder()); s.addAll(List.of(1, 2)); System.out.println(s);": {
+   "stdout": "[2, 1]"
+  },
+  "Runnable[] rs = {() -> System.out.println(\"a\"), () -> System.out.println(\"b\")}; for (Runnable r : rs) r.run();": {
+   "stdout": "a\nb"
+  },
+  "Function<Integer, Integer>[] fs = new Function[]{(Function<Integer, Integer>) x -> x + 1}; System.out.println(fs[0].apply(1));": {
+   "stdout": "2"
+  },
+  "Object o = (Runnable) () -> System.out.println(\"r\"); ((Runnable) o).run();": {
+   "stdout": "r"
+  },
+  "System.out.println(ap(x -> x + 1, 5)); ## static int ap(Function<Integer, Integer> f, int v) { return f.apply(v); }": {
+   "stdout": "6"
+  },
+  "System.out.println(ap(String::length, \"abc\")); ## static <T, R> R ap(Function<T, R> f, T v) { return f.apply(v); }": {
+   "stdout": "3"
+  },
+  "System.out.println(fold(List.of(1, 2, 3), 0, (a, b) -> a + b)); ## static <T, R> R fold(List<T> l, R z, BiFunction<R, T, R> f) { R r = z; for (T t : l) r = f.apply(r, t); return r; }": {
+   "stdout": "6"
+  },
+  "System.out.println(fold(List.of(\"a\", \"b\"), \"\", (a, b) -> a + b)); ## static <T, R> R fold(List<T> l, R z, BiFunction<R, ? super T, R> f) { R r = z; for (T t : l) r = f.apply(r, t); return r; }": {
+   "stdout": "ab"
+  },
+  "System.out.println(filter(List.of(1, 2, 3), x -> x > 1)); ## static <T> List<T> filter(List<? extends T> l, Predicate<? super T> p) { List<T> r = new ArrayList<>(); for (T t : l) if (p.test(t)) r.add(t); return r; }": {
+   "stdout": "[2, 3]"
+  },
+  "System.out.println(zip(List.of(1, 2), List.of(\"a\", \"b\"))); ## static <A, B> Map<A, B> zip(List<A> a, List<B> b) { Map<A, B> m = new LinkedHashMap<>(); for (int i = 0; i < a.size(); i++) m.put(a.get(i), b.get(i)); return m; }": {
+   "stdout": "{1=a, 2=b}"
+  },
+  "System.out.println(max(3, 5) + max(\"a\", \"b\")); ## static <T extends Comparable<T>> T max(T a, T b) { return a.compareTo(b) > 0 ? a : b; }": {
+   "stdout": "5b"
+  },
+  "System.out.println(Main.<String>id(\"a\")); ## static <T> T id(T t) { return t; }": {
+   "stdout": "a"
+  },
+  "Pair<String, Integer> p = new Pair<>(\"a\", 1); System.out.println(p.a.length() + p.b); ## static class Pair<A, B> { A a; B b; Pair(A a, B b) { this.a = a; this.b = b; } }": {
+   "stdout": "2"
+  },
+  "Pair<String, Integer>[] p = new Pair[2]; p[0] = new Pair<>(\"a\", 1); System.out.println(p[0].b + 1); ## static class Pair<A, B> { A a; B b; Pair(A a, B b) { this.a = a; this.b = b; } }": {
+   "stdout": "2"
+  },
+  "Node<Integer> n = new Node<>(1, new Node<>(2, null)); int s = 0; for (Node<Integer> c = n; c != null; c = c.next) s += c.v; System.out.println(s); ## static class Node<T> { T v; Node<T> next; Node(T v, Node<T> n) { this.v = v; next = n; } }": {
+   "stdout": "3"
+  },
+  "Opt<String> o = Opt.of(\"a\"); System.out.println(o.map(String::length).get()); ## static class Opt<T> { T v; static <T> Opt<T> of(T v) { Opt<T> o = new Opt<>(); o.v = v; return o; } <R> Opt<R> map(Function<? super T, ? extends R> f) { return Opt.of(f.apply(v)); } T get() { return v; } }": {
+   "stdout": "1"
+  },
+  "Tree<Integer> t = new Tree<>(); for (int i : new int[]{3, 1, 2}) t.add(i); System.out.println(t); ## static class Tree<E extends Comparable<? super E>> { class N { E e; N l, r; N(E e) { this.e = e; } } N root; void add(E e) { root = add(root, e); } N add(N n, E e) { if (n == null) return new N(e); if (e.compareTo(n.e) < 0) n.l = add(n.l, e); else n.r = add(n.r, e); return n; } String s(N n) { return n == null ? \"\" : s(n.l) + n.e + s(n.r); } public String toString() { return s(root); } }": {
+   "stdout": "123"
+  },
+  "Graph<String> g = new Graph<>(); g.edge(\"a\", \"b\"); g.edge(\"a\", \"c\"); System.out.println(g.adj); ## static class Graph<V> { Map<V, Set<V>> adj = new TreeMap<>(); void edge(V a, V b) { adj.computeIfAbsent(a, k -> new TreeSet<>()).add(b); adj.computeIfAbsent(b, k -> new TreeSet<>()).add(a); } }": {
+   "stdout": "{a=[b, c], b=[a], c=[a]}"
+  },
+  "Shape s = new Sq(); System.out.println(s.area() + s.name()); ## interface Named { default String name() { return getClass().getSimpleName(); } } interface Shape extends Named { double area(); } static class Sq implements Shape { public double area() { return 4; } }": {
+   "stdout": "4.0Sq"
+  },
+  "Shape[] s = {new Sq(), new Ci()}; double t = 0; for (Shape q : s) t += q.area(); System.out.println(t); ## interface Shape { double area(); } static class Sq implements Shape { public double area() { return 4; } } static class Ci implements Shape { public double area() { return 3; } }": {
+   "stdout": "7.0"
+  },
+  "List<Shape> s = new ArrayList<>(); s.add(new Sq()); s.add(() -> 3); double t = 0; for (var q : s) t += q.area(); System.out.println(t); ## interface Shape { double area(); } static class Sq implements Shape { public double area() { return 4; } }": {
+   "stdout": "7.0"
+  },
+  "System.out.println(List.of(new Sq(), new Ci()).get(0).area()); ## interface Shape { double area(); } static class Sq implements Shape { public double area() { return 4; } } static class Ci implements Shape { public double area() { return 3; } }": {
+   "stdout": "4.0"
+  },
+  "System.out.println(Stream.of(new Sq(), new Ci()).mapToDouble(Shape::area).sum()); ## interface Shape { double area(); } static class Sq implements Shape { public double area() { return 4; } } static class Ci implements Shape { public double area() { return 3; } } ## import java.util.stream.*;": {
+   "stdout": "7.0"
+  },
+  "Map<String, Supplier<Shape>> m = new HashMap<>(); m.put(\"s\", Sq::new); System.out.println(m.get(\"s\").get().area()); ## interface Shape { double area(); } static class Sq implements Shape { public double area() { return 4; } }": {
+   "stdout": "4.0"
+  },
+  "Map<Character, Runnable> m = Map.of('a', () -> System.out.println(\"A\"), 'b', () -> System.out.println(\"B\")); m.get('a').run();": {
+   "stdout": "A"
+  },
+  "Optional<Integer> o = Stream.of(1, 5, 3).max(Integer::compare); System.out.println(o.get()); ## ## import java.util.stream.*;": {
+   "stdout": "5"
+  },
+  "Optional<Integer> o = Stream.of(1, 5, 3).reduce(Integer::max); System.out.println(o.get()); ## ## import java.util.stream.*;": {
+   "stdout": "5"
+  },
+  "System.out.println(Stream.of(\"a\", \"bb\").collect(Collectors.toMap(s -> s, String::length))); ## ## import java.util.stream.*;": {
+   "stdout": "{bb=2, a=1}"
+  },
+  "System.out.println(Stream.of(\"a\", \"bb\").collect(Collectors.toMap(Function.identity(), String::length))); ## ## import java.util.stream.*;": {
+   "stdout": "{bb=2, a=1}"
+  },
+  "Map<Integer, List<String>> m = Stream.of(\"a\", \"bb\", \"c\").collect(Collectors.groupingBy(String::length)); System.out.println(m); ## ## import java.util.stream.*;": {
+   "stdout": "{1=[a, c], 2=[bb]}"
+  },
+  "Map<Integer, Long> m = Stream.of(\"a\", \"bb\", \"c\").collect(Collectors.groupingBy(String::length, Collectors.counting())); System.out.println(m); ## ## import java.util.stream.*;": {
+   "stdout": "{1=2, 2=1}"
+  },
+  "Map<Integer, Set<String>> m = Stream.of(\"a\", \"bb\", \"c\").collect(Collectors.groupingBy(String::length, TreeMap::new, Collectors.toSet())); System.out.println(m); ## ## import java.util.stream.*;": {
+   "stdout": "{1=[a, c], 2=[bb]}"
+  },
+  "Map<Boolean, Long> m = Stream.of(1, 2, 3).collect(Collectors.partitioningBy(x -> x > 1, Collectors.counting())); System.out.println(m); ## ## import java.util.stream.*;": {
+   "stdout": "{false=1, true=2}"
+  },
+  "System.out.println(IntStream.range(0, 5).mapToObj(i -> i + \"\").collect(Collectors.joining())); ## ## import java.util.stream.*;": {
+   "stdout": "01234"
+  },
+  "System.out.println(IntStream.range(0, 5).mapToObj(Integer::toString).collect(Collectors.joining())); ## ## import java.util.stream.*;": {
+   "stdout": "01234"
+  },
+  "System.out.println(IntStream.range(0, 5).mapToObj(String::valueOf).collect(Collectors.joining())); ## ## import java.util.stream.*;": {
+   "stdout": "01234"
+  },
+  "System.out.println(IntStream.range(0, 3).mapToObj(Integer::valueOf).collect(Collectors.toList())); ## ## import java.util.stream.*;": {
+   "stdout": "[0, 1, 2]"
+  },
+  "System.out.println(Stream.of(1, 2).map(String::valueOf).collect(Collectors.joining())); ## ## import java.util.stream.*;": {
+   "stdout": "12"
+  },
+  "System.out.println(Stream.of(1, 2).map(i -> Integer.toString(i)).collect(Collectors.joining())); ## ## import java.util.stream.*;": {
+   "stdout": "12"
+  },
+  "System.out.println(Stream.of(3, 1).sorted(Comparator.comparing(x -> -x)).collect(Collectors.toList())); ## ## import java.util.stream.*;": {
+   "stdout": "[3, 1]"
+  },
+  "System.out.println(Arrays.stream(new int[]{1, 2}).mapToObj(x -> new int[]{x, x * x}).map(a -> a[1]).collect(Collectors.toList())); ## ## import java.util.stream.*;": {
+   "stdout": "[1, 4]"
+  },
+  "System.out.println(Arrays.stream(new String[]{\"a\"}).map(String::toUpperCase).collect(Collectors.toList())); ## ## import java.util.stream.*;": {
+   "stdout": "[A]"
+  },
+  "System.out.println(Stream.of(1, 2, 3, 4).filter(x -> x % 2 == 0).mapToInt(Integer::intValue).sum()); ## ## import java.util.stream.*;": {
+   "stdout": "6"
+  },
+  "System.out.println(Stream.of(1, 2, 3, 4).mapToInt(x -> x).average().getAsDouble()); ## ## import java.util.stream.*;": {
+   "stdout": "2.5"
+  },
+  "List<Integer> l = IntStream.of(3, 1).boxed().sorted(Collections.reverseOrder()).collect(Collectors.toList()); System.out.println(l); ## ## import java.util.stream.*;": {
+   "stdout": "[3, 1]"
+  },
+  "TreeMap<String, Integer> m = Stream.of(\"a\", \"b\").collect(Collectors.toMap(s -> s, s -> 1, (a, b) -> a, TreeMap::new)); System.out.println(m); ## ## import java.util.stream.*;": {
+   "stdout": "{a=1, b=1}"
+  },
+  "List<String> l = Stream.of(\"a\", \"b\").collect(Collectors.toCollection(ArrayList::new)); System.out.println(l); ## ## import java.util.stream.*;": {
+   "stdout": "[a, b]"
+  },
+  "Set<Character> s = \"hello\".chars().mapToObj(c -> (char) c).collect(Collectors.toCollection(TreeSet::new)); System.out.println(s); ## ## import java.util.stream.*;": {
+   "stdout": "[e, h, l, o]"
+  },
+  "Map<Character, Long> m = \"hello\".chars().mapToObj(c -> (char) c).collect(Collectors.groupingBy(Function.identity(), LinkedHashMap::new, Collectors.counting())); System.out.println(m); ## ## import java.util.stream.*;": {
+   "stdout": "{h=1, e=1, l=2, o=1}"
+  },
+  "List<Map.Entry<String, Integer>> es = new ArrayList<>(Map.of(\"a\", 1).entrySet()); es.sort(Map.Entry.comparingByValue()); System.out.println(es);": {
+   "stdout": "[a=1]"
+  },
+  "List<Map.Entry<String, Integer>> es = new ArrayList<>(new TreeMap<>(Map.of(\"a\", 1, \"b\", 2)).entrySet()); es.sort(Map.Entry.comparingByValue(Comparator.reverseOrder())); System.out.println(es);": {
+   "stdout": "[b=2, a=1]"
+  },
+  "List<Map.Entry<String, Integer>> es = new ArrayList<>(new TreeMap<>(Map.of(\"a\", 1, \"b\", 2)).entrySet()); es.sort((x, y) -> y.getValue().compareTo(x.getValue())); System.out.println(es);": {
+   "stdout": "[b=2, a=1]"
+  },
+  "int[] a = {3, 1}; Integer[] b = Arrays.stream(a).boxed().toArray(Integer[]::new); Arrays.sort(b, (x, y) -> y - x); System.out.println(b[0]);": {
+   "stdout": "3"
+  },
+  "int[] a = List.of(1, 2).stream().mapToInt(i -> i).toArray(); System.out.println(a.length);": {
+   "stdout": "2"
+  },
+  "String[] s = new ArrayList<>(List.of(\"a\")).toArray(new String[0]); System.out.println(s[0]);": {
+   "stdout": "a"
+  },
+  "String[] s = List.of(\"a\", \"b\").toArray(String[]::new); System.out.println(s[1]);": {
+   "stdout": "b"
+  },
+  "char c = \"abc\".charAt(0); switch (c) { case 'a' -> System.out.println(1); default -> System.out.println(2); }": {
+   "stdout": "1"
+  },
+  "long count = List.of(1, 2).stream().filter(x -> x > 1).count(); int n = (int) count; System.out.println(n);": {
+   "stdout": "1"
+  },
+  "final int[] c = {0}; Runnable r = () -> c[0]++; r.run(); r.run(); System.out.println(c[0]);": {
+   "stdout": "2"
+  },
+  "var m = new HashMap<String, List<Integer>>(); m.computeIfAbsent(\"a\", k -> new ArrayList<>()).add(1); System.out.println(m);": {
+   "stdout": "{a=[1]}"
+  },
+  "var l = new ArrayList<Integer>(); l.add(1); for (var x : l) System.out.println(x + 1);": {
+   "stdout": "2"
+  },
+  "Iterator<Integer> it = new Iterator<>() { int i = 0; public boolean hasNext() { return i < 2; } public Integer next() { return i++; } }; while (it.hasNext()) System.out.println(it.next());": {
+   "stdout": "0\n1"
+  },
+  "Comparator<String> c = new Comparator<String>() { @Override public int compare(String a, String b) { return a.length() - b.length(); } }; System.out.println(c.reversed().compare(\"a\", \"bb\"));": {
+   "stdout": "1"
+  },
+  "Object o = new Object() { int x = 5; @Override public String toString() { return \"x\" + x; } }; System.out.println(o);": {
+   "stdout": "x5"
+  },
+  "var o = new Object() { int x = 5; int twice() { return x * 2; } }; System.out.println(o.twice() + o.x);": {
+   "stdout": "15"
+  },
+  "int[] a = {1, 2, 3}; for (int i = a.length; i-- > 0; ) System.out.print(a[i]);": {
+   "stdout": "321"
+  },
+  "System.out.println(new int[]{1, 2, 3}[1]); System.out.println(new String[]{\"a\"}.length); System.out.println(\"abc\".toCharArray()[1]);": {
+   "stdout": "2\n1\nb"
+  },
+  "System.out.println(((Object) \"a\").equals(\"a\")); System.out.println(((String) (Object) \"a\").length());": {
+   "stdout": "true\n1"
+  },
+  "int i = 0; i = i++; System.out.println(i); i = ++i; System.out.println(i);": {
+   "stdout": "0\n1"
+  },
+  "char c = 'a'; c += 1; int d = c + 1; System.out.println((char) d); System.out.println(c > 'a' ? \"y\" : \"n\");": {
+   "stdout": "c\ny"
+  },
+  "byte b = (byte) 0xFF; System.out.println(b & 0xFF); System.out.println(b >>> 4); System.out.println((b & 0xFF) >>> 4);": {
+   "stdout": "255\n268435455\n15"
+  },
+  "String s = \"x\"; s = s + 1 + 2; s += 'c'; System.out.println(s); System.out.println(1 + 'a' + \"z\");": {
+   "stdout": "x12c\n98z"
+  },
+  "if (1 == 1.0) System.out.println(\"eq\"); if ('a' == 97) System.out.println(\"eq2\"); if (10_000L == 1e4) System.out.println(\"eq3\");": {
+   "stdout": "eq\neq2\neq3"
+  },
+  "Scanner sc = new Scanner(\"1 2\\n3\"); int s = 0; while (sc.hasNextInt()) s += sc.nextInt(); System.out.println(s);": {
+   "stdout": "6"
+  },
+  "List<? super Integer> l = new ArrayList<Number>(); l.add(1); Object o = l.get(0); System.out.println(o);": {
+   "stdout": "1"
+  },
+  "List<?> l = List.of(1, \"a\"); for (Object o : l) System.out.println(o); System.out.println(l.size());": {
+   "stdout": "1\na\n2"
+  },
+  "Class<?> c = \"a\".getClass(); System.out.println(c.getName()); Class<String> d = String.class; System.out.println(c == d);": {
+   "stdout": "java.lang.String\ntrue"
+  },
+  "Thread t = new Thread(() -> System.out.println(\"t\")); t.start(); t.join(); ## ## import java.lang.*;": {
+   "stdout": "t"
+  },
+  "System.out.println(Objects.requireNonNullElse(null, \"d\")); System.out.println(Optional.ofNullable((String) null).map(String::length).orElseGet(() -> -1));": {
+   "stdout": "d\n-1"
+  },
+  "try { throw new Exception(\"a\"); } catch (RuntimeException e) { } catch (Exception e) { System.out.println(e.getMessage()); }": {
+   "stdout": "a"
+  },
+  "try (AutoCloseable a = () -> System.out.println(\"closed\")) { System.out.println(\"in\"); } catch (Exception e) { }": {
+   "stdout": "in\nclosed"
+  },
+  "int x = 5; x = -x; x = +x; x = - -x; System.out.println(x); System.out.println(- -5); boolean b = !!true; System.out.println(b);": {
+   "stdout": "-5\n5\ntrue"
+  },
+  "int $a = 1, _b = 2; System.out.println($a + _b); int été = 3; System.out.println(été);": {
+   "stdout": "3\n3"
+  },
+  "long l = 0xFFFFFFFFL; int i = 0b1111_0000; System.out.println(l + \" \" + i + \" \" + 1__0 + \" \" + 0x1p3 + \" \" + .5 + \" \" + 5. + \" \" + 1e2f + \" \" + 5d);": {
+   "stdout": "4294967295 240 10 8.0 0.5 5.0 100.0 5.0"
+  },
+  "int[] a[] = {{1}}, b = {2}; System.out.println(a[0][0] + b[0]);": {
+   "stdout": "3"
+  },
+  "for (int i = 0, j = 5; i < j; i++, j--) if (i == 1) continue; else System.out.println(i + j);": {
+   "stdout": "5\n5"
+  },
+  "E e = E.valueOf(\"A\"); switch (e) { case A: System.out.println(\"a\"); break; default: } System.out.println(E.values().length); ## enum E { A, B; }": {
+   "stdout": "a\n2"
+  },
+  "E e = E.B; System.out.println(e.lab + e.next()); ## enum E { A(\"x\"), B(\"y\"); String lab; E(String s) { lab = s; } E next() { return this == A ? B : A; } }": {
+   "stdout": "yA"
+  },
+  "System.out.println(new R(1, \"a\").equals(new R(1, \"a\"))); System.out.println(new R(1, \"a\").b().length()); ## record R(int a, String b) { }": {
+   "stdout": "true\n1"
+  },
+  "System.out.println(new R<>(1).v() + 1); ## record R<T>(T v) { }": {
+   "stdout": "2"
+  },
+  "System.out.println(R.of(3)); ## record R(int a) { static R of(int x) { return new R(x); } R { if (a < 0) throw new IllegalArgumentException(); } }": {
+   "stdout": "R[a=3]"
+  },
+  "Main m = new Main(); System.out.println(m.x + m.y); ## int x = 5; int y; { y = x * 2; }": {
+   "stdout": "15"
+  },
+  "System.out.println(new Main().new In().f()); ## int z = 3; class In { int f() { return z; } }": {
+   "stdout": "3"
+  },
+  "System.out.println(fact(5)); System.out.println(fact(20)); ## static long fact(int n) { return n <= 1 ? 1 : n * fact(n - 1); }": {
+   "stdout": "120\n2432902008176640000"
+  },
+  "print(1, 2, 3); print(); print(new int[]{4}); ## static void print(int... a) { for (int x : a) System.out.print(x + \" \"); System.out.println(a.length); }": {
+   "stdout": "1 2 3 3\n0\n4 1"
+  },
+  "System.out.println(String.join(\",\", List.of(\"a\", \"b\"))); System.out.println(String.join(\"-\", \"a\", \"b\", \"c\"));": {
+   "stdout": "a,b\na-b-c"
+  },
+  "System.out.println(Collections.nCopies(3, \"ab\")); System.out.println(String.join(\"\", Collections.nCopies(3, \"ab\"))); System.out.println(Collections.emptyList());": {
+   "stdout": "[ab, ab, ab]\nababab\n[]"
+  },
+  "int[] a = {5, 3, 1}; int min = Integer.MAX_VALUE; for (int x : a) min = Math.min(min, x); System.out.println(min);": {
+   "stdout": "1"
+  },
+  "System.out.println(Arrays.asList(1, 2, 3).indexOf(2)); System.out.println(Arrays.asList(3, 1, 2)); List<Integer> l = Arrays.asList(3, 1, 2); Collections.sort(l); System.out.println(l);": {
+   "stdout": "1\n[3, 1, 2]\n[1, 2, 3]"
+  },
+  "System.out.printf(\"%-10s%5d%8.2f%n\", \"ab\", 5, 2.5); System.out.println(String.format(\"%s has %d items costing $%.2f\", \"Cart\", 3, 19.989));": {
+   "stdout": "ab            5    2.50\nCart has 3 items costing $19.99"
+  },
+  "String s = \"hello\"; String r = \"\"; for (int i = s.length() - 1; i >= 0; i--) r += s.charAt(i); System.out.println(r); System.out.println(s.equals(new StringBuilder(r).reverse().toString()));": {
+   "stdout": "olleh\ntrue"
+  },
+  "String s = \"a1b2\"; int sum = 0; for (char c : s.toCharArray()) if (Character.isDigit(c)) sum += Character.getNumericValue(c); System.out.println(sum);": {
+   "stdout": "3"
+  },
+  "int n = 153; int t = n; int s = 0; while (t > 0) { int d = t % 10; s += d * d * d; t /= 10; } System.out.println(s == n);": {
+   "stdout": "true"
+  },
+  "double c = 100; System.out.println(c * 9 / 5 + 32); System.out.println((c * 9 / 5 + 32) + \"F\"); System.out.println((int) c + \"C\");": {
+   "stdout": "212.0\n212.0F\n100C"
+  },
+  "System.out.println(Integer.toString(5) + String.valueOf(5.0) + Double.toString(5) + Boolean.toString(true) + Character.toString('c') + Long.toString(5L));": {
+   "stdout": "55.05.0truec5"
+  },
+  "Random r = new Random(42); System.out.println(r.nextInt(100) + \" \" + r.nextInt(100) + \" \" + r.nextDouble() + \" \" + r.nextBoolean() + \" \" + r.nextInt(5, 10));": {
+   "stdout": "30 63 0.6832234717598454 false 5"
+  },
+  "Random r = new Random(7); int[] a = r.ints(3, 0, 10).toArray(); System.out.println(Arrays.toString(a));": {
+   "stdout": "[6, 4, 5]"
+  },
+  "System.out.println(new Random(1).nextInt()); System.out.println(new Random(1).nextLong()); System.out.println(new Random(1).nextGaussian()); System.out.println(new Random(1).nextFloat());": {
+   "stdout": "-1155869325\n-4964420948893066024\n1.561581040188955\n0.7308782"
+  },
+  "long start = System.currentTimeMillis(); System.out.println(System.currentTimeMillis() - start >= 0); System.out.println(start > 0);": {
+   "stdout": "true\ntrue"
+  },
+  "System.out.println(System.identityHashCode(\"a\") == System.identityHashCode(\"a\")); String nl = System.lineSeparator(); System.out.println(nl.length() > 0); System.out.println(System.getProperty(\"user.dir\") != null);": {
+   "stdout": "true\ntrue\ntrue"
+  },
+  "Object o = new int[0]; System.out.println(o.getClass().getName()); System.out.println(new int[0][0].getClass().getSimpleName()); System.out.println(\"a\".getClass().getSimpleName()); System.out.println(new ArrayList<>().getClass());": {
+   "stdout": "[I\nint[][]\nString\nclass java.util.ArrayList"
+  },
+  "Object[] os = {1, 'a', \"b\", 2.0, 3f, 4L, true, null}; for (Object x : os) System.out.println(x == null ? \"null\" : x.getClass().getSimpleName() + x);": {
+   "stdout": "Integer1\nCharactera\nStringb\nDouble2.0\nFloat3.0\nLong4\nBooleantrue\nnull"
+  },
+  "System.out.println(Stream.of(1, 2, 3).collect(Collectors.reducing(0, x -> x, Integer::sum))); System.out.println(Stream.of(1, 2).collect(Collectors.summarizingInt(x -> x)).getMax());": {
+   "stdout": "6\n2"
+  },
+  "System.out.println(IntStream.rangeClosed(1, 5).reduce(1, (a, b) -> a * b)); System.out.println(IntStream.range(0, 3).sum() + \" \" + IntStream.of(3, 1).min().getAsInt() + \" \" + IntStream.range(0, 4).average());": {
+   "stdout": "120\n3 1 OptionalDouble[1.5]"
+  },
+  "System.out.println(Stream.of(\"b\", \"a\").sorted().toList()); System.out.println(Stream.of(\"x\").toList().getClass() != null); System.out.println(IntStream.range(0, 3).mapToObj(i -> \"i\" + i).toList());": {
+   "stdout": "[a, b]\ntrue\n[i0, i1, i2]"
+  },
+  "List<Integer> l = new ArrayList<>(); for (int i = 0; i < 5; i++) l.add(i * i); for (int i = l.size() - 1; i >= 0; i--) if (l.get(i) % 2 == 0) l.remove(i); System.out.println(l);": {
+   "stdout": "[1, 9]"
+  },
+  "List<String> l = new LinkedList<>(); l.add(\"a\"); l.add(0, \"b\"); ListIterator<String> it = l.listIterator(); while (it.hasNext()) it.set(it.next() + \"!\"); System.out.println(l);": {
+   "stdout": "[b!, a!]"
+  },
+  "Map<String, Integer> m = new HashMap<>(); for (String w : \"a b a c b a\".split(\" \")) { if (m.containsKey(w)) m.put(w, m.get(w) + 1); else m.put(w, 1); } System.out.println(m); for (String k : m.keySet()) System.out.print(k + m.get(k)); System.out.println();": {
+   "stdout": "{a=3, b=2, c=1}\na3b2c1"
+  },
+  "Map<String, Integer> m = new HashMap<>(); m.put(\"x\", 1); Iterator<String> it = m.keySet().iterator(); System.out.println(it.next()); it.remove(); System.out.println(m.isEmpty()); System.out.println(m.get(\"x\"));": {
+   "stdout": "x\ntrue\nnull"
+  },
+  "Map<Integer, Integer> m = new HashMap<>(); m.put(1, 5); int v = m.get(1); System.out.println(v + 1); try { int w = m.get(2); } catch (NullPointerException e) { System.out.println(\"npe\"); }": {
+   "stdout": "6\nnpe"
+  },
+  "Stack<Integer> s = new Stack<>(); s.push(1); s.push(2); System.out.println(s + \" \" + s.peek() + s.pop() + s.isEmpty() + s.empty() + s.size() + s.search(1) + s.get(0));": {
+   "stdout": "[1, 2] 22falsefalse111"
+  },
+  "Queue<String> q = new LinkedList<>(); q.add(\"a\"); q.offer(\"b\"); System.out.println(q.peek() + q.poll() + q.remove() + q.poll() + q.size());": {
+   "stdout": "aabnull0"
+  },
+  "Set<String> a = new HashSet<>(Set.of(\"x\", \"y\")); Set<String> b = new HashSet<>(Set.of(\"y\", \"z\")); Set<String> u = new TreeSet<>(a); u.addAll(b); a.retainAll(b); System.out.println(u + \" \" + a + b.containsAll(a));": {
+   "stdout": "[x, y, z] [y]true"
+  },
+  "BigInteger b = BigInteger.ONE; for (int i = 1; i <= 25; i++) b = b.multiply(BigInteger.valueOf(i)); System.out.println(b); ## ## import java.math.*;": {
+   "stdout": "15511210043330985984000000"
+  },
+  "BigDecimal b = new BigDecimal(\"1.10\"); System.out.println(b.add(new BigDecimal(\"2.2\")).setScale(1, RoundingMode.HALF_UP)); ## ## import java.math.*;": {
+   "stdout": "3.3"
+  },
+  "System.out.println(LocalDate.of(2024, 2, 28).plusDays(2)); ## ## import java.time.*;": {
+   "stdout": "2024-03-01"
+  },
+  "AtomicInteger c = new AtomicInteger(); List.of(1, 2).forEach(x -> c.addAndGet(x)); System.out.println(c.get()); ## ## import java.util.concurrent.atomic.*;": {
+   "stdout": "3"
+  },
+  "ExecutorService ex = Executors.newFixedThreadPool(2); System.out.println(ex.submit(() -> 5).get()); ex.shutdown(); ## ## import java.util.concurrent.*;": {
+   "stdout": "5"
+  },
+  "Pattern p = Pattern.compile(\"(\\\\w)(\\\\d)\"); Matcher m = p.matcher(\"a1 b2\"); while (m.find()) System.out.println(m.group(1) + m.start()); ## ## import java.util.regex.*;": {
+   "stdout": "a0\nb3"
+  },
+  "StringWriter w = new StringWriter(); new PrintWriter(w).printf(\"%d\", 5); System.out.println(w); ## ## import java.io.*;": {
+   "stdout": "5"
+  },
+  "BufferedReader br = new BufferedReader(new StringReader(\"a\\nb\")); String l; while ((l = br.readLine()) != null) System.out.println(l); ## ## import java.io.*;": {
+   "stdout": "a\nb"
+  },
+  "StringJoiner j = new StringJoiner(\", \", \"{\", \"}\"); j.add(\"a\").add(\"b\"); System.out.println(j);": {
+   "stdout": "{a, b}"
+  },
+  "EnumMap<E, Integer> m = new EnumMap<>(E.class); m.put(E.B, 1); m.put(E.A, 2); System.out.println(m); ## enum E { A, B }": {
+   "stdout": "{A=2, B=1}"
+  },
+  "UUID u = UUID.nameUUIDFromBytes(\"a\".getBytes()); System.out.println(u);": {
+   "stdout": "0cc175b9-c0f1-36a8-b1c3-99e269772661"
+  },
+  "Iterable<Integer> it = () -> List.of(1, 2).iterator(); for (int x : it) System.out.println(x);": {
+   "stdout": "1\n2"
+  },
+  "Thread.sleep(1); System.out.println(\"ok\");": {
+   "stdout": "ok"
+  },
+  "Object lock = new Object(); synchronized (lock) { System.out.println(\"in\"); }": {
+   "stdout": "in"
+  },
+  "int x = 7; System.out.println(x > 5 && x < 10 ? \"mid\" : \"out\"); System.out.println(!(x > 5) || x == 7); System.out.println((x & 1) == 1);": {
+   "stdout": "mid\ntrue\ntrue"
+  },
+  "String day = \"TUE\"; int n = switch (day) { case \"MON\", \"TUE\" -> 1; default -> 0; }; System.out.println(n);": {
+   "stdout": "1"
+  },
+  "Object o = 5; String s = o instanceof Integer i && i > 3 ? \"big\" + i : \"no\"; System.out.println(s); if (!(o instanceof String str)) System.out.println(\"not str\"); else System.out.println(str.length());": {
+   "stdout": "big5\nnot str"
+  },
+  "Object o = new P(1, new P(2, null)); if (o instanceof P(int a, P(int b, var c))) System.out.println(a + b); ## record P(int x, P n) {}": {
+   "stdout": "3"
+  },
+  "System.out.println(new C().hi()); ## interface A { default String hi() { return \"A\"; } } static class C implements A { public String hi() { return A.super.hi() + \"C\"; } }": {
+   "stdout": "AC"
+  },
+  "Shape s = new Sq(2); System.out.println(switch (s) { case Sq q -> q.a() * q.a(); case Ci c -> 3; }); ## sealed interface Shape permits Sq, Ci {} record Sq(int a) implements Shape {} record Ci(int r) implements Shape {}": {
+   "stdout": "4"
+  },
+  "int[] f = new int[10]; f[0] = f[1] = 1; for (int i = 2; i < f.length; i++) f[i] = f[i - 1] + f[i - 2]; System.out.println(Arrays.stream(f).boxed().map(String::valueOf).collect(Collectors.joining(\",\")));": {
+   "stdout": "1,1,2,3,5,8,13,21,34,55"
+  },
+  "System.out.println(ack(2, 3)); System.out.println(gcd(48, 18)); System.out.println(pow(2, 10)); ## static int ack(int m, int n) { return m == 0 ? n + 1 : n == 0 ? ack(m - 1, 1) : ack(m - 1, ack(m, n - 1)); } static int gcd(int a, int b) { return b == 0 ? a : gcd(b, a % b); } static double pow(double b, int e) { return e == 0 ? 1 : b * pow(b, e - 1); }": {
+   "stdout": "9\n6\n1024.0"
+  },
+  "System.err.println(\"e\"); System.out.print(\"a\"); System.out.print('b'); System.out.print(1); System.out.print(2.0); System.out.print(true); System.out.print((Object) null); System.out.println(); System.out.print(\"%d%n\".formatted(5)); System.out.write(65); System.out.flush();": {
+   "stdout": "ab12.0truenull\n5\nA"
+  },
+  "System.out.append(\"x\").append('y').append(\"\\n\"); System.out.format(\"%d\\n\", 5);": {
+   "stdout": "xy\n5"
+  },
+  "String s = null; System.out.println(s + \"a\"); System.out.println(s == null); s += \"b\"; System.out.println(s); System.out.println(String.valueOf(s).length());": {
+   "stdout": "nulla\ntrue\nnullb\n5"
+  },
+  "Character ch = 'a'; int i = ch + 1; ch++; System.out.println(i + \" \" + ch); Integer n = 5; n += 2; n++; double d = n / 2; System.out.println(n + \" \" + d); Double q = 1.5; q *= 2; System.out.println(q);": {
+   "stdout": "98 b\n8 4.0\n3.0"
+  },
+  "int[] a = {1, 2, 3}; int[] b = a; b[0] = 9; System.out.println(a[0]); int[] c = Arrays.copyOf(a, a.length); c[0] = 1; System.out.println(a[0] + \" \" + Arrays.equals(a, b) + a.equals(c));": {
+   "stdout": "9\n9 truefalse"
+  },
+  "var sb = new StringBuilder(); for (String w : new String[]{\"x\", \"y\"}) { if (!sb.isEmpty()) sb.append(\", \"); sb.append(w); } System.out.println(sb);": {
+   "stdout": "x, y"
+  },
+  "Scanner sc = new Scanner(\"3\\n1 2 3\\nhello world\\n4.5\"); int n = Integer.parseInt(sc.nextLine()); int t = 0; for (int i = 0; i < n; i++) t += sc.nextInt(); sc.nextLine(); String w = sc.nextLine(); System.out.println(n + t + w + sc.nextDouble() + sc.hasNext());": {
+   "stdout": "9hello world4.5false"
+  },
+  "System.out.println(Objects.hash(1, 2)); System.out.println(List.of(1, 2).hashCode()); System.out.println(Arrays.hashCode(new int[]{1, 2})); System.out.println(\"ab\".hashCode() + Map.of(\"a\", 1).hashCode() + Boolean.hashCode(true) + Character.hashCode('a') + new HashSet<>(List.of(1, 2)).hashCode());": {
+   "stdout": "994\n994\n994\n4532"
+  },
+  "Object o = \"x\"; try { Integer i = (Integer) o; } catch (ClassCastException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "class java.lang.String cannot be cast to class java.lang.Integer (java.lang.String and java.lang.Integer are in module java.base of loader 'bootstrap')"
+  },
+  "int[] a = new int[2]; try { a[2] = 1; } catch (Exception e) { System.out.println(e); } try { \"a\".charAt(3); } catch (Exception e) { System.out.println(e); } try { new ArrayList<Integer>().get(0); } catch (Exception e) { System.out.println(e); } try { List.of(1).get(2); } catch (Exception e) { System.out.println(e); }": {
+   "stdout": "java.lang.ArrayIndexOutOfBoundsException: Index 2 out of bounds for length 2\njava.lang.StringIndexOutOfBoundsException: Index 3 out of bounds for length 1\njava.lang.IndexOutOfBoundsException: Index 0 out of bounds for length 0\njava.lang.IndexOutOfBoundsException: Index: 2 Size: 1"
+  },
+  "try { Object x = null; x.hashCode(); } catch (Exception e) { System.out.println(e instanceof NullPointerException); } try { Integer.parseInt(null); } catch (Exception e) { System.out.println(e); } try { throw new IllegalStateException(); } catch (Exception e) { System.out.println(e); }": {
+   "stdout": "true\njava.lang.NumberFormatException: Cannot parse null string\njava.lang.IllegalStateException"
+  },
+  "try { new ArrayList<>(List.of(1, 2)).iterator().remove(); } catch (Exception e) { System.out.println(e); } try { Collections.unmodifiableList(new ArrayList<>()).add(null); } catch (Exception e) { System.out.println(e); } try { List.of(1, null); } catch (Exception e) { System.out.println(e.getClass()); }": {
+   "stdout": "java.lang.IllegalStateException\njava.lang.UnsupportedOperationException\nclass java.lang.NullPointerException"
+  },
+  "Map<String, Integer> m = new TreeMap<>(Map.of(\"a\", 2, \"b\", 1)); System.out.println(m.entrySet().stream().max(Comparator.comparing(Map.Entry::getValue)).get().getKey());": {
+   "stdout": "a"
+  },
+  "Map<String, Integer> m = new TreeMap<>(Map.of(\"a\", 2, \"b\", 1)); System.out.println(Collections.max(m.entrySet(), Map.Entry.comparingByValue()).getKey());": {
+   "stdout": "a"
+  },
+  "Map<String, Integer> m = new TreeMap<>(Map.of(\"a\", 2, \"b\", 1)); m.entrySet().stream().sorted(Map.Entry.comparingByValue()).forEach(e -> System.out.println(e.getKey() + e.getValue()));": {
+   "stdout": "b1\na2"
+  },
+  "Map<String, Integer> m = new TreeMap<>(Map.of(\"a\", 2, \"b\", 1)); m.entrySet().stream().sorted(Map.Entry.<String, Integer>comparingByValue().reversed()).limit(1).forEach(System.out::println);": {
+   "stdout": "a=2"
+  },
+  "Map<String, Integer> m = new TreeMap<>(Map.of(\"a\", 2, \"b\", 1)); List<String> k = m.entrySet().stream().sorted((x, y) -> y.getValue() - x.getValue()).map(Map.Entry::getKey).collect(Collectors.toList()); System.out.println(k);": {
+   "stdout": "[a, b]"
+  },
+  "Map<String, Integer> m = Stream.of(\"a\", \"bb\").collect(Collectors.toMap(Function.identity(), s -> s.length(), (x, y) -> x, LinkedHashMap::new)); System.out.println(m);": {
+   "stdout": "{a=1, bb=2}"
+  },
+  "System.out.println(Stream.of(\"a\", \"b\").collect(Collectors.mapping(String::toUpperCase, Collectors.joining(\",\"))));": {
+   "stdout": "A,B"
+  },
+  "System.out.println(Stream.of(1, 2, 3, 4).collect(Collectors.groupingBy(x -> x % 2 == 0 ? \"even\" : \"odd\", Collectors.mapping(x -> x * x, Collectors.toList()))));": {
+   "stdout": "{even=[4, 16], odd=[1, 9]}"
+  },
+  "System.out.println(Stream.of(\"x\", \"yy\").collect(Collectors.groupingBy(String::length, Collectors.mapping(s -> s.charAt(0), Collectors.toSet()))));": {
+   "stdout": "{1=[x], 2=[y]}"
+  },
+  "System.out.println(Stream.of(new P(\"a\", 1), new P(\"b\", 2)).collect(Collectors.toMap(P::n, P::v))); ## record P(String n, int v) {}": {
+   "stdout": "{a=1, b=2}"
+  },
+  "System.out.println(Stream.of(new P(\"a\", 1), new P(\"b\", 2)).mapToInt(P::v).max().getAsInt()); ## record P(String n, int v) {}": {
+   "stdout": "2"
+  },
+  "System.out.println(Stream.of(new P(\"a\", 1), new P(\"b\", 2)).map(P::n).reduce(\"\", String::concat)); ## record P(String n, int v) {}": {
+   "stdout": "ab"
+  },
+  "List<P> l = new ArrayList<>(List.of(new P(\"b\", 1), new P(\"a\", 1))); l.sort(Comparator.comparingInt(P::v).thenComparing(P::n, Comparator.reverseOrder())); System.out.println(l); ## record P(String n, int v) {}": {
+   "stdout": "[P[n=b, v=1], P[n=a, v=1]]"
+  },
+  "List<P> l = new ArrayList<>(List.of(new P(\"b\", 1), new P(\"a\", 1))); Collections.sort(l, Comparator.comparing(P::n)); System.out.println(l.get(0)); System.out.println(l.stream().sorted(Comparator.comparing(P::v).reversed()).findFirst().get().n()); ## record P(String n, int v) {}": {
+   "stdout": "P[n=a, v=1]\na"
+  },
+  "System.out.println(Stream.of(1, 2, 3).flatMap(x -> IntStream.range(0, x).boxed()).toList());": {
+   "stdout": "[0, 0, 1, 0, 1, 2]"
+  },
+  "System.out.println(Stream.of(\"a b\", \"c\").flatMap(s -> Arrays.stream(s.split(\" \"))).toList());": {
+   "stdout": "[a, b, c]"
+  },
+  "System.out.println(Arrays.stream(new int[][]{{1, 2}, {3}}).flatMapToInt(Arrays::stream).sum());": {
+   "stdout": "6"
+  },
+  "System.out.println(Arrays.stream(new int[][]{{1, 2}, {3}}).mapToInt(r -> r.length).sum());": {
+   "stdout": "3"
+  },
+  "System.out.println(Stream.iterate(1, x -> x < 50, x -> x * 3).toList()); System.out.println(Stream.generate(() -> \"z\").limit(2).toList());": {
+   "stdout": "[1, 3, 9, 27]\n[z, z]"
+  },
+  "System.out.println(IntStream.range(0, 3).mapToObj(i -> IntStream.range(0, 2).mapToObj(j -> i * j + \"\").collect(Collectors.joining(\" \"))).collect(Collectors.joining(\"|\")));": {
+   "stdout": "0 0|0 1|0 2"
+  },
+  "System.out.println(Stream.of(5, 3).min(Integer::compareTo).get()); System.out.println(Stream.of(\"q\").findAny().isPresent()); System.out.println(Stream.of(1, 2, 3).reduce(0, (a, b) -> a + b));": {
+   "stdout": "3\ntrue\n6"
+  },
+  "System.out.println(Stream.of(1.5, 2.5).mapToDouble(Double::doubleValue).sum()); System.out.println(DoubleStream.of(1, 2).map(x -> x / 2).sum()); System.out.println(Stream.of(1, 2).mapToLong(x -> x).sum());": {
+   "stdout": "4.0\n1.5\n3"
+  },
+  "List<Integer> l = List.of(1, 2, 3); int s = 0; for (Integer i : l) s += i; System.out.println(s / l.size()); System.out.println((double) s / l.size()); System.out.println(l.stream().mapToInt(Integer::intValue).average().orElse(0));": {
+   "stdout": "2\n2.0\n2.0"
+  },
+  "Function<Integer, Function<Integer, Integer>> f = a -> b -> a * b; System.out.println(f.apply(3).apply(4)); BiFunction<Integer, Integer, Integer> g = (a, b) -> f.apply(a).apply(b); System.out.println(g.apply(2, 5));": {
+   "stdout": "12\n10"
+  },
+  "Supplier<List<String>> s = ArrayList::new; List<String> l = s.get(); l.add(\"a\"); System.out.println(l); Function<String, Integer> p = Integer::parseInt; System.out.println(p.apply(\"5\") + 1); Function<String, StringBuilder> sb = StringBuilder::new; System.out.println(sb.apply(\"x\").append(\"y\"));": {
+   "stdout": "[a]\n6\nxy"
+  },
+  "Predicate<String> p = String::isEmpty; System.out.println(p.or(s -> s.length() > 2).negate().test(\"ab\")); System.out.println(Stream.of(\"\", \"a\").filter(Predicate.not(String::isEmpty)).count());": {
+   "stdout": "true\n1"
+  },
+  "UnaryOperator<Integer> u = x -> x + 1; System.out.println(u.andThen(x -> x * 2).apply(1)); BinaryOperator<Integer> b = Math::max; System.out.println(b.apply(1, 2)); IntBinaryOperator ib = (a, c) -> a - c; System.out.println(ib.applyAsInt(5, 3));": {
+   "stdout": "4\n2\n2"
+  },
+  "System.out.println(memo(30)); ## static Map<Integer, Integer> c = new HashMap<>(); static int memo(int n) { if (n < 2) return n; if (!c.containsKey(n)) c.put(n, memo(n - 1) + memo(n - 2)); return c.get(n); }": {
+   "stdout": "832040"
+  },
+  "System.out.println(new Stack2<Integer>().push(1).push(2).pop()); ## static class Stack2<T> { private final Deque<T> d = new ArrayDeque<>(); Stack2<T> push(T t) { d.push(t); return this; } T pop() { return d.pop(); } }": {
+   "stdout": "2"
+  },
+  "Builder b = new Builder().name(\"a\").size(3); System.out.println(b); ## static class Builder { String n; int s; Builder name(String n) { this.n = n; return this; } Builder size(int s) { this.s = s; return this; } @Override public String toString() { return n + s; } }": {
+   "stdout": "a3"
+  },
+  "Event e = new Click(); e.fire(); System.out.println(Event.count); ## static abstract class Event { static int count; void fire() { count++; on(); } protected abstract void on(); } static class Click extends Event { @Override protected void on() { System.out.println(\"click\"); } }": {
+   "stdout": "click\n1"
+  },
+  "Animal[] as = {new Dog(), new Cat(), new Dog() { String s() { return \"puppy\"; } }}; for (Animal a : as) System.out.println(a.s() + (a instanceof Dog)); ## static class Animal { String s() { return \"?\"; } } static class Dog extends Animal { String s() { return \"woof\"; } } static class Cat extends Animal { }": {
+   "stdout": "wooftrue\n?false\npuppytrue"
+  },
+  "LinkedHashMap<String, Integer> m = new LinkedHashMap<>(); m.put(\"b\", 1); m.put(\"a\", 2); for (Map.Entry<String, Integer> e : m.entrySet()) System.out.println(e); for (int v : m.values()) System.out.println(v); System.out.println(m.keySet().toArray()[0]); System.out.println(new ArrayList<>(m.keySet()).get(1));": {
+   "stdout": "b=1\na=2\n1\n2\nb\na"
+  },
+  "List<int[]> l = new ArrayList<>(); l.add(new int[]{1, 2}); for (int[] p : l) { int x = p[0], y = p[1]; System.out.println(x + y); } l.sort((a, b) -> a[0] - b[0]); int[][] arr = l.toArray(new int[0][]); System.out.println(arr.length); System.out.println(l.toArray(new int[l.size()][])[0][1]);": {
+   "stdout": "3\n1\n2"
+  },
+  "List<List<Integer>> l = new ArrayList<>(); for (int i = 0; i < 3; i++) l.add(new ArrayList<>()); l.get(1).add(5); System.out.println(l); l.get(1).remove(Integer.valueOf(5)); System.out.println(l.get(1).isEmpty()); List<Integer> copy = new ArrayList<>(l.get(0)); System.out.println(copy.equals(l.get(1)));": {
+   "stdout": "[[], [5], []]\ntrue\ntrue"
+  },
+  "char[][] g = new char[2][3]; for (char[] r : g) Arrays.fill(r, '-'); g[1][1] = '#'; for (char[] r : g) System.out.println(new String(r)); StringBuilder sb = new StringBuilder(); for (char[] r : g) sb.append(r).append('\\n'); System.out.print(sb);": {
+   "stdout": "---\n-#-\n---\n-#-"
+  },
+  "int[] c = new int[128]; for (char ch : \"hello\".toCharArray()) c[ch]++; for (int i = 0; i < c.length; i++) if (c[i] > 0) System.out.print((char) i + \"\" + c[i]); System.out.println(); System.out.println(c['l']);": {
+   "stdout": "e1h1l2o1\n2"
+  },
+  "String s = \"The cat sat\"; String[] w = s.split(\"\\\\s+\"); String longest = \"\"; for (String x : w) if (x.length() > longest.length()) longest = x; System.out.println(longest); System.out.println(String.join(\" \", w).toLowerCase().replaceAll(\"[^a-z]\", \"\")); System.out.println(s.chars().filter(ch -> \"aeiou\".indexOf(ch) >= 0).count());": {
+   "stdout": "The\nthecatsat\n3"
+  },
+  "int x = 10; int y = x > 5 ? x < 20 ? 1 : 2 : 3; System.out.println(y); x = y = 4; System.out.println(x + y); x += y -= 1; System.out.println(x + \" \" + y); boolean b = (x = 3) == 3; System.out.println(b);": {
+   "stdout": "1\n8\n7 3\ntrue"
+  },
+  "for (int i = 1; i <= 15; i++) System.out.print(i % 15 == 0 ? \"FizzBuzz \" : i % 5 == 0 ? \"Buzz \" : i % 3 == 0 ? \"Fizz \" : i + \" \"); System.out.println(); for (int i = 0; i < 3; i++) { for (int j = 0; j <= i; j++) System.out.print(\"*\"); System.out.println(); }": {
+   "stdout": "1 2 Fizz 4 Buzz Fizz 7 8 Fizz Buzz 11 Fizz 13 14 FizzBuzz \n*\n**\n***"
+  },
+  "long a = 1; for (int i = 0; i < 70; i++) a *= 2; System.out.println(a); int i = 1; while (i > 0) i *= 2; System.out.println(i); System.out.println((byte) 300 + (short) 40000 + (char) 65 + (int) 3e9 + (long) 3e9f);": {
+   "stdout": "0\n-2147483648\n5147458220"
+  },
+  "System.out.println(1 / 2 + 1 / 2.0 + 1 % 2 + 'a' / 2 + 1.0f / 3); System.out.println(10 == 10.0); System.out.println('a' + 0); System.out.println((char) ('a' + 0)); System.out.println(0.1f == 0.1); System.out.println(3 * 0.1 == 0.3); System.out.println(1e-5 + \" \" + 1e5f);": {
+   "stdout": "49.83333334326744\ntrue\n97\na\nfalse\nfalse\n1.0E-5 100000.0"
+  },
+  "Iterator<String> it = List.of(\"a\", \"b\").iterator(); it.next(); System.out.println(it.next()); try { it.next(); } catch (NoSuchElementException e) { System.out.println(\"end \" + e.getMessage()); } System.out.println(it.hasNext());": {
+   "stdout": "b\nend null\nfalse"
+  },
+  "Object o = List.of(1); if (o instanceof List<?> l) System.out.println(l.size()); if (o instanceof Collection<?> c && !c.isEmpty()) System.out.println(c.iterator().next()); Object[] arr = {1, \"a\"}; if (arr[0] instanceof Integer n) System.out.println(n + 1);": {
+   "stdout": "1\n1\n2"
+  },
+  "Optional<String> o = Optional.empty(); System.out.println(o.isEmpty() + o.orElse(\"d\") + o.or(() -> Optional.of(\"e\")).get()); try { o.get(); } catch (NoSuchElementException e) { System.out.println(e.getMessage()); } try { o.orElseThrow(IllegalStateException::new); } catch (IllegalStateException e) { System.out.println(\"ise\"); } o.ifPresentOrElse(x -> System.out.println(x), () -> System.out.println(\"none\"));": {
+   "stdout": "truede\nNo value present\nise\nnone"
+  },
+  "class Local { int v; Local(int v) { this.v = v; } int dbl() { return v * 2; } } Local l = new Local(4); System.out.println(l.dbl()); int k = 3; class Cap { int g() { return k; } } System.out.println(new Cap().g());": {
+   "stdout": "8\n3"
+  },
+  "interface Greet { String hi(String n); } Greet g = n -> \"hi \" + n; System.out.println(g.hi(\"x\")); enum Dir { N, S; Dir opp() { return this == N ? S : N; } } System.out.println(Dir.N.opp()); record Pt(int x) { } System.out.println(new Pt(3));": {
+   "stdout": "hi x\nS\nPt[x=3]"
+  },
+  "List<Double> l = new ArrayList<>(); l.add(1.0); l.add((double) 2); double t = 0; for (double d : l) t += d; System.out.println(t); System.out.println(l.contains(1.0)); System.out.println(l.indexOf(2.0)); l.set(0, l.get(0) + 1); System.out.println(l);": {
+   "stdout": "3.0\ntrue\n1\n[2.0, 2.0]"
+  },
+  "List<Character> l = new ArrayList<>(); for (char c : \"cab\".toCharArray()) l.add(c); Collections.sort(l); System.out.println(l); StringBuilder sb = new StringBuilder(); for (char c : l) sb.append(c); System.out.println(sb); System.out.println(l.contains('a')); l.remove(Character.valueOf('a')); System.out.println(l); l.remove(0); System.out.println(l);": {
+   "stdout": "[a, b, c]\nabc\ntrue\n[b, c]\n[c]"
+  },
+  "List<Long> l = new ArrayList<>(List.of(1L, 2L)); long s = 0; for (long x : l) s += x; System.out.println(s); System.out.println(l.contains(1L)); System.out.println(l.contains(1)); Map<Character, Integer> m = new TreeMap<>(); m.put('b', 1); m.merge('b', 1, Integer::sum); System.out.println(m.get('b')); System.out.println(m.getOrDefault('z', 0));": {
+   "stdout": "3\ntrue\nfalse\n2\n0"
+  },
+  "int[] a = {4, 2, 9}; for (int i = 0; i < a.length - 1; i++) for (int j = 0; j < a.length - 1 - i; j++) if (a[j] > a[j + 1]) { int t = a[j]; a[j] = a[j + 1]; a[j + 1] = t; } System.out.println(Arrays.toString(a)); System.out.println(Arrays.stream(a).map(x -> -x).sorted().map(x -> -x).boxed().toList());": {
+   "stdout": "[2, 4, 9]\n[9, 4, 2]"
+  },
+  "System.out.println(new Main().new Inner(2).tot()); System.out.println(Outer.Nested.K + new Outer.Nested().f()); ## int base = 5; class Inner { int m; Inner(int m) { this.m = m; } int tot() { return base * m; } } static class Outer { static class Nested { static final int K = 1; int f() { return priv(); } } private static int priv() { return 2; } }": {
+   "stdout": "10\n3"
+  },
+  "double avg = avg(1, 2, 4); System.out.println(avg); System.out.println(avg()); ## static double avg(int... v) { if (v.length == 0) return Double.NaN; double t = 0; for (int x : v) t += x; return t / v.length; }": {
+   "stdout": "2.3333333333333335\nNaN"
+  },
+  "int[] r = divmod(17, 5); System.out.println(r[0] + \" \" + r[1]); swap(r); System.out.println(r[0]); ## static int[] divmod(int a, int b) { return new int[]{a / b, a % b}; } static void swap(int[] a) { int t = a[0]; a[0] = a[1]; a[1] = t; }": {
+   "stdout": "3 2\n2"
+  },
+  "System.out.println(Objects.requireNonNullElseGet(null, () -> \"x\")); System.out.println(Stream.of(1, 2).anyMatch(Objects::nonNull)); System.out.println(Stream.of(\"a\", null).filter(Objects::nonNull).toList()); System.out.println(Stream.of(\"a\", \"b\").collect(Collectors.toUnmodifiableList()).size());": {
+   "stdout": "x\ntrue\n[a]\n2"
+  },
+  "System.out.println(Collections.unmodifiableMap(new TreeMap<>(Map.of(1, 2)))); System.out.println(Collections.emptyMap().size()); System.out.println(Collections.disjoint(List.of(1), List.of(2))); List<Integer> l = new ArrayList<>(Collections.nCopies(3, 0)); l.set(1, 5); System.out.println(l); Collections.fill(l, 7); System.out.println(l); System.out.println(Collections.addAll(l, 1, 2)); System.out.println(l);": {
+   "stdout": "{1=2}\n0\ntrue\n[0, 5, 0]\n[7, 7, 7]\ntrue\n[7, 7, 7, 1, 2]"
+  },
+  "PriorityQueue<Integer> p = new PriorityQueue<>(List.of(0, 4, 1, 8, 5, 3, 2, 9)); p.removeIf(x -> x % 4 == 0); System.out.println(p);": {
+   "stdout": "[1, 2, 3, 5, 9]"
+  },
+  "PriorityQueue<Integer> p = new PriorityQueue<>(List.of(0, 4, 1, 8, 5, 3, 2, 9)); p.removeIf(x -> x < 3); System.out.println(p.size()); while (!p.isEmpty()) System.out.println(p.poll());": {
+   "stdout": "5\n3\n4\n5\n8\n9"
+  },
+  "PriorityQueue<Integer> p = new PriorityQueue<>(List.of(0, 4, 1, 8, 5, 3, 2, 9)); p.removeAll(List.of(0, 1, 8)); System.out.println(p);": {
+   "stdout": "[2, 4, 3, 5, 9]"
+  },
+  "PriorityQueue<Integer> p = new PriorityQueue<>(List.of(0, 4, 1, 8, 5, 3, 2, 9)); p.retainAll(List.of(9, 5, 3)); System.out.println(p);": {
+   "stdout": "[3, 5, 9]"
+  },
+  "PriorityQueue<Integer> p = new PriorityQueue<>(List.of(0, 4, 1, 8, 5, 3, 2, 9)); Iterator<Integer> it = p.iterator(); while (it.hasNext()) if (it.next() % 4 == 0) it.remove(); System.out.println(p);": {
+   "stdout": "[1, 3, 2, 5, 9]"
+  },
+  "PriorityQueue<Integer> p = new PriorityQueue<>(Comparator.reverseOrder()); for (int i = 0; i < 9; i++) p.add(i * 7 % 10); p.remove(5); System.out.println(p); System.out.println(p.contains(5)); p.addAll(List.of(1, 2)); System.out.println(p); p.forEach(x -> System.out.print(x)); System.out.println(); System.out.println(p.stream().sorted().toList());": {
+   "stdout": "[9, 8, 6, 7, 1, 4, 2, 0]\nfalse\n[9, 8, 6, 7, 2, 4, 2, 0, 1, 1]\n9867242011\n[0, 1, 1, 2, 2, 4, 6, 7, 8, 9]"
+  },
+  "Deque<Integer> d = new ArrayDeque<>(List.of(1, 2, 3, 4)); d.removeIf(x -> x % 2 == 0); System.out.println(d); d.removeAll(List.of(1)); System.out.println(d); d.retainAll(List.of(9)); System.out.println(d);": {
+   "stdout": "[1, 3]\n[3]\n[]"
+  },
+  "Set<Integer> s = new HashSet<>(List.of(1, 2, 3, 4)); s.removeIf(x -> x % 2 == 0); System.out.println(s); s.retainAll(Set.of(3)); System.out.println(s); System.out.println(s.removeAll(List.of(3))); System.out.println(s);": {
+   "stdout": "[1, 3]\n[3]\ntrue\n[]"
+  },
+  "List<Integer> l = new LinkedList<>(List.of(1, 2, 3, 4, 5)); l.removeIf(x -> x > 3); System.out.println(l); l.subList(0, 2).clear(); System.out.println(l); ListIterator<Integer> it = l.listIterator();": {
+   "stdout": "[1, 2, 3]\n[3]"
+  },
+  "List<Integer> l = new ArrayList<>(List.of(1, 2, 3, 4, 5, 6)); l.subList(1, 5).removeIf(x -> x % 2 == 0); System.out.println(l); l.subList(0, 2).replaceAll(x -> x * 10); System.out.println(l); Collections.reverse(l.subList(0, 2)); System.out.println(l); l.subList(0, 3).sort(null); System.out.println(l);": {
+   "stdout": "[1, 3, 5, 6]\n[10, 30, 5, 6]\n[30, 10, 5, 6]\n[5, 10, 30, 6]"
+  },
+  "Map<String, Integer> m = new TreeMap<>(Map.of(\"a\", 1, \"b\", 2, \"c\", 3)); m.values().removeIf(v -> v == 2); System.out.println(m); m.keySet().retainAll(Set.of(\"a\")); System.out.println(m); m.entrySet().removeIf(e -> e.getKey().equals(\"a\")); System.out.println(m);": {
+   "stdout": "{a=1, c=3}\n{a=1}\n{}"
+  },
+  "Map<String, Integer> m = new LinkedHashMap<>(); m.put(\"a\", 1); m.put(\"b\", 2); m.put(\"a\", 3); System.out.println(m); m.remove(\"a\"); m.put(\"a\", 4); System.out.println(m); m.putIfAbsent(\"b\", 9); m.replace(\"b\", 7); System.out.println(m); System.out.println(m.entrySet().iterator().next());": {
+   "stdout": "{a=3, b=2}\n{b=2, a=4}\n{b=7, a=4}\nb=7"
+  },
+  "TreeSet<Integer> t = new TreeSet<>(List.of(5, 1, 9)); System.out.println(t.headSet(5) + \" \" + t.tailSet(5) + \" \" + t.first() + t.last() + t.lower(5) + t.higher(9)); t.headSet(6).clear(); System.out.println(t);": {
+   "stdout": "[1] [5, 9] 191null\n[9]"
+  },
+  "TreeSet<Integer> t = new TreeSet<>(List.of(5, 1, 9)); SortedSet<Integer> h = t.headSet(6); t.add(3); System.out.println(h);": {
+   "stdout": "[1, 3, 5]"
+  },
+  "TreeMap<Integer, String> t = new TreeMap<>(Map.of(1, \"a\", 5, \"b\")); SortedMap<Integer, String> h = t.headMap(4); t.put(2, \"z\"); System.out.println(h); NavigableMap<Integer, String> d = t.descendingMap(); t.put(9, \"y\"); System.out.println(d);": {
+   "stdout": "{1=a, 2=z}\n{9=y, 5=b, 2=z, 1=a}"
+  },
+  "Vector<Integer> v = new Vector<>(List.of(1, 2)); v.addElement(3); System.out.println(v.elementAt(0) + v.firstElement() + v.lastElement() + \" \" + v.size()); v.removeElementAt(0); v.insertElementAt(7, 0); System.out.println(v); Enumeration<Integer> e = v.elements(); while (e.hasMoreElements()) System.out.println(e.nextElement());": {
+   "stdout": "5 3\n[7, 2, 3]\n7\n2\n3"
+  },
+  "Hashtable<String, Integer> h = new Hashtable<>(); h.put(\"a\", 1); System.out.println(h);": {
+   "stdout": "{a=1}"
+  },
+  "System.out.println(Arrays.asList(1, 2).getClass().getSimpleName()); System.out.println(List.of(1).getClass().getSimpleName().length() > 0); List<String> l = Arrays.asList(\"b\", \"a\"); Collections.sort(l); System.out.println(l); try { l.add(\"c\"); } catch (UnsupportedOperationException e) { System.out.println(\"uoe\"); }": {
+   "stdout": "ArrayList\ntrue\n[a, b]\nuoe"
+  },
+  "String[] a = {\"b\", \"a\"}; List<String> l = Arrays.asList(a); l.set(0, \"z\"); System.out.println(a[0]); a[1] = \"q\"; System.out.println(l); Collections.reverse(l); System.out.println(Arrays.toString(a)); System.out.println(l.contains(\"q\"));": {
+   "stdout": "z\n[z, q]\n[q, z]\ntrue"
+  },
+  "StringBuilder a = new StringBuilder(\"x\"), b = a; b.append(\"y\"); System.out.println(a + \" \" + (a == b) + a.equals(new StringBuilder(\"xy\")) + a.toString().contentEquals(b)); a.setLength(0); System.out.println(\"[\" + b + \"]\" + b.length()); a.append(1).append('c').append(2.5).append(true).append(new char[]{'z'}).insert(0, \"<\").append((Object) null); System.out.println(a);": {
+   "stdout": "xy truefalsetrue\n[]0\n<1c2.5trueznull"
+  },
+  "String s = \"a,b;c d\"; System.out.println(Arrays.toString(s.split(\"[,; ]\"))); System.out.println(Arrays.toString(\"a||b\".split(\"\\\\|\"))); System.out.println(Arrays.toString(\"1.2.3\".split(\".\"))); System.out.println(Arrays.toString(\"1.2.3\".split(\"\\\\.\"))); System.out.println(Arrays.toString(\" a b \".split(\" \"))); System.out.println(\"\".split(\",\").length + \" \" + \",\".split(\",\").length);": {
+   "stdout": "[a, b, c, d]\n[a, , b]\n[]\n[1, 2, 3]\n[, a, b]\n1 0"
+  },
+  "System.out.println(IntStream.range(65, 67).mapToObj(Character::toString).collect(Collectors.joining()));": {
+   "stdout": "AB"
+  },
+  "LongFunction<String> f = Long::toString; System.out.println(f.apply(5L));": {
+   "stdout": "5"
+  },
+  "System.out.println(IntStream.range(1, 9).boxed().peek(q -> System.out.print(q + \";\")).sorted().limit(3).toList());": {
+   "stdout": "1;2;3;[1, 2, 3]"
+  },
+  "System.out.println(List.of(4, 9, 2, 7).stream().peek(q -> System.out.print(q + \";\")).limit(2).count());": {
+   "stdout": "2"
+  },
+  "throw new AssertionError(\"msg\");": {
+   "stdout": "",
+   "exception": "java.lang.AssertionError"
+  },
+  "System.out.println(Stream.of(new Circle(1), new Sq(2)).mapToDouble(Shape::area).sum()); ## interface Shape { double area(); } record Circle(double r) implements Shape { public double area() { return 3 * r * r; } } record Sq(double s) implements Shape { public double area() { return s * s; } }": {
+   "stdout": "7.0"
+  },
+  "SortedSet<Integer> h = new TreeSet<>(List.of(5, 1, 9)).headSet(6); System.out.println(h);": {
+   "stdout": "[1, 5]"
+  },
+  "System.out.println(String.format(\"%5.0b|\", true));": {
+   "stdout": "     |"
+  },
+  "throw null;": {
+   "stdout": "",
+   "exception": "java.lang.NullPointerException"
+  },
+  "do { break; } while (true); System.out.println(1);": {
+   "stdout": "1"
+  },
+  "try { } finally { }": {
+   "stdout": ""
+  },
+  "try { } catch (Exception e) { }": {
+   "stdout": ""
+  },
+  "E e = E.A; switch (e) { case E.A: } ## enum E { A, B }": {
+   "stdout": ""
+  },
+  "String s = \"a\"; if (s instanceof String t) { }": {
+   "stdout": ""
+  },
+  "long x = Math.round(2.5);": {
+   "stdout": ""
+  },
+  "int x = 1;;": {
+   "stdout": ""
+  },
+  "; ; ;": {
+   "stdout": ""
+  },
+  "{ { } }": {
+   "stdout": ""
+  },
+  "DecimalFormat df = new DecimalFormat(\"0.00\"); System.out.println(df.format(1234.5)); ## ## import java.text.*;": {
+   "stdout": "1234.50"
+  },
+  "int back = 0; long last = System.nanoTime(); for (int i = 0; i < 200; i++) { long now = System.nanoTime(); if (now < last) back++; last = now; } System.out.println(back);": {
+   "stdout": "0"
+  },
+  "System.out.println(\"aaa\".replaceAll(\"b\", \"$1\") + \" \" + \"aba\".replaceFirst(\"c\", \"$\"));": {
+   "stdout": "aaa aba"
+  },
+  "try { new TreeMap<String, Integer>().put(null, 2); } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot invoke \"java.lang.Comparable.compareTo(Object)\" because \"k1\" is null"
+  },
+  "System.out.println(String.format(\"%#.0e\", 100.0));": {
+   "stdout": "1.e+02"
+  },
+  "System.out.println(\"\".replace(\"\", \"-\") + \" \" + \"ab\".replace(\"\", \"-\"));": {
+   "stdout": "- -a-b-"
+  }
+ }
+}

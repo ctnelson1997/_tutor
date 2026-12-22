@@ -27,6 +27,7 @@
     "test:watch": "vitest",
     "test:integration": "npm run build:viewer:js && vitest run integration",
     "test:java:golden": "tsx scripts/java-golden.ts",
+    "test:java:snippets": "tsx scripts/java-snippets.ts",
     "test:js:golden": "tsx scripts/js-golden.ts",
     "test:py:golden": "tsx scripts/py-golden.ts"
   },

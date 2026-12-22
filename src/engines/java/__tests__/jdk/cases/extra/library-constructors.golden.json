@@ -1,0 +1,8 @@
+{
+  "stdout": "5.5 c false\nn2\nIndex out of range: 7\n42\nHi\n",
+  "stderr": "",
+  "exitCode": 0,
+  "exception": null,
+  "compileError": null,
+  "sourceSha256": "d5f15442141e522a2bb4f4d210823f2f097ad9d544789d843f45fbb61377c32d"
+}

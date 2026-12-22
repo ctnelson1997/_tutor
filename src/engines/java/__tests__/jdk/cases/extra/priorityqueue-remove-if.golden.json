@@ -1,0 +1,8 @@
+{
+  "stdout": "[1, 2, 3, 5, 9]\n1 2 3 5 9 \ntesting two of 4\ntesting three of 3\ntesting four of 3\ntesting one of 3\n{three=3, four=4}\ntesting 1 of 3\ntesting 2 of 2\ntesting 3 of 1\ntesting 1 of 3\ntesting 2 of 3\ntesting 3 of 3\n[3] [3]\n",
+  "stderr": "",
+  "exitCode": 0,
+  "exception": null,
+  "compileError": null,
+  "sourceSha256": "186bc90a407474b3630cfb54655b927a03e9f03322540e6ed9b1d8d50a8cd3a3"
+}

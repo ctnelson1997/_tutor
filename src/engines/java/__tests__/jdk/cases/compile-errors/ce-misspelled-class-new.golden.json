@@ -1,0 +1,8 @@
+{
+  "stdout": "",
+  "stderr": "Main.java:7: error: cannot find symbol\n        Dog d = new dog();\n                    ^\n  symbol:   class dog\n  location: class Main\n1 error\nerror: compilation failed\n",
+  "exitCode": 1,
+  "exception": null,
+  "compileError": "Main.java:7: error: cannot find symbol\n        Dog d = new dog();\n                    ^\n  symbol:   class dog\n  location: class Main\n1 error",
+  "sourceSha256": "db2251ebb8bbdf9976fa5f178363230f41517e421f3ccf59adb438ce0b3e781c"
+}

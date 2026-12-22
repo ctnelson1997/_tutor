@@ -1,0 +1,11 @@
+{
+  "stdout": "closed\ndivide finished\n2\nclosed\ndivide finished\n",
+  "stderr": "Exception in thread \"main\" java.lang.ArithmeticException: / by zero\n\tat Main.divide(Main.java:11)\n\tat Main.main(Main.java:19)\n",
+  "exitCode": 1,
+  "exception": {
+    "class": "java.lang.ArithmeticException",
+    "message": "/ by zero"
+  },
+  "compileError": null,
+  "sourceSha256": "db32ff784a64d46a2400a774e5b2af96ae2cf17adf7d54813cee0b2d0c5d7181"
+}

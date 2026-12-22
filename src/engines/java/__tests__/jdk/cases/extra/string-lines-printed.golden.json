@@ -1,0 +1,8 @@
+{
+  "stdout": "[b, a, c]\na,b,c\nb!\n",
+  "stderr": "",
+  "exitCode": 0,
+  "exception": null,
+  "compileError": null,
+  "sourceSha256": "700406960f28273a76c62306b5b6004e3a03bf3833b5e39bb2505c6cb49d3a72"
+}

@@ -245,6 +245,23 @@ describe('drawing collections', () => {
   });
 });
 
+describe("a map's keys (#113)", () => {
+  const pointMap = program(`Map<Point, String> names = new HashMap<>();
+    names.put(new Point(3, 4), "home");`, '  static class Point { int x, y; Point(int x, int y) { this.x = x; this.y = y; } }');
+
+  it.fails('draws an object key as an arrow to its object', () => {
+    const { last } = runClean(pointMap);
+    const key = target(last, variable(last, 'names'))!.properties[0].keyValue;
+    expect(key).toMatchObject({ type: 'ref' });
+    expect(target(last, key)!.properties.map(p => p.key)).toEqual(['x', 'y']);
+  });
+
+  it.fails('tells apart keys that print alike: "1", 1, \'1\' and 1L', () => {
+    const { last } = runClean(program('Map<Object, Integer> m = new LinkedHashMap<>(); m.put("1", 1); m.put(1, 2); m.put(\'1\', 3); m.put(1L, 4);'));
+    expect(new Set(target(last, variable(last, 'm'))!.properties.map(p => p.key)).size).toBe(4);
+  });
+});
+
 describe('iterators that fail fast', () => {
   it('stop a for-each loop whose list changed with ConcurrentModificationException, at the loop', () => {
     const result = run(program(`List<String> xs = new ArrayList<>(List.of("a", "b", "c"));

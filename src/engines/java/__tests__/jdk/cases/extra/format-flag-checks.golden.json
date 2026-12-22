@@ -1,0 +1,8 @@
+{
+  "stdout": "%05s: java.util.FormatFlagsConversionMismatchException: Conversion = s, Flags = 0\n%+s: java.util.FormatFlagsConversionMismatchException: Conversion = s, Flags = +\n%-s: java.util.MissingFormatWidthException: %-s\n[       abc]\n%(s: java.util.FormatFlagsConversionMismatchException: Conversion = s, Flags = (\n%0x: java.util.MissingFormatWidthException: %0x\n%,x: java.util.FormatFlagsConversionMismatchException: Conversion = x, Flags = ,\n%,o: java.util.FormatFlagsConversionMismatchException: Conversion = o, Flags = ,\n%-d: java.util.MissingFormatWidthException: %-d\n[00000255]\n%-08d: java.util.IllegalFormatFlagsException: Flags = '-0'\n%+ d: java.util.IllegalFormatFlagsException: Flags = '+ '\n%-.3f: java.util.MissingFormatWidthException: %-.3f\n%0.2f: java.util.MissingFormatWidthException: %0.2f\n%-08.2f: java.util.IllegalFormatFlagsException: Flags = '-0'\n%,e: java.util.FormatFlagsConversionMismatchException: Conversion = e, Flags = ,\n%#g: java.util.FormatFlagsConversionMismatchException: Conversion = g, Flags = #\n[       tru]\n%+b: java.util.FormatFlagsConversionMismatchException: Conversion = b, Flags = +\n[     ]\n%05c: java.util.FormatFlagsConversionMismatchException: Conversion = c, Flags = 0\n%.2c: java.util.IllegalFormatPrecisionException: 2\n[x  ]\n",
+  "stderr": "",
+  "exitCode": 0,
+  "exception": null,
+  "compileError": null,
+  "sourceSha256": "3fb4470849a0c4c91878894a0bbdb21fa68cc9971f72ad039e6317581a70596d"
+}

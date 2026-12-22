@@ -1,0 +1,8 @@
+{
+  "stdout": "a? b? Not a number: abc\nb? Not a number: 99999999999\nb? 8\nno more: false\n",
+  "stderr": "",
+  "exitCode": 0,
+  "exception": null,
+  "compileError": null,
+  "sourceSha256": "8fe23fc83b1f6eeb025ed0c7c145cfec0b7971c9c2bbcd18105c53576d6f0bf2"
+}

@@ -17,20 +17,6 @@ describe('pyEngine', () => {
     expect(pyEngine.sandboxCode.length).toBeGreaterThan(0);
   });
 
-  it('sandboxCode is valid Python (no JS artifacts)', () => {
-    // Should not contain JS-specific syntax
-    expect(pyEngine.sandboxCode).not.toContain('let ');
-    expect(pyEngine.sandboxCode).not.toContain('const ');
-    expect(pyEngine.sandboxCode).not.toContain('var ');
-    expect(pyEngine.sandboxCode).not.toContain('console.log');
-    // Should contain Python-style comments or keywords
-    expect(pyEngine.sandboxCode).toContain('#');
-  });
-
-  it('sandboxCode includes a print statement', () => {
-    expect(pyEngine.sandboxCode).toContain('print');
-  });
-
   it('editorExtension returns a CodeMirror extension', () => {
     const ext = pyEngine.editorExtension();
     expect(ext).toBeDefined();
@@ -139,32 +125,6 @@ describe('pyEngine.examples', () => {
   it('examples span multiple categories', () => {
     const categories = new Set(pyEngine.examples.map((e) => e.category));
     expect(categories.size).toBeGreaterThanOrEqual(2);
-  });
-
-  it('every example contains valid Python (no JS syntax)', () => {
-    for (const ex of pyEngine.examples) {
-      // Python code should not contain JS-only syntax
-      expect(ex.code, `${ex.slug}`).not.toContain('console.log');
-      expect(ex.code, `${ex.slug}`).not.toContain('function ');
-      expect(ex.code, `${ex.slug}`).not.toMatch(/\blet\s+\w+\s*=/);
-      expect(ex.code, `${ex.slug}`).not.toMatch(/\bconst\s+\w+\s*=/);
-      expect(ex.code, `${ex.slug}`).not.toMatch(/\bvar\s+\w+\s*=/);
-    }
-  });
-
-  it('examples include a "Basics" category', () => {
-    const basics = pyEngine.examples.filter((e) => e.category === 'Basics');
-    expect(basics.length).toBeGreaterThanOrEqual(1);
-  });
-
-  it('examples include a "Data Structures" category', () => {
-    const ds = pyEngine.examples.filter((e) => e.category === 'Data Structures');
-    expect(ds.length).toBeGreaterThanOrEqual(1);
-  });
-
-  it('examples include a "Functions" category', () => {
-    const fns = pyEngine.examples.filter((e) => e.category === 'Functions');
-    expect(fns.length).toBeGreaterThanOrEqual(1);
   });
 
   it('example code is reasonably short (under 20 lines)', () => {

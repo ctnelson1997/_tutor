@@ -357,6 +357,27 @@ describe('checkCase', () => {
     expect(checkCase(mc, mg, outcome(result(msteps))).checks.values).toEqual([]);
   });
 
+  it("doesn't take the line event before a comprehension's first iteration for a step of the comprehension's (#132)", () => {
+    const lc = pyCase('def f(xs):\n    print(1,\n          [x for x in xs])\nf([7, 8])\n');
+    const inF = ['<module>', 'f'];
+    const lg = golden({
+      continuation: [3],
+      events: [
+        ev('line', 4, ['<module>']), ev('call', 1, inF, { xs: '<list>' }), ev('line', 2, inF, { xs: '<list>' }), ev('line', 3, inF, { xs: '<list>' }),
+        ev('line', 3, inF, { xs: '<list>', x: '7' }), ev('line', 3, inF, { xs: '<list>', x: '8' }),
+      ],
+    });
+    const at = (step: number, line: number, stack: StackFrame[]) => snap(step, line, stack, [], [{ id: '1', objectType: 'list', properties: [] }]);
+    const f = frame('f', { xs: ref('1') });
+    const run = (first: number) => [
+      at(0, 4, [frame('<module>')]), at(1, 1, [frame('<module>'), f]), at(2, 2, [frame('<module>'), f]),
+      at(3, 3, [frame('<module>'), f, frame('list comprehension', { x: num(first) })]), at(4, 3, [frame('<module>'), f, frame('list comprehension', { x: num(8) })]),
+    ];
+    const { steps, values } = checkCase(lc, lg, outcome(result(run(7)))).checks;
+    expect([steps, values]).toEqual([[], []]);
+    expect(checkCase(lc, lg, outcome(result(run(6)))).checks.values.join()).toMatch(/list comprehension\.x: 7 shown as 6/);
+  });
+
   it('finds missing and extra variables, and wrong values', () => {
     const missing = good.map(s => (s.line === 3 ? { ...s, callStack: [frame('<module>', { x: num(1) })] } : s));
     expect(checkCase(c, g, outcome(result(missing))).checks.variables.join()).toMatch(/not shown: <module>\.y/);

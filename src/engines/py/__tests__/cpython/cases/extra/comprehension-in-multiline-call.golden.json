@@ -1,0 +1,56 @@
+{
+ "stdout": "doubled 6 3\n{'small': [0, 1, 4], 'names': {'n0'}}\n",
+ "stderr": "",
+ "console": [
+  {
+   "stream": "stdout",
+   "text": "doubled 6 3"
+  },
+  {
+   "stream": "stdout",
+   "text": "{'small': [0, 1, 4], 'names': {'n0'}}"
+  }
+ ],
+ "exception": null,
+ "traceback": null,
+ "compileError": null,
+ "endless": false,
+ "events": [
+  {"event":"call","line":0,"stack":["<module>"],"locals":{}},
+  {"event":"line","line":3,"stack":["<module>"],"locals":{}},
+  {"event":"line","line":9,"stack":["<module>"],"locals":{"report":"<function>"}},
+  {"event":"call","line":3,"stack":["<module>","report"],"locals":{"count":"3"}},
+  {"event":"line","line":4,"stack":["<module>","report"],"locals":{"count":"3"}},
+  {"event":"line","line":5,"stack":["<module>","report"],"locals":{"count":"3"}},
+  {"event":"line","line":5,"stack":["<module>","report"],"locals":{"count":"3","n":"0"}},
+  {"event":"line","line":5,"stack":["<module>","report"],"locals":{"count":"3","n":"1"}},
+  {"event":"line","line":5,"stack":["<module>","report"],"locals":{"count":"3","n":"2"}},
+  {"event":"line","line":6,"stack":["<module>","report"],"locals":{"count":"3"}},
+  {"event":"line","line":4,"stack":["<module>","report"],"locals":{"count":"3"}},
+  {"event":"return","line":4,"stack":["<module>","report"],"locals":{"count":"3"},"value":"None"},
+  {"event":"line","line":10,"stack":["<module>"],"locals":{"report":"<function>"}},
+  {"event":"line","line":11,"stack":["<module>"],"locals":{"report":"<function>"}},
+  {"event":"line","line":11,"stack":["<module>"],"locals":{"report":"<function>"}},
+  {"event":"line","line":11,"stack":["<module>"],"locals":{"report":"<function>"}},
+  {"event":"line","line":11,"stack":["<module>"],"locals":{"report":"<function>"}},
+  {"event":"line","line":12,"stack":["<module>"],"locals":{"report":"<function>"}},
+  {"event":"line","line":12,"stack":["<module>"],"locals":{"report":"<function>"}},
+  {"event":"line","line":10,"stack":["<module>"],"locals":{"report":"<function>"}},
+  {"event":"line","line":14,"stack":["<module>"],"locals":{"report":"<function>","squares":"<dict>"}},
+  {"event":"return","line":14,"stack":["<module>"],"locals":{"report":"<function>","squares":"<dict>"},"value":"None"}
+ ],
+ "truncated": false,
+ "stepEvents": 22,
+ "finalGlobals": {
+  "report": "<function>",
+  "squares": "<dict>"
+ },
+ "continuation": [
+  5,
+  6,
+  11,
+  12,
+  13
+ ],
+ "sourceSha256": "70826253366292af6add2fbf9a82fb60f37ace00d3026a415af93f65f6c95aec"
+}

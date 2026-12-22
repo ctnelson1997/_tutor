@@ -1,0 +1,8 @@
+{
+  "stdout": "",
+  "stderr": "Main.java:12: error: balance has private access in Account\n        a.balance = 1000000;\n         ^\nMain.java:13: error: audit() has private access in Account\n        a.audit();\n         ^\nMain.java:14: error: balance has private access in Account\n        System.out.println(a.balance + Account.LIMIT);\n                            ^\nMain.java:14: error: LIMIT has private access in Account\n        System.out.println(a.balance + Account.LIMIT);\n                                              ^\n4 errors\nerror: compilation failed\n",
+  "exitCode": 1,
+  "exception": null,
+  "compileError": "Main.java:12: error: balance has private access in Account\n        a.balance = 1000000;\n         ^\nMain.java:13: error: audit() has private access in Account\n        a.audit();\n         ^\nMain.java:14: error: balance has private access in Account\n        System.out.println(a.balance + Account.LIMIT);\n                            ^\nMain.java:14: error: LIMIT has private access in Account\n        System.out.println(a.balance + Account.LIMIT);\n                                              ^\n4 errors",
+  "sourceSha256": "f6025ac53842a5bf8899e82a8d30d4aa5114ac0e40ba6ec9f6cf8acc511a2640"
+}

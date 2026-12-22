@@ -1,0 +1,8 @@
+{
+  "stdout": "<😀><o><k>\n[one\ttwo, \n]\n_ab true\nRange [5, 3) out of bounds for length 3\njava.lang.IndexOutOfBoundsException: Index: 2 Size: 1\n",
+  "stderr": "",
+  "exitCode": 0,
+  "exception": null,
+  "compileError": null,
+  "sourceSha256": "7e9906414b211ca58db5f105f8c495cd612a76aabcf9e0a08198b8981b2139f2"
+}
