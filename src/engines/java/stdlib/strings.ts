@@ -289,7 +289,7 @@ export function stringMethod(s: JavaString, method: string, args: JavaValue[], c
     case 'formatted': return javaString(javaFormat(str, args, ctx.heap, formatHooks(ctx)));
     case 'chars': return charsStream(str, ctx);
     case 'codePoints': return codePointsStream(str, ctx);
-    case 'lines': return streamOf('ref', () => linesOf(str).map(l => javaString(l)), 'lines()', undefined, ctx);
+    case 'lines': return streamOf('ref', () => linesOf(str).map(l => javaString(l)), 'lines()', undefined, ctx, { sized: false });
     case 'regionMatches': {
       // (offset, other, otherOffset, length) or (ignoreCase, offset, other, otherOffset, length)
       const k = args.length === 5 ? 1 : 0;

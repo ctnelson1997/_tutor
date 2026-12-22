@@ -57,6 +57,10 @@ interface Pipeline {
   stages: Stage[];
   names: string[];
   sourceRef?: JavaValue;
+  /** How many elements come out, where that is known before any does (the JDK's SIZED, #115): count() then runs no stage. */
+  size?: () => number;
+  /** Do they come in their natural order (the JDK's SORTED)? sorted() then lets them through. */
+  sorted?: boolean;
 }
 
 const STREAM_CLASSES: Record<Kind, string> = { ref: 'Stream', int: 'IntStream', double: 'DoubleStream' };
@@ -100,29 +104,30 @@ export function compensatedSum(values: number[]): number {
 }
 
 /** A stream's pipeline taken by another stream (Stream.concat links it): used up now, its elements read when that one runs. */
-function takePipeline(stream: JavaValue | undefined, ctx: StdlibContext): () => Iterator<JavaValue> {
+function takePipeline(stream: JavaValue | undefined, ctx: StdlibContext): { run: () => Iterator<JavaValue>; size?: () => number } {
   if (stream?.kind !== 'objectRef') throw new StdlibError('NullPointerException');
   const obj = ctx.heap.get(stream.heapId);
   const entry = obj && isJavaObject(obj) ? pipelines.get(obj) : undefined;
   if (!entry) throw new StdlibError('NullPointerException');
   if (entry.used) throw new StdlibError('IllegalStateException: stream has already been operated upon or closed');
   entry.used = true;
-  return () => {
+  const run = () => {
     let it = entry.pipeline.source();
     for (const stage of entry.pipeline.stages) it = stage(it);
     return it;
   };
+  return { run, size: entry.pipeline.size };
 }
 
 /** A stream over a fixed list of elements (Stream.of, Arrays.stream, …). */
-export function streamOf(kind: Kind, items: () => readonly JavaValue[], name: string, sourceRef: JavaValue | undefined, ctx: StdlibContext): JavaValue {
-  return makeStream({ kind, source: () => fromArray(items()), stages: [], names: [name], sourceRef }, ctx);
+export function streamOf(kind: Kind, items: () => readonly JavaValue[], name: string, sourceRef: JavaValue | undefined, ctx: StdlibContext, { sized = true, sorted = false } = {}): JavaValue {
+  return makeStream({ kind, source: () => fromArray(items()), stages: [], names: [name], sourceRef, sorted, ...(sized ? { size: () => items().length } : {}) }, ctx);
 }
 
-/** Collection.stream(): its elements when the terminal operation runs. */
-export function collectionStream(ref: JavaValue, ctx: StdlibContext): JavaValue {
+/** Collection.stream(): its elements when the terminal operation runs; `sorted` for a TreeSet's or a TreeMap's keys in natural order. */
+export function collectionStream(ref: JavaValue, ctx: StdlibContext, sorted = false): JavaValue {
   const obj = ctx.heap.get((ref as { heapId: string }).heapId) as JavaObject;
-  return streamOf('ref', () => collectionElements(obj, ctx.heap) ?? [], 'stream()', ref, ctx);
+  return streamOf('ref', () => collectionElements(obj, ctx.heap) ?? [], 'stream()', ref, ctx, { sorted });
 }
 
 /** String.chars(): its UTF-16 code units, as ints (an emoji is two, #66). */
@@ -132,7 +137,8 @@ export function charsStream(text: string, ctx: StdlibContext): JavaValue {
 
 /** String.codePoints(): its code points, as ints (an emoji is one). */
 export function codePointsStream(text: string, ctx: StdlibContext): JavaValue {
-  return streamOf('int', () => Array.from(text, c => javaInt(c.codePointAt(0)!)), 'codePoints()', undefined, ctx);
+  // The JDK knows how many there are only for a string of Latin-1 characters.
+  return streamOf('int', () => Array.from(text, c => javaInt(c.codePointAt(0)!)), 'codePoints()', undefined, ctx, { sized: !/[^\0-\xff]/.test(text) });
 }
 
 function arrayItems(value: JavaValue, ctx: StdlibContext): JavaValue[] {
@@ -162,6 +168,7 @@ export function streamStatic(className: string, method: string, args: JavaValue[
       return makeStream({
         kind: 'int', stages: [], names: [`IntStream.${method}(${from}, ${javaValueToNumber(args[1])})`],
         source: function* () { for (let i = from; i < to; i++) yield javaInt(i); },
+        size: () => Math.max(to - from, 0), sorted: true,
       }, ctx);
     }
     case 'Stream.iterate': case 'IntStream.iterate': {
@@ -193,10 +200,11 @@ export function streamStatic(className: string, method: string, args: JavaValue[
         kind, stages: [], names: [`${className}.concat(…)`],
         source: function* () {
           for (const part of [first, second]) {
-            const it = part();
+            const it = part.run();
             for (let r = it.next(); !r.done; r = it.next()) yield r.value;
           }
         },
+        ...(first.size && second.size ? { size: () => first.size!() + second.size!() } : {}),
       }, ctx);
     }
     case 'Arrays.stream': {
@@ -249,53 +257,64 @@ export function streamMethod(ref: JavaValue, method: string, args: JavaValue[], 
     if (entry.used) throw new StdlibError('IllegalStateException: stream has already been operated upon or closed');
     entry.used = true;
   };
-  const then = (name: string, stage: Stage, kind: Kind = p.kind) => {
+  /**
+   * The stream after a stage. `size` is what the stage makes of a known size
+   * (nothing for one that drops or adds elements by what they are), and
+   * `sorted` whether elements that came in order still do.
+   */
+  const then = (name: string, stage: Stage, kind: Kind = p.kind, { size, sorted }: { size?: (n: number) => number; sorted: boolean }) => {
     consume();
-    return makeStream({ ...p, kind, stages: [...p.stages, stage], names: [...p.names, name] }, ctx);
+    const known = p.size;
+    return makeStream({ ...p, kind, stages: [...p.stages, stage], names: [...p.names, name], size: known && size ? () => size(known()) : undefined, sorted }, ctx);
   };
+  const same = (n: number) => n;
   const fnName = (ref: string, int: string, dbl: string) => (p.kind === 'int' ? int : p.kind === 'double' ? dbl : ref);
   const f = args[0];
   switch (method) {
     case 'filter':
-      return then('filter', function* (src) { for (let r = src.next(); !r.done; r = src.next()) if (javaValueToBoolean(applyFunction(f, 'test', [r.value], ctx))) yield r.value; });
+      return then('filter', function* (src) { for (let r = src.next(); !r.done; r = src.next()) if (javaValueToBoolean(applyFunction(f, 'test', [r.value], ctx))) yield r.value; }, p.kind, { sorted: !!p.sorted });
     case 'map':
-      return then('map', function* (src) { for (let r = src.next(); !r.done; r = src.next()) yield applyFunction(f, fnName('apply', 'applyAsInt', 'applyAsDouble'), [r.value], ctx); });
+      return then('map', function* (src) { for (let r = src.next(); !r.done; r = src.next()) yield applyFunction(f, fnName('apply', 'applyAsInt', 'applyAsDouble'), [r.value], ctx); }, p.kind, { size: same, sorted: false });
     case 'mapToInt':
-      return then('mapToInt', function* (src) { for (let r = src.next(); !r.done; r = src.next()) yield javaInt(javaValueToNumber(applyFunction(f, 'applyAsInt', [r.value], ctx))); }, 'int');
+      return then('mapToInt', function* (src) { for (let r = src.next(); !r.done; r = src.next()) yield javaInt(javaValueToNumber(applyFunction(f, 'applyAsInt', [r.value], ctx))); }, 'int', { size: same, sorted: false });
     case 'mapToDouble':
-      return then('mapToDouble', function* (src) { for (let r = src.next(); !r.done; r = src.next()) yield javaDouble(javaValueToNumber(applyFunction(f, 'applyAsDouble', [r.value], ctx))); }, 'double');
+      return then('mapToDouble', function* (src) { for (let r = src.next(); !r.done; r = src.next()) yield javaDouble(javaValueToNumber(applyFunction(f, 'applyAsDouble', [r.value], ctx))); }, 'double', { size: same, sorted: false });
     case 'mapToObj':
-      return then('mapToObj', function* (src) { for (let r = src.next(); !r.done; r = src.next()) yield applyFunction(f, 'apply', [r.value], ctx); }, 'ref');
+      return then('mapToObj', function* (src) { for (let r = src.next(); !r.done; r = src.next()) yield applyFunction(f, 'apply', [r.value], ctx); }, 'ref', { size: same, sorted: false });
     case 'asDoubleStream':
-      return then('asDoubleStream', function* (src) { for (let r = src.next(); !r.done; r = src.next()) yield javaDouble(javaValueToNumber(r.value)); }, 'double');
+      return then('asDoubleStream', function* (src) { for (let r = src.next(); !r.done; r = src.next()) yield javaDouble(javaValueToNumber(r.value)); }, 'double', { size: same, sorted: !!p.sorted });
     case 'boxed':
-      return then('boxed', function* (src) { for (let r = src.next(); !r.done; r = src.next()) yield r.value.kind === 'primitive' ? { ...r.value, boxed: true } : r.value; }, 'ref');
+      return then('boxed', function* (src) { for (let r = src.next(); !r.done; r = src.next()) yield r.value.kind === 'primitive' ? { ...r.value, boxed: true } : r.value; }, 'ref', { size: same, sorted: !!p.sorted });
     case 'flatMap':
       return then('flatMap', function* (src) {
         for (let r = src.next(); !r.done; r = src.next()) {
           const inner = applyFunction(f, 'apply', [r.value], ctx);
           if (inner.kind !== 'null') yield* drain(inner, ctx);
         }
-      });
+      }, p.kind, { sorted: false });
     case 'peek':
-      return then('peek', function* (src) { for (let r = src.next(); !r.done; r = src.next()) { applyFunction(f, 'accept', [r.value], ctx); yield r.value; } });
+      return then('peek', function* (src) { for (let r = src.next(); !r.done; r = src.next()) { applyFunction(f, 'accept', [r.value], ctx); yield r.value; } }, p.kind, { size: same, sorted: !!p.sorted });
     case 'distinct':
       return then('distinct', function* (src) {
-        const seen: JavaValue[] = [];
+        // Told apart as a HashSet does, so by hashCode() too; elements in order only from the one before.
+        const seen = p.sorted ? undefined : newBuiltin('HashSet', [], ctx)!;
+        let last: JavaValue | undefined;
         for (let r = src.next(); !r.done; r = src.next()) {
           const v = r.value;
-          if (seen.some(s => (s.kind === 'null' ? v.kind === 'null' : v.kind !== 'null' && valuesEqual(s, v, ctx)))) continue;
-          seen.push(v);
+          if (seen ? !javaValueToBoolean(callInstanceMethod(seen, 'add', [v], ctx)!) : last && valuesEqual(last, v, ctx)) continue;
+          last = v;
           yield v;
         }
-      });
+      }, p.kind, { sorted: !!p.sorted });
     case 'sorted':
-      return then('sorted', function* (src) {
+      if (p.sorted && !f) return then('sorted', src => src, p.kind, { size: same, sorted: true });
+      // It takes every element before it gives one, even to a limit(0), so it runs as the pipeline starts.
+      return then('sorted', src => {
         const all: JavaValue[] = [];
         for (let r = src.next(); !r.done; r = src.next()) all.push(r.value);
         timSort(all, 0, all.length, (a, b) => compareWith(f, a, b, ctx));
-        yield* all;
-      });
+        return fromArray(all);
+      }, p.kind, { size: same, sorted: !f });
     case 'limit': {
       const n = javaValueToNumber(f);
       if (n < 0) throw new StdlibError(`IllegalArgumentException: ${n}`);
@@ -305,14 +324,15 @@ export function streamMethod(ref: JavaValue, method: string, args: JavaValue[], 
           if (r.done) return;
           yield r.value;
         }
-      });
+      }, p.kind, { size: known => Math.min(known, n), sorted: !!p.sorted });
     }
     case 'skip': {
       const n = javaValueToNumber(f);
+      if (n < 0) throw new StdlibError(`IllegalArgumentException: ${n}`);
       return then(`skip(${n})`, function* (src) {
         let i = 0;
         for (let r = src.next(); !r.done; r = src.next()) if (i++ >= n) yield r.value;
-      });
+      }, p.kind, { size: known => Math.max(known - n, 0), sorted: !!p.sorted });
     }
     // Java 9's (#75): the elements while the test holds, or those from where it first fails.
     case 'takeWhile':
@@ -321,7 +341,7 @@ export function streamMethod(ref: JavaValue, method: string, args: JavaValue[], 
           if (!javaValueToBoolean(applyFunction(f, 'test', [r.value], ctx))) return;
           yield r.value;
         }
-      });
+      }, p.kind, { sorted: !!p.sorted });
     case 'dropWhile':
       return then('dropWhile', function* (src) {
         let dropping = true;
@@ -330,7 +350,7 @@ export function streamMethod(ref: JavaValue, method: string, args: JavaValue[], 
           dropping = false;
           yield r.value;
         }
-      });
+      }, p.kind, { sorted: !!p.sorted });
   }
   // Terminal operations.
   const run = (): Iterator<JavaValue> => {
@@ -353,7 +373,12 @@ export function streamMethod(ref: JavaValue, method: string, args: JavaValue[], 
       for (let r = it.next(); !r.done; r = it.next()) applyFunction(f, 'accept', [r.value], ctx);
       return javaNull();
     }
-    case 'count': return javaLong(BigInt(all().length));
+    case 'count': {
+      // A size known from the source and the stages is the answer, and no stage runs: peek() prints nothing (#115).
+      if (!p.size) return javaLong(BigInt(all().length));
+      consume();
+      return javaLong(BigInt(p.size()));
+    }
     case 'sum':
       // A double stream's sum is compensated (#75).
       if (p.kind === 'double') return javaDouble(compensatedSum(all().map(v => javaValueToNumber(v))));

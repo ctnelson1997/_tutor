@@ -11,12 +11,6 @@
         117
       ],
       "reason": "regexes split surrogate pairs, $ misses a final line break, quantified anchors are refused"
-    },
-    "extra/stream-peek-skipped": {
-      "issues": [
-        115
-      ],
-      "reason": "count() runs peek, and sorted() collects sorted elements"
     }
   },
   "invariants": {}

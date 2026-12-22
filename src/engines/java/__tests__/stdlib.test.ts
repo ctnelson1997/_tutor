@@ -6,7 +6,7 @@
  * (parsing + dispatch) lives in behavior-comparison.test.ts.
  */
 import { describe, it, expect } from 'vitest';
-import { javaFormat } from '../stdlib/format';
+import { javaFormat, formatPieces } from '../stdlib/format';
 import { callStaticMethod, getStaticField } from '../stdlib/statics';
 import { newBuiltin, callInstanceMethod, getIterableElements } from '../stdlib/collections';
 import type { StdlibContext } from '../stdlib/context';

@@ -133,6 +133,12 @@ function rootOf(obj: JavaObject, ctx: StdlibContext): JavaObject {
 /** The modification count that iterators over a collection or view check: its root collection's. */
 const modCountOf = (obj: JavaObject, ctx: StdlibContext) => rootOf(obj, ctx).state?.modCount ?? 0;
 
+/** Is this a TreeSet, or a TreeMap's keys, sorted by the elements' own order? What its stream knows of them (#115). */
+function inNaturalOrder(c: Coll): boolean {
+  const tree = c.cls === 'KeySet' ? rootOf(c.obj, c.ctx) : c.obj;
+  return ['TreeSet', 'TreeMap'].includes(tree.className) && !tree.fields.has('__cmp__') && !tree.fields.has('__reversed__');
+}
+
 /** The elements of a collection or view in iteration order: live, except a subList's (a copy). */
 function elements(c: Coll): JavaValue[] {
   if (c.cls === 'SubList') checkSubList(c);
@@ -321,7 +327,7 @@ export function callInstanceMethod(
   }
   if (c.obj.fields.has('__reversed__')) return reversedMethod(c, method, args);
   if (cls === 'MapEntry') return entryMethod(c, method, args);
-  if (method === 'stream' && args.length === 0 && collectionElements(c.obj, ctx.heap)) return collectionStream(ref, ctx);
+  if (method === 'stream' && args.length === 0 && collectionElements(c.obj, ctx.heap)) return collectionStream(ref, ctx, inNaturalOrder(c));
   if (FUNCTIONAL_METHODS.has(method)) {
     const r = collectionFunctional(ref, method, args, mapContents(c.obj, ctx.heap) !== undefined, ctx);
     if (r) return r;
@@ -1082,7 +1088,7 @@ function reversedMethod(c: Coll, method: string, args: JavaValue[]): JavaValue |
     case 'lastIndexOf':
       for (let i = n - 1; i >= 0; i--) if (sameValue(els[i], args[0], ctx)) return javaInt(i);
       return javaInt(-1);
-    case 'stream': return collectionStream(c.ref, ctx);
+    case 'stream': return collectionStream(c.ref, ctx, inNaturalOrder(c));
     case 'forEach': return collectionFunctional(c.ref, 'forEach', args, false, ctx);
     case 'subList': case 'descendingIterator': case 'listIterator': return undefined;
   }
