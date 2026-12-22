@@ -6,6 +6,7 @@ import { getChangedKeys } from '../utils/diffSnapshots';
 import { promoteToHeap } from '../utils/promoteToHeap';
 import { primitiveText } from '../utils/valueDisplay';
 import DraggableCard from './DraggableCard';
+import ValueText from './ValueText';
 
 function ValueDisplay({ value }: { value: RuntimeValue }) {
   if (value.type === 'ref') {
@@ -33,7 +34,7 @@ function ValueDisplay({ value }: { value: RuntimeValue }) {
 
   return (
     <span className="primitive-value" style={{ color, fontFamily: 'monospace', fontSize: '0.85rem' }}>
-      {primitiveText(value)}
+      <ValueText text={primitiveText(value)} floor={16} />
     </span>
   );
 }

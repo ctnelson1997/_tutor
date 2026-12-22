@@ -317,6 +317,30 @@ const CHECKS: Check[] = [
     },
   },
   {
+    name: 'a long string is drawn as its start and end until it is clicked, and squeezes nothing', lang: 'js',
+    async problem(app) {
+      await app.run(`let dna = 'ACGT'.repeat(750);\nlet m = new Map([['k', 'v'.repeat(400)]]);\nlet words = ['apple', 'w'.repeat(400), 1234567];\nlet last = 1;`);
+      await app.lastStep();
+      // The lines a value takes, found by its text: how many heights its text's boxes have.
+      const lines = (text: string) => app.page.evaluate(`(() => {
+        const value = [...document.querySelectorAll('.value-text')].find(e => e.textContent === ${JSON.stringify(text)});
+        const range = document.createRange();
+        range.selectNodeContents(value);
+        return new Set([...range.getClientRects()].map(box => Math.round(box.top))).size;
+      })()`);
+      const squeezed = same('lines of "k", "apple" and 1234567', [await lines('"k"'), await lines('"apple"'), await lines('1234567')], [1, 1, 1]);
+      if (squeezed) return squeezed;
+      const dna = (): Promise<string> => app.page.evaluate(`document.querySelector('.frame-card .value-text').textContent`);
+      const cut = await dna();
+      if (!cut.includes('(3,000 characters)') || cut.length > 300) return `dna is drawn as ${cut.length} characters`;
+      await app.click('.frame-card button.value-cut');
+      const full = await dna();
+      if (!full.includes('ACGT'.repeat(750))) return `after a click dna is drawn as ${full.length} characters`;
+      await app.click('.frame-card button.value-cut', 'show less');
+      return same('dna after "show less"', await dna(), cut);
+    },
+  },
+  {
     name: 'picking the example that is open again restores it', lang: 'js', path: '#/examples/closures',
     async problem(app) {
       await sleep(400);

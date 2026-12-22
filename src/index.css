@@ -238,9 +238,30 @@ html, body, #root {
 }
 
 /* A value as text keeps its spaces (#57): "a  b" and "a b", "   " and " " differ; a long one still wraps */
-.primitive-value {
+.primitive-value,
+.value-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* A box of its own, so that its floor (a min-width in characters) holds (#130) */
+.value-text {
+  display: inline-block;
+}
+
+/* What a long value leaves out until it is clicked: `… (3,000 characters) …` */
+.value-cut {
+  padding: 0 0.2rem;
+  border: 0;
+  background: none;
+  color: #6c757d;
+  font: inherit;
+  font-style: italic;
+}
+
+button.value-cut {
+  cursor: pointer;
+  text-decoration: underline dotted;
 }
 
 /* An array's hole (JS, #48): no element there, not even undefined */
@@ -460,8 +481,15 @@ html, body, #root {
   border: 1px solid #aaa;
   padding: 0.15rem 0.4rem;
   text-align: center;
-  min-width: 32px;
   font-size: 0.8rem;
+}
+
+/* Every cell 32px wide at least, its padding and border included. A min-width on the
+   cell itself would let a long neighbor squeeze its value below the value's own (#130). */
+.array-cell::before {
+  content: '';
+  display: block;
+  width: calc(30px - 0.8rem);
 }
 
 .array-cell .cell-index {

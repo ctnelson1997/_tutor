@@ -6,10 +6,11 @@ import type { HeapObject, RuntimeValue, StackFrame } from '../types/snapshot';
 import type { HeapTypeDisplay } from '../types/engine';
 import { getChangedKeys } from '../utils/diffSnapshots';
 import { promoteToHeap } from '../utils/promoteToHeap';
-import { primitiveText, propertyKeyText } from '../utils/valueDisplay';
+import { NAME_CUT, VALUE_CUT, primitiveText, propertyKeyText, type Cut } from '../utils/valueDisplay';
 import DraggableCard from './DraggableCard';
+import ValueText from './ValueText';
 
-function ValueDisplay({ value }: { value: RuntimeValue }) {
+function ValueDisplay({ value, cut, floor = 16 }: { value: RuntimeValue; cut?: Cut; floor?: number }) {
   if (value.type === 'ref') {
     return (
       <span
@@ -22,7 +23,7 @@ function ValueDisplay({ value }: { value: RuntimeValue }) {
 
   return (
     <span className={value.type === 'empty' ? 'primitive-value value-empty' : 'primitive-value'} style={{ fontFamily: 'monospace', fontSize: '0.8rem' }}>
-      {primitiveText(value)}
+      <ValueText text={primitiveText(value)} cut={cut} floor={floor} />
     </span>
   );
 }
@@ -69,6 +70,9 @@ function SetDisplay({ obj, changedKeys, step }: { obj: HeapObject; changedKeys: 
   );
 }
 
+/** A key keeps this many characters on its line however long the value beside it is (#130). */
+const KEY_FLOOR = 24;
+
 function ObjectDisplay({ obj, changedKeys, step, empty = 'empty object' }: { obj: HeapObject; changedKeys: Set<string>; step: number; empty?: string }) {
   return (
     <table className="w-100">
@@ -80,7 +84,9 @@ function ObjectDisplay({ obj, changedKeys, step, empty = 'empty object' }: { obj
               <td style={{ fontFamily: 'monospace', fontWeight: 500, fontSize: '0.8rem' }}>
                 {/* A Map's key is a value: an object key points at its object (#48). */}
                 {/* A Python dict's key too (#57): "1" and 1 apart. Any other name as it is, unless it would look like another. */}
-                {prop.keyValue ? <ValueDisplay value={prop.keyValue} /> : <span className="primitive-value">{propertyKeyText(prop.key)}</span>}
+                {prop.keyValue
+                  ? <ValueDisplay value={prop.keyValue} cut={NAME_CUT} floor={KEY_FLOOR} />
+                  : <span className="primitive-value"><ValueText text={propertyKeyText(prop.key)} cut={NAME_CUT} floor={KEY_FLOOR} /></span>}
               </td>
               <td className="text-end">
                 <span key={isChanged ? step : undefined} className={isChanged ? 'value-changed' : undefined}>
@@ -111,7 +117,7 @@ function FunctionDisplay({ obj }: { obj: HeapObject }) {
   return (
     <div style={{ fontFamily: 'monospace', fontSize: '0.8rem' }}>
       <span style={{ color: '#6f42c1' }}>ƒ</span>{' '}
-      {shown}
+      <ValueText text={shown} />
     </div>
   );
 }
@@ -131,7 +137,7 @@ function PrimitiveDisplay({ obj }: { obj: HeapObject }) {
 
   return (
     <div className="primitive-value" style={{ fontFamily: 'monospace', fontSize: '0.85rem', color, textAlign: 'center', padding: '0.15rem 0' }}>
-      {obj.label}
+      <ValueText text={obj.label ?? ''} />
     </div>
   );
 }
@@ -157,17 +163,18 @@ function HeapCard({ obj, changedKeys, step, typeConfig }: { obj: HeapObject; cha
     : config.label;
 
   const variant = config.variant;
+  // A type drawn by its name alone (a Python module, bytes) has no body when it has nothing to show.
+  const headerOnly = config.empty === null && obj.properties.length === 0;
 
   return (
     <Card className="heap-card mb-2" border={variant} id={`heap-${obj.id}`}>
       <Card.Header className={`bg-${variant} bg-opacity-25`}>
-        {label}
+        <ValueText text={label} cut={headerOnly ? VALUE_CUT : NAME_CUT} />
         <span className="text-muted ms-1" style={{ fontSize: '0.65rem' }}>
           #{obj.id}
         </span>
       </Card.Header>
-      {/* A type drawn by its name alone (a Python module) has no body when it has nothing to show. */}
-      {!(config.empty === null && obj.properties.length === 0) && <Card.Body>
+      {!headerOnly && <Card.Body>
         {PRIMITIVE_HEAP_TYPES.has(obj.objectType) ? (
           <PrimitiveDisplay obj={obj} />
         ) : obj.objectType === 'array' || obj.objectType === 'list' || obj.objectType === 'tuple' || obj.objectType === 'deque' ? (
