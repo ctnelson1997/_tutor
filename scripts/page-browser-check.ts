@@ -188,6 +188,15 @@ const CHECKS: Check[] = [
     },
   },
   {
+    name: 'the console follows its last line', lang: 'js',
+    async problem(app) {
+      await app.run('for (let i = 0; i < 40; i++) {\n  console.log(i);\n}');
+      const below = () => app.page.evaluate(`(() => { const p = document.querySelector('.console-panel'); return [p.scrollHeight > p.clientHeight + 100, Math.round(p.scrollHeight - p.clientHeight - p.scrollTop) < 2]; })()`);
+      await app.lastStep();
+      return same('more lines than fit, and the last one shown', await below(), [true, true]) ?? same('last line', (await app.console()).at(-1), '39');
+    },
+  },
+  {
     name: 'no marker is left in the editor after Stop Visualization', lang: 'js', issue: 124,
     async problem(app) {
       await app.run(COUNT);
@@ -213,7 +222,7 @@ const CHECKS: Check[] = [
     },
   },
   {
-    name: 'an embed leaves the page it is in where it is', lang: 'js', issue: 123,
+    name: 'an embed leaves the page it is in where it is', lang: 'js',
     async problem(app, server) {
       const src = `${server}${embedOf('for (let i = 0; i < 40; i++) {\n  console.log(i);\n}')}`;
       const host = createHttpServer((_request, response) => {
