@@ -43,7 +43,7 @@ export const MAX_STEPS = 5000;
 /** How a run went: the worker's reply (TIMEOUT_REPLY when the worker would have been killed), and what else was seen. */
 export interface RunOutcome {
   reply: WorkerMessage;
-  /** The run's CPU time (for reports only: it varies with the machine). */
+  /** The run's CPU time (it varies with the machine): one past the worker's kill fails, however little work the tracer did. */
   cpuMs: number;
   /** The run never finished (HARD_KILL_MS): the reply is TIMEOUT_REPLY, as the worker's kill gives. */
   killed: boolean;
@@ -53,12 +53,13 @@ export interface RunOutcome {
 }
 
 /**
- * A run still going after this long never finishes: the worker's kill. Time
- * decides nothing else: a run near the worker's 10 s would be killed on one
- * machine and not on another, and the suite must give the same result
- * everywhere. A run that draws too much stops instead at the runner's work
- * budget (SUITE_WORK_BUDGET), as the tracer's time budget would stop it; what
- * is left is a program that runs without trace events (one long C call).
+ * A run still going after this long never finishes: the worker's kill. A run
+ * that draws too much stops instead at the runner's work budget
+ * (SUITE_WORK_BUDGET), as the tracer's time budget would stop it, at the same
+ * step on every machine. What is left is a program that takes its time without
+ * trace events (one long C call, a wait), which the work budget doesn't see:
+ * it fails when its CPU time, which other processes hardly change, passes the
+ * worker's 10 s (#132; the heaviest case takes 3 s).
  */
 const HARD_KILL_MS = 60_000;
 
@@ -347,6 +348,9 @@ function checkEnding(golden: PyGolden, outcome: RunOutcome): { problems: string[
   }
   if (outcome.killed) {
     return { problems: [`the run never finishes (the worker is killed after ${WORKER_TIMEOUT / 1000} s): every step is lost`], kind: 'stopped' };
+  }
+  if (outcome.cpuMs > WORKER_TIMEOUT) {
+    return { problems: [`the run takes ${(outcome.cpuMs / 1000).toFixed(1)} s (the worker is killed after ${WORKER_TIMEOUT / 1000} s): every step is lost`], kind: 'stopped' };
   }
   if (reply.type === 'error') return { problems: [`stopped before any step: ${quote(reply.message)}`], kind: 'stopped' };
   const err = reply.error;

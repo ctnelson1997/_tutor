@@ -77,7 +77,7 @@ The **JavaScript engine** uses Acorn for AST instrumentation, a runtime preamble
 
 ## Getting Started
 
-**Prerequisites:** Node.js 18+
+**Prerequisites:** Node.js 24 or later (CI runs 24.21.0, whose console the JS engine's tests follow)
 
 ```bash
 git clone https://github.com/ctnelson1997/_tutor.git
