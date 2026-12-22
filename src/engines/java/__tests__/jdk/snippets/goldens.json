@@ -1421,6 +1421,18 @@
   },
   "new T<String>(\"q\").f(\"a\"); ## ## class T<V> { T(V v) { } private void f(V v) { } }": {
    "javac": "Main.java:9: error: f(V) has private access in T\n    new T<String>(\"q\").f(\"a\");\n                      ^\n  where V is a type-variable:\n    V extends Object declared in class T\n1 error"
+  },
+  "both(new D()); ## interface A { int a(); } interface B { int b(); } static class D implements A { public int a() { return 1; } } static <T extends A & B> int both(T t) { return t.a(); }": {
+   "javac": "Main.java:9: error: method both in class Main cannot be applied to given types;\n    both(new D());\n    ^\n  required: T\n  found:    D\n  reason: inference variable T has incompatible bounds\n    upper bounds: A,B\n    lower bounds: D\n  where T is a type-variable:\n    T extends A,B declared in method <T>both(T)\n1 error"
+  },
+  "String s = f(\"a\"); ## static <T> T f(T t) { T u = \"x\"; return u; }": {
+   "javac": "Main.java:7: error: incompatible types: String cannot be converted to T\n  static <T> T f(T t) { T u = \"x\"; return u; }\n                              ^\n  where T is a type-variable:\n    T extends Object declared in method <T>f(T)\n1 error"
+  },
+  "Box<String> b = new Box<>(); b.set(5); ## static class Box<T> { T v; void set(T t) { v = t; String s = t; } }": {
+   "javac": "Main.java:7: error: incompatible types: T cannot be converted to String\n  static class Box<T> { T v; void set(T t) { v = t; String s = t; } }\n                                                               ^\n  where T is a type-variable:\n    T extends Object declared in class Box\nMain.java:9: error: incompatible types: int cannot be converted to String\n    Box<String> b = new Box<>(); b.set(5);\n                                       ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n2 errors"
+  },
+  "int n = pick(1, \"a\"); ## static <T> T pick(T a, T b) { return a; }": {
+   "javac": "Main.java:9: error: incompatible types: inferred type does not conform to upper bound(s)\n    int n = pick(1, \"a\");\n                ^\n    inferred: INT#1\n    upper bound(s): Integer,Object\n  where INT#1,INT#2 are intersection types:\n    INT#1 extends Object,Serializable,Comparable<? extends INT#2>,Constable,ConstantDesc\n    INT#2 extends Object,Serializable,Comparable<?>,Constable,ConstantDesc\n1 error"
   }
  },
  "programs": {
@@ -2568,6 +2580,15 @@
   },
   "A.B.go(); ## ## class A { private int s = 5; static class B { static void go() { A a = new A(); a.s = 6; System.out.println(a.s); } } }": {
    "stdout": "6"
+  },
+  "System.out.println(max(3, 5)); ## static <T extends Number & Comparable<T>> int max(T a, T b) { return a.compareTo(b) > 0 ? a.intValue() : b.intValue(); }": {
+   "stdout": "5"
+  },
+  "System.out.println(both(new D())); ## interface A { int a(); } interface B { int b(); } static class D implements A, B { public int a() { return 1; } public int b() { return 2; } } static <T extends A & B> int both(T t) { return t.a() + t.b(); }": {
+   "stdout": "3"
+  },
+  "System.out.println(new H<>(new D()).sum()); ## interface A { int a(); } interface B { int b(); } static class D implements A, B { public int a() { return 1; } public int b() { return 2; } } static class H<T extends A & B> { T t; H(T t) { this.t = t; } int sum() { B b = t; A a = t; return a.a() + b.b(); } }": {
+   "stdout": "3"
   }
  }
 }

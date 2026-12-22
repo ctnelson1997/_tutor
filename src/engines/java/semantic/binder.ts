@@ -23,16 +23,17 @@ import { MASKED_PRIMITIVES } from '../parser';
 import { libraryStubs } from './stubs';
 import { checkFlow } from './flow';
 import { JDK_METHODS, JDK_OVERLOADS, JDK_PACKAGES, JDK_CLASSES } from './jdkMembers';
-import { ClassSymbol, FieldSymbol, MethodSymbol, LocalSymbol, type ClassKind, type ConstValue, type LocalKind, type ParamSymbol } from './symbols';
+import { ClassSymbol, FieldSymbol, MethodSymbol, LocalSymbol, kindWord, type ClassKind, type ConstValue, type LocalKind, type ParamSymbol } from './symbols';
 import {
   type JType, type ClassT, type ArrayT, type PrimitiveT, type TypeVarT, type Builtins,
   primitive, classType, arrayOf, INT, LONG, BOOLEAN, CHAR, NULL, VOID, DYNAMIC, ERROR,
-  isPrimitive, isNumeric, isIntegral, isReference, isLoose, unboxedType, primitiveOf, typeName,
+  isPrimitive, isNumeric, isIntegral, isReference, isLoose, unboxedType, primitiveOf, 
   erasure, sameType, substitute, typeArgMap, asSuper, directSupertypes, readType, isSubtype, invocable, assignable,
   castable, unaryPromote, binaryPromote, widensTo, BOX_OF,
   extendsInterface,
 } from './types';
 import type * as B from './bound';
+import { typeText, signatureText, finishMessage, resetMessages } from './messages';
 import { integerLiteralValue, floatingLiteralValue, stringLiteralValue, charLiteralValue, textBlockValue } from '../literals';
 import { binaryOperation, unaryOperation, castPrimitive, doubleToString, floatToString } from '../numeric';
 import type { JavaPrimitive, JavaPrimitiveType } from '../types';
@@ -193,7 +194,7 @@ class Declarer {
   resolveHeaders(sym: ClassSymbol, where: TypeContext): void {
     const decl = sym.decl!;
     const ctx: TypeContext = { ...where, cls: sym };
-    if ('typeParams' in decl) sym.typeParams = this.declareTypeParams(decl.typeParams, ctx);
+    if ('typeParams' in decl) sym.typeParams = this.declareTypeParams(decl.typeParams, ctx, sym);
     const object = this.lib.builtins.object;
     if (decl.kind === 'ClassDecl') {
       if (decl.superclass) {
@@ -272,13 +273,33 @@ class Declarer {
     }
   }
 
-  declareTypeParams(params: A.TypeParam[], ctx: TypeContext): TypeVarT[] {
-    const vars = params.map(p => ({ tag: 'typevar' as const, name: p.name, bound: classType(this.lib.builtins.object) as JType, id: nextTypeVarId++ }));
+  private readonly intersections: ClassT[] = [];
+
+  /** The intersection of these types, a class first: the same symbol each time, so equal intersections are the same type. */
+  intersection(components: ClassT[]): ClassT {
+    const ordered = [...components.filter(c => !c.symbol.isInterface), ...components.filter(c => c.symbol.isInterface)];
+    const known = this.intersections.find(t => t.symbol.intersection!.length === ordered.length && t.symbol.intersection!.every((c, i) => sameType(c, ordered[i])));
+    if (known) return known;
+    const symbol = new ClassSymbol(`INT#${this.intersections.length + 1}`, 'class', '', false);
+    symbol.intersection = ordered;
+    const classFirst = !ordered[0].symbol.isInterface;
+    symbol.superclass = classFirst ? ordered[0] : classType(this.lib.builtins.object);
+    symbol.interfaces = classFirst ? ordered.slice(1) : ordered;
+    const type = classType(symbol);
+    this.intersections.push(type);
+    return type;
+  }
+
+  declareTypeParams(params: A.TypeParam[], ctx: TypeContext, owner: ClassSymbol | MethodSymbol): TypeVarT[] {
+    const vars = params.map(p => ({ tag: 'typevar' as const, name: p.name, bound: classType(this.lib.builtins.object) as JType, id: nextTypeVarId++, owner }));
     // Bounds may mention the parameters themselves (T extends Comparable<T>).
     const scoped: TypeContext = { ...ctx, method: ctx.method };
     const extra = new Map(vars.map(v => [v.name, v]));
     params.forEach((p, i) => {
-      if (p.bounds.length) vars[i].bound = this.resolveType(p.bounds[0], scoped, extra);
+      const bounds = p.bounds.map(b => this.resolveType(b, scoped, extra));
+      const classes = bounds.filter((b): b is ClassT => b.tag === 'class');
+      // `T extends Number & Comparable<T>` has the members of both (#103).
+      if (bounds.length) vars[i].bound = classes.length > 1 ? this.intersection(classes) : bounds[0];
     });
     return vars;
   }
@@ -336,7 +357,7 @@ class Declarer {
       } else if (m.kind === 'ConstructorDecl') {
         const ctor = this.constructor_(sym, m, ctx);
         if (!this.isLibrary && sym.constructors.some(c => sameParams(c, ctor))) {
-          this.error(`constructor ${sym.name}(${ctor.params.map(p => typeName(p.type)).join(',')}) is already defined in ${kindWord(sym)} ${sym.name}`, m.nameRange);
+          this.error(`constructor ${sym.name}(${ctor.params.map(p => typeText(p.type)).join(',')}) is already defined in ${kindWord(sym)} ${sym.name}`, m.nameRange);
           continue;
         }
         sym.constructors.push(ctor);
@@ -366,7 +387,7 @@ class Declarer {
    */
   private checkMethodDecl(sym: ClassSymbol, method: MethodSymbol, m: A.MethodDecl): boolean {
     if ((sym.methods.get(method.name) ?? []).some(x => sameParams(x, method))) {
-      this.error(`method ${method.name}(${method.params.map(p => typeName(p.type)).join(',')}) is already defined in ${kindWord(sym)} ${sym.name}`, m.nameRange);
+      this.error(`method ${method.name}(${method.params.map(p => typeText(p.type)).join(',')}) is already defined in ${kindWord(sym)} ${sym.name}`, m.nameRange);
       return false;
     }
     const mods = method.modifiers;
@@ -465,7 +486,7 @@ class Declarer {
     for (const mod of m.modifiers) if (typeof mod === 'string') method.modifiers.add(mod);
     if (sym.isInterface && !method.modifiers.has('static') && !method.modifiers.has('private') && !method.modifiers.has('default')) method.modifiers.add('abstract');
     const mctx: TypeContext = { ...ctx, method };
-    method.typeParams = this.declareTypeParams(m.typeParams, mctx);
+    method.typeParams = this.declareTypeParams(m.typeParams, mctx, method);
     let result = this.resolveType(m.result, mctx);
     for (let i = 0; i < m.dims; i++) result = arrayOf(result);
     method.returnType = result;
@@ -478,7 +499,7 @@ class Declarer {
     const ctor = new MethodSymbol('<init>', sym, VOID, true, c);
     for (const mod of c.modifiers) if (typeof mod === 'string') ctor.modifiers.add(mod);
     const mctx: TypeContext = { ...ctx, method: ctor };
-    ctor.typeParams = this.declareTypeParams(c.typeParams, mctx);
+    ctor.typeParams = this.declareTypeParams(c.typeParams, mctx, ctor);
     this.params(ctor, c.params, mctx);
     ctor.throws = c.throws.map(t => this.resolveType(t, mctx));
     return ctor;
@@ -691,7 +712,9 @@ function isThrowableClass(sym: ClassSymbol): boolean {
 /** Bind a program: its classes, then every body. */
 /** Bind a program. `source` is the text it was parsed from (for drawing lambdas as written). */
 export function bindProgram(unit: A.CompilationUnit, source = ''): BindResult {
-  return new Binder(unit, source).bind();
+  resetMessages();
+  const result = new Binder(unit, source).bind();
+  return { ...result, diagnostics: result.diagnostics.map(d => ({ ...d, message: finishMessage(d.message) })) };
 }
 
 /**
@@ -1213,7 +1236,7 @@ class Binder {
             && sameParams(paramsSeen(x), wanted)));
           if (implemented) continue;
           const what = cls.isAnonymous ? `<anonymous ${cls.binaryName}>` : cls.name;
-          this.error(`${what} is not abstract and does not override abstract method ${m.name}(${wanted.map(typeName).join(',')}) in ${owner.name}`, this.keywordRange(cls));
+          this.error(`${what} is not abstract and does not override abstract method ${m.name}(${wanted.map(typeText).join(',')}) in ${owner.name}`, this.keywordRange(cls));
           return;
         }
       }
@@ -1253,7 +1276,7 @@ class Binder {
         for (const m of list) {
           if (m.isStatic || m.modifiers.has('private')) continue;
           const params = paramsSeen(m);
-          const signature = `${m.name}(${params.map(typeName).join(',')})`;
+          const signature = `${m.name}(${params.map(typeText).join(',')})`;
           if (checked.has(signature)) continue;
           checked.add(signature);
           if (chain.some(c => (c.methods.get(m.name) ?? []).some(x => !x.isStatic && sameParams(paramsSeen(x), params)))) continue;
@@ -1345,12 +1368,12 @@ class Binder {
             : m.isStatic ? undefined // hiding a static method
             : over.modifiers.has('final') ? 'overridden method is final'
             : access(m) < access(over) ? `attempting to assign weaker access privileges; was ${accessName[access(over)]}`
-            : !returnOk ? `return type ${typeName(got)} is not compatible with ${typeName(want)}`
+            : !returnOk ? `return type ${typeText(got)} is not compatible with ${typeText(want)}`
             : undefined;
           if (reason) {
             const verb = s.isInterface && !cls.isInterface ? 'implement' : 'override';
             const at = m.decl?.kind === 'MethodDecl' ? m.decl.nameRange : m.decl?.range ?? cls.decl!.range;
-            this.error(`${m.signature} in ${cls.name} cannot ${verb} ${over.signature} in ${s.name}\n  ${reason}`, at);
+            this.error(`${signatureText(m)} in ${cls.name} cannot ${verb} ${signatureText(over)} in ${s.name}\n  ${reason}`, at);
             return;
           }
           break;
@@ -1442,7 +1465,7 @@ class Binder {
   private placeName(): string {
     const m = this.ctx.method;
     if (!m) return 'initializer';
-    const params = m.params.map(p => typeName(p.type)).join(',');
+    const params = m.params.map(p => typeText(p.type)).join(',');
     return m.isConstructor ? `constructor ${m.owner.name}(${params})` : `method ${m.name}(${params})`;
   }
 
@@ -1562,7 +1585,7 @@ class Binder {
 
   private arrayLiteral(init: A.ArrayInit, type: JType, range: A.Range): B.BExpr {
     if (type.tag !== 'array') {
-      if (!isLoose(type)) this.error(`illegal initializer for ${typeName(type)}`, range);
+      if (!isLoose(type)) this.error(`illegal initializer for ${typeText(type)}`, range);
       return this.errorExpr(init.range);
     }
     const elements = init.elements.map(e => (e.kind === 'ArrayInit' ? this.arrayLiteral(e, type.component, e.range) : this.assignConvert(this.expr(e, type.component), type.component, e.range, 'assignment')));
@@ -1583,7 +1606,7 @@ class Binder {
       } else {
         const it = asSuper(t, this.lib.byName('Iterable')!);
         if (!it) {
-          this.error(`for-each not applicable to expression type\n  required: array or java.lang.Iterable\n  found:    ${typeName(t)}`, s.iterable.range);
+          this.error(`for-each not applicable to expression type\n  required: array or java.lang.Iterable\n  found:    ${typeText(t)}`, s.iterable.range);
           element = ERROR;
         } else {
           element = it.args.length ? readType(it.args[0], this.objectType) : this.objectType;
@@ -1623,7 +1646,7 @@ class Binder {
     const value = this.expr(e);
     const throwable = this.lib.byName('Throwable')!;
     if (!isLoose(value.type) && value.type.tag !== 'null' && !isSubtype(value.type, classType(throwable), this.b)) {
-      this.error(`incompatible types: ${typeName(value.type)} cannot be converted to Throwable`, e.range);
+      this.error(`incompatible types: ${typeText(value.type)} cannot be converted to Throwable`, e.range);
     }
     return value;
   }
@@ -1660,7 +1683,7 @@ class Binder {
       else selectorKind = 'pattern';
       // javac's checks of a switch (#72): the selector's type, labels of its type, no label twice, and (below) exhaustiveness.
       const badSelector = st.tag === 'primitive' && ['long', 'float', 'double', 'boolean'].includes(st.name);
-      if (badSelector) this.error(`selector type ${typeName(st)} is not allowed`, this.openParenBefore(selectorNode.range));
+      if (badSelector) this.error(`selector type ${typeText(st)} is not allowed`, this.openParenBefore(selectorNode.range));
       const seen = new Set<string>();
       let defaults = 0;
       const caseOf = (label: A.SwitchLabel): { labels: B.BCaseLabel[]; guard?: B.BExpr } => {
@@ -1687,7 +1710,7 @@ class Binder {
           if (value === undefined) this.error('constant expression required', c.range);
           else {
             if (!badSelector && !isLoose(st) && !isLoose(bound.type) && !assignable(bound.type, st, this.b, typeof value === 'boolean' ? undefined : value)) {
-              this.error(`incompatible types: ${typeName(bound.type)} cannot be converted to ${typeName(st)}`, c.range);
+              this.error(`incompatible types: ${typeText(bound.type)} cannot be converted to ${typeText(st)}`, c.range);
             } else if (seen.has(`${typeof value}:${value}`)) {
               this.error('duplicate case label', label.range);
             }
@@ -1808,7 +1831,7 @@ class Binder {
         const array = this.expr(e.array);
         const index = this.index(e.index);
         if (array.type.tag !== 'array') {
-          if (!isLoose(array.type)) this.error(`array required, but ${typeName(array.type)} found`, this.preferred(range));
+          if (!isLoose(array.type)) this.error(`array required, but ${typeText(array.type)} found`, this.preferred(range));
           return { kind: 'ArrayElement', array, index, type: isLoose(array.type) ? DYNAMIC : ERROR, range };
         }
         return { kind: 'ArrayElement', array, index, type: array.type.component, range };
@@ -1999,7 +2022,7 @@ class Binder {
     }
     // javac names the variable the field was looked up in, if it was one.
     const holder = target.kind === 'Local' ? target.local.name : target.kind === 'Field' || target.kind === 'StaticField' ? target.field.name : undefined;
-    const where = holder ? `variable ${holder} of type ${typeName(t)}` : t.tag === 'array' ? 'array' : `class ${typeName(t)}`;
+    const where = holder ? `variable ${holder} of type ${typeText(t)}` : t.tag === 'array' ? 'array' : `class ${typeText(t)}`;
     this.error(`cannot find symbol\n  symbol:   variable ${name}\n  location: ${where}`, this.selectRange(nameRange));
     return this.errorExpr(range);
   }
@@ -2018,12 +2041,12 @@ class Binder {
 
   /** Why this code can't call a method or constructor of `site` (#110), or undefined: a private one of another top-level class, or Object's protected clone() on another class's object. */
   private methodDenied(m: MethodSymbol, site?: JType): string | undefined {
-    if (m.modifiers.has('private')) return this.sameNest(m.owner) ? undefined : `${m.signature} has private access in ${m.owner.name}`;
+    if (m.modifiers.has('private')) return this.sameNest(m.owner) ? undefined : `${signatureText(m)} has private access in ${m.owner.name}`;
     if (!m.modifiers.has('protected') || !m.owner.isLibrary || m.isStatic || !site || site.tag === 'array') return undefined;
     // A library class's protected method: on an object of this class (or an enclosing one), or its subclasses.
     const cls = this.classOf(site);
     for (let c: ClassSymbol | undefined = this.ctx.cls; c; c = c.outer) if (cls && isSubclassSym(cls, c)) return undefined;
-    return `${m.signature} has protected access in ${m.owner.name}`;
+    return `${signatureText(m)} has protected access in ${m.owner.name}`;
   }
 
   /** The methods of a name a class has: its own and those it inherits, which a superclass's private ones aren't (JLS §8.4.8, #110). */
@@ -2058,13 +2081,13 @@ class Binder {
       const args = e.args.map(a => this.argExpr(a));
       const candidates = this.methodsOf((self.type as ClassT).symbol, e.name);
       if (!candidates.length) {
-        this.error(`cannot find symbol\n  symbol: method ${e.name}(${args.map(a => typeName(a.type)).join(',')})`, this.selectRange(e.nameRange));
+        this.error(`cannot find symbol\n  symbol: method ${e.name}(${args.map(a => typeText(a.type)).join(',')})`, this.selectRange(e.nameRange));
         return this.errorExpr(range);
       }
       const chosen = this.chooseMethod(candidates, args, this.selectRange(e.nameRange), e.name, self.type, expected, { ...options, viaSuper: true });
       if (!chosen) return this.errorExpr(range);
       if (chosen.method.isAbstract) {
-        this.error(`abstract method ${chosen.method.signature} in ${chosen.method.owner.name} cannot be accessed directly`, e.nameRange);
+        this.error(`abstract method ${signatureText(chosen.method)} in ${chosen.method.owner.name} cannot be accessed directly`, e.nameRange);
         return this.errorExpr(range);
       }
       // super.m() runs the superclass's method itself: no virtual dispatch.
@@ -2083,7 +2106,7 @@ class Binder {
         if (!chosen) return this.errorExpr(range);
         const { method } = chosen;
         if (method.isStatic) return this.callNode(method, undefined, chosen, range);
-        const self = this.enclosingThis(c, e.nameRange, `method ${method.signature}`);
+        const self = this.enclosingThis(c, e.nameRange, `method ${signatureText(method)}`);
         if (!self) return this.errorExpr(range);
         return this.callNode(method, self, chosen, range);
       }
@@ -2095,7 +2118,7 @@ class Binder {
           return chosen ? this.callNode(chosen.method, undefined, chosen, range) : this.errorExpr(range);
         }
       }
-      this.error(`cannot find symbol\n  symbol:   method ${e.name}(${args.map(a => typeName(a.type)).join(',')})\n  location: class ${this.ctx.cls.name}`, e.nameRange);
+      this.error(`cannot find symbol\n  symbol:   method ${e.name}(${args.map(a => typeText(a.type)).join(',')})\n  location: class ${this.ctx.cls.name}`, e.nameRange);
       return this.errorExpr(range);
     }
 
@@ -2127,7 +2150,7 @@ class Binder {
     if (isLoose(receiverType)) return { kind: 'DynamicCall', name: e.name, target: receiver, args: this.resolveLoose(args), type: DYNAMIC, range };
     const cls = this.classOf(receiverType);
     if (!cls) {
-      this.error(`${typeName(receiverType)} cannot be dereferenced`, this.selectRange(e.nameRange));
+      this.error(`${typeText(receiverType)} cannot be dereferenced`, this.selectRange(e.nameRange));
       return this.errorExpr(range);
     }
     // An array's clone() returns its own type (JLS §10.7), and can't fail.
@@ -2143,8 +2166,8 @@ class Binder {
       if (cls.isLibrary && jdkHasMethod(cls, e.name) && args.some(isDeferred)) return this.unsupportedExpr(`${cls.name}.${e.name}()`, e.nameRange, true);
       if (cls.isLibrary && jdkHasMethod(cls, e.name)) return { kind: 'DynamicCall', owner: cls, name: e.name, target: receiver, args: this.resolveLoose(args), type: DYNAMIC, range };
       const holder = receiver?.kind === 'Local' ? receiver.local.name : receiver?.kind === 'Field' || receiver?.kind === 'StaticField' ? receiver.field.name : undefined;
-      const where = holder ? `variable ${holder} of type ${typeName(receiverType)}` : `class ${cls.name}`;
-      const symbol = `method ${e.name}(${args.map(a => typeName(a.type)).join(',')})`;
+      const where = holder ? `variable ${holder} of type ${typeText(receiverType)}` : `class ${cls.name}`;
+      const symbol = `method ${e.name}(${args.map(a => typeText(a.type)).join(',')})`;
       // javac words a method missing from `this` without a location.
       this.error(receiver?.kind === 'This' ? `cannot find symbol\n  symbol: ${symbol}` : `cannot find symbol\n  symbol:   ${symbol}\n  location: ${where}`, this.selectRange(e.nameRange));
       return this.errorExpr(range);
@@ -2163,7 +2186,7 @@ class Binder {
       return this.errorExpr(range);
     }
     if (staticOnly && !chosen.method.isStatic) {
-      this.error(`non-static method ${chosen.method.signature} cannot be referenced from a static context`, e.target ? this.selectRange(e.nameRange) : e.nameRange);
+      this.error(`non-static method ${signatureText(chosen.method)} cannot be referenced from a static context`, e.target ? this.selectRange(e.nameRange) : e.nameRange);
       return this.errorExpr(range);
     }
     return this.callNode(chosen.method, chosen.method.isStatic ? undefined : receiver, chosen, range);
@@ -2274,7 +2297,7 @@ class Binder {
       const best = this.mostSpecific(this.takingAnything(applicable, argTypes, deferred, phase), phase);
       if (best.length > 1 && !best.every(x => x.method.owner.isLibrary)) {
         const [a, b] = best;
-        this.error(`reference to ${what} is ambiguous\n  both method ${a.method.signature} in ${a.method.owner.name} and method ${b.method.signature} in ${b.method.owner.name} match`, range);
+        this.error(`reference to ${what} is ambiguous\n  both method ${signatureText(a.method)} in ${a.method.owner.name} and method ${signatureText(b.method)} in ${b.method.owner.name} match`, range);
       }
       return this.finishCall(best[0], best[0].args ?? args, phase);
     }
@@ -2288,9 +2311,9 @@ class Binder {
     // a generic method's count is an inference failure to javac, and stays.
     const byArity = candidates.filter(m => m.typeParams.length > 0 || (m.varargs ? args.length >= m.params.length - 1 : args.length === m.params.length));
     const first = byArity.length === 1 ? byArity[0] : candidates[0];
-    const found = args.map((_arg, i) => (deferred[i] ? (deferred[i]!.ast.kind === 'Lambda' ? 'lambda' : deferred[i]!.ast.kind === 'MethodRef' ? 'method reference' : typeName(deferred[i]!.first?.type ?? DYNAMIC)) : typeName(argTypes[i]))).join(',');
+    const found = args.map((_arg, i) => (deferred[i] ? (deferred[i]!.ast.kind === 'Lambda' ? 'lambda' : deferred[i]!.ast.kind === 'MethodRef' ? 'method reference' : typeText(deferred[i]!.first?.type ?? DYNAMIC)) : typeText(argTypes[i]))).join(',');
     if (candidates.length === 1 || byArity.length === 1) {
-      const required = first.params.map(p => typeName(p.type)).join(',') || 'no arguments';
+      const required = first.params.map(p => typeText(p.type)).join(',') || 'no arguments';
       const kind = first.isConstructor ? `constructor ${first.owner.name} in class ${first.owner.name}` : `method ${first.name} in class ${first.owner.name}`;
       const mismatch = this.argumentMismatch(first, args, argTypes, deferred, receiver);
       if (mismatch && !first.varargs) {
@@ -2331,7 +2354,7 @@ class Binder {
       if (branch) return { problem: `bad type in conditional expression\n    ${branch[0].problem}`, range: branch[0].range };
       const p = primitiveOf(from);
       const lossy = p && to.tag === 'primitive' && isNumeric(p) && isNumeric(to) && !widensTo(p, to);
-      const problem = lossy ? `possible lossy conversion from ${typeName(from)} to ${typeName(to)}` : `${typeName(from)} cannot be converted to ${typeName(to)}`;
+      const problem = lossy ? `possible lossy conversion from ${typeText(from)} to ${typeText(to)}` : `${typeText(from)} cannot be converted to ${typeText(to)}`;
       return { problem, range: this.preferred(args[i].range) };
     }
     return undefined;
@@ -2362,9 +2385,9 @@ class Binder {
     // for a class S that doesn't implement Comparable (`T extends Comparable<? super T>`).
     for (const v of m.typeParams) {
       const t = inferred.get(v.id);
-      const bound = erasure(v.bound);
-      if (t?.tag === 'class' && !isLoose(t) && !open.has(v.id) && bound.tag === 'class' && bound.symbol !== this.b.object
-        && !isSubtype(erasure(t), bound, this.b)) return undefined;
+      const bounds = (v.bound.tag === 'class' && v.bound.symbol.intersection ? v.bound.symbol.intersection : [v.bound]).map(erasure);
+      if (t?.tag === 'class' && !isLoose(t) && !open.has(v.id)
+        && bounds.some(b => b.tag === 'class' && b.symbol !== this.b.object && !isSubtype(erasure(t), b, this.b))) return undefined;
     }
     const loose = phase !== 'strict';
     for (let i = 0; i < argTypes.length; i++) {
@@ -2835,7 +2858,7 @@ class Binder {
   }
 
   private notFunctional(target: JType, range: A.Range): { node: B.BExpr } {
-    if (!isLoose(target)) this.error(`incompatible types: ${typeName(target)} is not a functional interface`, range);
+    if (!isLoose(target)) this.error(`incompatible types: ${typeText(target)} is not a functional interface`, range);
     return { node: this.errorExpr(range) };
   }
 
@@ -2875,7 +2898,7 @@ class Binder {
       } else {
         const value = this.expr(ast.body, fn.returnType);
         body = this.assignConvert(value, fn.returnType, ast.body.range, 'return',
-          `incompatible types: bad return type in lambda expression\n    ${typeName(value.type)} cannot be converted to ${typeName(fn.returnType)}`);
+          `incompatible types: bad return type in lambda expression\n    ${typeText(value.type)} cannot be converted to ${typeText(fn.returnType)}`);
       }
       const node: B.BLambda = {
         kind: 'Lambda', type: target, sam: fn.sam, params, body, captures: [...boundary.captures], usesThis: boundary.usesThis,
@@ -2940,7 +2963,7 @@ class Binder {
     } else if (this.refTargetIsType(ast)) {
       const type = this.typeOfRefTarget(ast)!;
       const cls = this.classOf(type);
-      if (!cls) return invalid(`${typeName(type)} has no methods`);
+      if (!cls) return invalid(`${typeText(type)} has no methods`);
       const methods = this.methodsOf(cls, ast.name, type.tag === 'array' ? this.b.object : undefined);
       const asStatic = this.chooseQuietly(methods.filter(m => m.isStatic), params.map((_, i) => arg(i)), range, ast.name, type);
       // The first parameter is the receiver only if it is a subtype of the class (JLS §15.13.1), which a primitive isn't: mapToObj(Integer::toString) can only be toString(int) (#112).
@@ -2949,7 +2972,7 @@ class Binder {
       if (asStatic && asInstance) return invalid(`reference to ${ast.name} is ambiguous`);
       if (asStatic) body = this.callNode(asStatic.method, undefined, asStatic, range);
       else if (asInstance) body = this.callNode(asInstance.method, arg(0), asInstance, range);
-      else return invalid(this.accessError ?? `cannot find symbol ${typeName(type)}.${ast.name} for these arguments`);
+      else return invalid(this.accessError ?? `cannot find symbol ${typeText(type)}.${ast.name} for these arguments`);
     } else {
       // expr::method: the receiver is evaluated once, when the reference is.
       const recv = this.expr(ast.target as A.Expr);
@@ -2962,7 +2985,7 @@ class Binder {
         targetExpr = { kind: 'Local', local, type: recv.type, range };
       }
       const cls = this.classOf(recv.type);
-      if (!cls) return invalid(`${typeName(recv.type)} cannot be dereferenced`);
+      if (!cls) return invalid(`${typeText(recv.type)} cannot be dereferenced`);
       const chosen = this.chooseQuietly(this.methodsOf(cls, ast.name).filter(m => !m.isStatic), params.map((_, i) => arg(i)), range, ast.name, recv.type);
       if (!chosen) return invalid(this.accessError ?? `cannot find symbol ${ast.name} for these arguments`);
       body = this.callNode(chosen.method, targetExpr, chosen, range);
@@ -2971,7 +2994,7 @@ class Binder {
     let bodyType: JType | undefined;
     if (inferReturn) bodyType = body.type;
     else if (fn.returnType.tag !== 'void') {
-      body = this.assignConvert(body, fn.returnType, range, 'return', `incompatible types: bad return type in method reference\n    ${typeName(body.type)} cannot be converted to ${typeName(fn.returnType)}`);
+      body = this.assignConvert(body, fn.returnType, range, 'return', `incompatible types: bad return type in method reference\n    ${typeText(body.type)} cannot be converted to ${typeText(fn.returnType)}`);
     }
     const node: B.BLambda = {
       kind: 'Lambda', type: target, sam: fn.sam, params, body, captures: [], usesThis, name: '', owner: this.ctx.cls, samReturn: fn.returnType, text: this.sourceText(range), range,
@@ -3221,13 +3244,13 @@ class Binder {
     const operand = this.expr(e.operand);
     const range = e.range;
     if (e.op === '!') {
-      const v = this.assignConvert(operand, BOOLEAN, range, 'operand', `bad operand type ${typeName(operand.type)} for unary operator '!'`);
+      const v = this.assignConvert(operand, BOOLEAN, range, 'operand', `bad operand type ${typeText(operand.type)} for unary operator '!'`);
       return this.fold({ kind: 'Unary', op: '!', operand: v, type: BOOLEAN, range });
     }
     if (isLoose(operand.type)) return { kind: 'Unary', op: e.op, operand, type: DYNAMIC, range };
     const p = primitiveOf(operand.type);
     if (!p || p.name === 'boolean' || (e.op === '~' && !isIntegral(p))) {
-      this.error(`bad operand type ${typeName(operand.type)} for unary operator '${e.op}'`, this.preferred(range));
+      this.error(`bad operand type ${typeText(operand.type)} for unary operator '${e.op}'`, this.preferred(range));
       return this.errorExpr(range);
     }
     const promoted = unaryPromote(p);
@@ -3246,7 +3269,7 @@ class Binder {
     }
     const p = primitiveOf(target.type);
     if (!isLoose(target.type) && (!p || p.name === 'boolean')) {
-      this.error(`bad operand type ${typeName(target.type)} for unary operator '${e.op}'`, this.preferred(e.range));
+      this.error(`bad operand type ${typeText(target.type)} for unary operator '${e.op}'`, this.preferred(e.range));
       return this.errorExpr(e.range);
     }
     if (target.kind === 'Local') target.local.assignments++;
@@ -3268,7 +3291,7 @@ class Binder {
       return this.errorExpr(range);
     }
     const bad = () => {
-      this.error(`bad operand types for binary operator '${op}'\n  first type:  ${typeName(lt)}\n  second type: ${typeName(rt)}`, opRange);
+      this.error(`bad operand types for binary operator '${op}'\n  first type:  ${typeText(lt)}\n  second type: ${typeText(rt)}`, opRange);
       return this.errorExpr(range);
     };
     if (op === '&&' || op === '||') {
@@ -3297,7 +3320,7 @@ class Binder {
       }
       if (isReference(lt) && isReference(rt)) {
         if (!castable(lt, rt, this.b) && !castable(rt, lt, this.b)) {
-          this.error(`incomparable types: ${typeName(lt)} and ${typeName(rt)}`, range);
+          this.error(`incomparable types: ${typeText(lt)} and ${typeText(rt)}`, range);
           return this.errorExpr(range);
         }
         return { kind: 'RefEquals', negate: op === '!=', left, right, type: BOOLEAN, range };
@@ -3350,7 +3373,7 @@ class Binder {
     if (check.type.tag === 'error') return check;
     // `n += s` is `n = (int) (n + s)`: a String result can't be cast back (JLS §15.26.2).
     if (!isLoose(check.type) && !castable(check.type, tt, this.b)) {
-      this.error(`incompatible types: ${typeName(check.type)} cannot be converted to ${typeName(tt)}`, this.preferred(e.value.range));
+      this.error(`incompatible types: ${typeText(check.type)} cannot be converted to ${typeText(tt)}`, this.preferred(e.value.range));
       return this.errorExpr(range);
     }
     const rp = primitiveOf(value.type);
@@ -3437,7 +3460,7 @@ class Binder {
       if (seen.some(s => s.args.length !== symbol.typeParams.length)) return classType(symbol);
       return classType(symbol, symbol.typeParams.map((_, i) => seen.map(s => s.args[i]).reduce((a, b) => this.lcta(a, b, depth))));
     });
-    return components.length === 1 ? components[0] : this.intersection(components);
+    return components.length === 1 ? components[0] : this.declarer.intersection(components);
   }
 
   /** The least type argument containing two (JLS §4.10.4): themselves if the same, else a wildcard bounded by what they share (`?` once that repeats, as for Comparable). */
@@ -3449,23 +3472,6 @@ class Binder {
     return bound && !(bound.tag === 'class' && bound.symbol === this.b.object) ? { tag: 'wildcard', kind: 'extends', bound } : { tag: 'wildcard', kind: 'unbounded' };
   }
 
-  private readonly intersections: ClassT[] = [];
-
-  /** The intersection of these types, a class first: the same symbol each time, so equal intersections are the same type. */
-  private intersection(components: ClassT[]): ClassT {
-    const ordered = [...components.filter(c => !c.symbol.isInterface), ...components.filter(c => c.symbol.isInterface)];
-    const known = this.intersections.find(t => t.symbol.intersection!.length === ordered.length && t.symbol.intersection!.every((c, i) => sameType(c, ordered[i])));
-    if (known) return known;
-    const symbol = new ClassSymbol(`INT#${this.intersections.length + 1}`, 'class', '', false);
-    symbol.intersection = ordered;
-    const classFirst = !ordered[0].symbol.isInterface;
-    symbol.superclass = classFirst ? ordered[0] : (this.objectType as ClassT);
-    symbol.interfaces = classFirst ? ordered.slice(1) : ordered;
-    const type = classType(symbol);
-    this.intersections.push(type);
-    return type;
-  }
-
   private cast(e: A.Cast): B.BExpr {
     const target = this.resolveType(e.type);
     // (Runnable) () -> …: the cast gives the lambda its target type.
@@ -3475,7 +3481,7 @@ class Binder {
     const s = value.type;
     if (isLoose(s) || isLoose(target)) return { kind: 'Convert', conversion: 'checkcast', expr: value, type: target, range };
     if (!castable(s, target, this.b)) {
-      this.error(`incompatible types: ${typeName(s)} cannot be converted to ${typeName(target)}`, this.preferred(e.expr.range));
+      this.error(`incompatible types: ${typeText(s)} cannot be converted to ${typeText(target)}`, this.preferred(e.expr.range));
       return this.errorExpr(range);
     }
     if (target.tag === 'primitive') {
@@ -3511,9 +3517,9 @@ class Binder {
     const target = this.resolveType(typeNode);
     if (!isLoose(value.type) && !isLoose(target)) {
       if (!isReference(value.type)) {
-        this.error(`unexpected type\n  required: reference\n  found:    ${typeName(value.type)}`, e.expr.range);
+        this.error(`unexpected type\n  required: reference\n  found:    ${typeText(value.type)}`, e.expr.range);
       } else if (!castable(value.type, target, this.b)) {
-        this.error(`incompatible types: ${typeName(value.type)} cannot be converted to ${typeName(target)}`, e.range);
+        this.error(`incompatible types: ${typeText(value.type)} cannot be converted to ${typeText(target)}`, e.range);
       }
     }
     const binding = e.pattern ? this.declareLocal(e.pattern.name, target, 'pattern', false, e.pattern.range) : undefined;
@@ -3557,7 +3563,7 @@ class Binder {
     return bad.map(x => {
       const p = primitiveOf(x.type);
       const lossy = p && to.tag === 'primitive' && isNumeric(p) && isNumeric(to) && !widensTo(p, to);
-      return { problem: lossy ? `possible lossy conversion from ${typeName(x.type)} to ${typeName(to)}` : `${typeName(x.type)} cannot be converted to ${typeName(to)}`, range: this.preferred(x.range) };
+      return { problem: lossy ? `possible lossy conversion from ${typeText(x.type)} to ${typeText(to)}` : `${typeText(x.type)} cannot be converted to ${typeText(to)}`, range: this.preferred(x.range) };
     });
   }
 
@@ -3575,7 +3581,7 @@ class Binder {
     if (isLoose(to) || from.tag === 'error') return e;
     if (isLoose(from)) return to.tag === 'void' ? e : { kind: 'Convert', conversion: 'checkcast', expr: e, type: to, range: e.range };
     if (sameType(from, to) || from.tag === 'void') {
-      if (from.tag === 'void' && to.tag !== 'void') this.error(`incompatible types: void cannot be converted to ${typeName(to)}`, this.preferred(range));
+      if (from.tag === 'void' && to.tag !== 'void') this.error(`incompatible types: void cannot be converted to ${typeText(to)}`, this.preferred(range));
       return e;
     }
     const constant = constantOf(e);
@@ -3590,8 +3596,8 @@ class Binder {
         const p = primitiveOf(from);
         const lossy = p && to.tag === 'primitive' && isNumeric(p) && isNumeric(to) && !widensTo(p, to);
         this.error(message ?? (lossy
-          ? `incompatible types: possible lossy conversion from ${typeName(from)} to ${typeName(to)}`
-          : `incompatible types: ${typeName(from)} cannot be converted to ${typeName(to)}`), this.preferred(range));
+          ? `incompatible types: possible lossy conversion from ${typeText(from)} to ${typeText(to)}`
+          : `incompatible types: ${typeText(from)} cannot be converted to ${typeText(to)}`), this.preferred(range));
       }
       return { kind: 'Convert', conversion: 'checkcast', expr: e, type: to, range: e.range };
     }
@@ -3690,7 +3696,6 @@ interface CallOptions {
   viaSuper?: boolean;
 }
 
-/** How javac names a class's kind in messages: `class Main`, `enum Color`, `interface Shape`. */
 /** `super(…)` or `this(…)` as a statement anywhere but a constructor's first (java-parser's Unsupported node): which one. */
 function misplacedConstructorCall(e: A.Expr): 'super' | 'this' | undefined {
   if (e.kind !== 'Unsupported') return undefined;
@@ -3722,10 +3727,6 @@ function isRawType(t: JType): boolean {
 /** A class type with a type argument that isn't `?` (`List<String>`). */
 function isParameterized(t: JType): boolean {
   return t.tag === 'class' && t.args.some(a => a.tag !== 'wildcard' || a.kind !== 'unbounded');
-}
-
-function kindWord(sym: ClassSymbol): string {
-  return sym.kind === 'annotation' ? '@interface' : sym.kind;
 }
 
 /** Whether two methods (or constructors) have the same parameter types: one would be "already defined". */

@@ -206,3 +206,8 @@ export class LocalSymbol {
     this.range = range;
   }
 }
+
+/** How javac names a class's kind in messages: `class Main`, `enum Color`, `interface Shape`. */
+export function kindWord(sym: ClassSymbol): string {
+  return sym.kind === 'annotation' ? '@interface' : sym.kind;
+}

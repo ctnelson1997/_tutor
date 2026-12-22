@@ -26,7 +26,8 @@
 import type * as A from '../ast/ast';
 import type * as B from './bound';
 import type { ClassSymbol, FieldSymbol, LocalSymbol, MethodSymbol } from './symbols';
-import { type JType, typeName } from './types';
+import type { JType } from './types';
+import { typeText } from './messages';
 import type { Diagnostic } from './binder';
 
 /** What is definitely assigned here (locals, and blank final fields in a constructor); 'dead' where code can't run. */
@@ -727,7 +728,7 @@ class Flow {
       }
       if (caught) continue;
       if (this.declared.some(d => d.tag === 'class' && isSubclass(x, d.symbol))) continue;
-      if (this.reportUncaught) this.error(`unreported exception ${typeName({ tag: 'class', symbol: x, args: [] })}; must be caught or declared to be thrown`, range);
+      if (this.reportUncaught) this.error(`unreported exception ${typeText({ tag: 'class', symbol: x, args: [] })}; must be caught or declared to be thrown`, range);
     }
   }
 }

@@ -378,3 +378,6 @@ A a = new A(1); ## ## record A(int x) { private static int c; private void z() {
 P p = new P(1); System.out.println(p.x); ## record P(int x) { }
 new Main().new In().f(); ## class In { private void f() { System.out.println(priv); } } private int priv = 6;
 A.B.go(); ## ## class A { private int s = 5; static class B { static void go() { A a = new A(); a.s = 6; System.out.println(a.s); } } }
+System.out.println(max(3, 5)); ## static <T extends Number & Comparable<T>> int max(T a, T b) { return a.compareTo(b) > 0 ? a.intValue() : b.intValue(); }
+System.out.println(both(new D())); ## interface A { int a(); } interface B { int b(); } static class D implements A, B { public int a() { return 1; } public int b() { return 2; } } static <T extends A & B> int both(T t) { return t.a() + t.b(); }
+System.out.println(new H<>(new D()).sum()); ## interface A { int a(); } interface B { int b(); } static class D implements A, B { public int a() { return 1; } public int b() { return 2; } } static class H<T extends A & B> { T t; H(T t) { this.t = t; } int sum() { B b = t; A a = t; return a.a() + b.b(); } }

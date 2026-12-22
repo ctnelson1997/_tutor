@@ -328,7 +328,7 @@ new Dog(); ## ## class Dog { x = 5; int x; }
 [#116] new Dog(); ## ## class Dog implements Runable { }
 new Dog(); ## ## class Dog implements Comparable<Dog> { }
 [first] new Dog(); ## ## class Dog implements Comparable<Dog> { public int compareTo(Object o) { return 0; } }
-[#116] new Dog(); ## ## class Dog implements Comparable<Dog> { int compareTo(Dog o) { return 0; } }
+new Dog(); ## ## class Dog implements Comparable<Dog> { int compareTo(Dog o) { return 0; } }
 new Dog(); ## ## class Dog { public String toString() { } }
 new Dog(); ## ## class Dog { String toString() { return ""; } }
 new Dog(); ## ## class Dog { public int toString() { return 1; } }
@@ -358,7 +358,7 @@ new Dog(); ## ## record R(int x) { void set() { x = 1; } } class Dog { }
 [#116] new Dog(); ## ## record R(int x) extends Object { } class Dog { }
 [first] new Dog(); ## ## class Dog<T> { static T x; T y = new T(); T[] z = new T[3]; }
 [#111] new Dog(); ## ## class Dog<T> { boolean f(Object o) { return o instanceof T; } }
-[#116] new Dog(); ## ## class Dog<T> { int f(T t) { return t.size(); } }
+new Dog(); ## ## class Dog<T> { int f(T t) { return t.size(); } }
 [#111] new Dog(); ## ## class Dog<T extends Number> { Dog<String> d; }
 [#116] new Dog(); ## ## class Dog { <T> void f(T t) { } void g() { this.<int>f(1); } }
 int x = 5; switch (x) { case "a": break; }
@@ -471,4 +471,8 @@ I i = null; I.p(); ## ## interface I { private static void p() { } }
 A a = new A(); a.y = 1; ## ## class A { private int x; }
 new A() { }; ## ## class A { private A() { } }
 System.out.println(new T<String>("q").v); ## ## class T<V> { private V v; T(V v) { this.v = v; } }
-[#116] new T<String>("q").f("a"); ## ## class T<V> { T(V v) { } private void f(V v) { } }
+new T<String>("q").f("a"); ## ## class T<V> { T(V v) { } private void f(V v) { } }
+[#116] both(new D()); ## interface A { int a(); } interface B { int b(); } static class D implements A { public int a() { return 1; } } static <T extends A & B> int both(T t) { return t.a(); }
+String s = f("a"); ## static <T> T f(T t) { T u = "x"; return u; }
+Box<String> b = new Box<>(); b.set(5); ## static class Box<T> { T v; void set(T t) { v = t; String s = t; } }
+[#116] int n = pick(1, "a"); ## static <T> T pick(T a, T b) { return a; }

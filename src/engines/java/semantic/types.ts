@@ -15,7 +15,7 @@
  */
 
 import type { PrimitiveName } from '../ast/ast';
-import type { ClassSymbol } from './symbols';
+import type { ClassSymbol, MethodSymbol } from './symbols';
 
 export type JType = PrimitiveT | ClassT | ArrayT | TypeVarT | WildcardT | NullT | VoidT | DynamicT | ErrorT;
 
@@ -28,7 +28,8 @@ export interface PrimitiveT { tag: 'primitive'; name: PrimitiveName }
  */
 export interface ClassT { tag: 'class'; symbol: ClassSymbol; args: JType[]; outer?: ClassT }
 export interface ArrayT { tag: 'array'; component: JType }
-export interface TypeVarT { tag: 'typevar'; name: string; bound: JType; id: number }
+/** A type parameter; `bound` is the intersection of its bounds if it has several, `owner` what declares it. */
+export interface TypeVarT { tag: 'typevar'; name: string; bound: JType; id: number; owner?: ClassSymbol | MethodSymbol }
 export interface WildcardT { tag: 'wildcard'; kind: 'extends' | 'super' | 'unbounded'; bound?: JType }
 export interface NullT { tag: 'null' }
 export interface VoidT { tag: 'void' }
