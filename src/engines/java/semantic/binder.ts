@@ -2833,7 +2833,8 @@ class Binder {
       if (!cls) return invalid(`${typeName(type)} has no methods`);
       const methods = methodsNamed(cls, ast.name, type.tag === 'array' ? this.b.object : undefined);
       const asStatic = this.chooseQuietly(methods.filter(m => m.isStatic), params.map((_, i) => arg(i)), range, ast.name, type);
-      const unboundOk = params.length > 0 && (isLoose(params[0].type) || isSubtype(params[0].type.tag === 'primitive' ? classType(this.b.box(params[0].type.name)) : params[0].type, erasure(type), this.b));
+      // The first parameter is the receiver only if it is a subtype of the class (JLS §15.13.1), which a primitive isn't: mapToObj(Integer::toString) can only be toString(int) (#112).
+      const unboundOk = params.length > 0 && params[0].type.tag !== 'primitive' && (isLoose(params[0].type) || isSubtype(params[0].type, erasure(type), this.b));
       const asInstance = unboundOk ? this.chooseQuietly(methods.filter(m => !m.isStatic), params.slice(1).map((_, i) => arg(i + 1)), range, ast.name, params[0].type) : undefined;
       if (asStatic && asInstance) return invalid(`reference to ${ast.name} is ambiguous`);
       if (asStatic) body = this.callNode(asStatic.method, undefined, asStatic, range);

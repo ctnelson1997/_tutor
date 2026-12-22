@@ -36,12 +36,6 @@
       ],
       "reason": "constructors and functional interfaces the JDK has are rejected as compile errors"
     },
-    "extra/methodref-primitive-parameter": {
-      "issues": [
-        112
-      ],
-      "reason": "mapToObj(Integer::toString) rejected as ambiguous"
-    },
     "extra/regex-code-points": {
       "issues": [
         117

@@ -326,6 +326,12 @@ describe('what javac rejects', () => {
     expect(firstLine(`class M { public static void main(String[] a) { ${body} } }`)).toEqual([message]);
   });
 
+  it("tries a method reference's first parameter as the receiver only when it is an object (JLS §15.13.1, #112)", () => {
+    const errors = (body: string) => bind(`import java.util.function.*; class M { public static void main(String[] x) { ${body} } }`).diagnostics.map(d => d.message.split('\n')[1]?.trim());
+    expect(errors('IntFunction<String> f = Integer::toString; IntFunction<String> g = Character::toString; ToIntFunction<Integer> h = Integer::intValue;')).toEqual([]);
+    expect(errors('Function<Integer, String> f = Integer::toString;')).toEqual(['reference to toString is ambiguous']);
+  });
+
   it('accepts what javac accepts (#70): yield of a variable, a diamond with comparingInt, comparingByValue() as an argument, while-pattern scoping, Void', () => {
     const errors = (body: string, members = '') => firstLine(`import java.util.*;\nimport java.util.function.*;\nclass M {\n${members}\n  public static void main(String[] a) {\n${body}\n  }\n}`);
     expect(errors('int n = 2; String s = switch (n) { case 1 -> "one"; default -> { String t = "few"; yield t; } };')).toEqual([]);

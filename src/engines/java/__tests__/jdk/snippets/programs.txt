@@ -66,7 +66,7 @@ Map<Integer, Long> m = Stream.of("a", "bb", "c").collect(Collectors.groupingBy(S
 Map<Integer, Set<String>> m = Stream.of("a", "bb", "c").collect(Collectors.groupingBy(String::length, TreeMap::new, Collectors.toSet())); System.out.println(m); ## ## import java.util.stream.*;
 Map<Boolean, Long> m = Stream.of(1, 2, 3).collect(Collectors.partitioningBy(x -> x > 1, Collectors.counting())); System.out.println(m); ## ## import java.util.stream.*;
 System.out.println(IntStream.range(0, 5).mapToObj(i -> i + "").collect(Collectors.joining())); ## ## import java.util.stream.*;
-[#112] System.out.println(IntStream.range(0, 5).mapToObj(Integer::toString).collect(Collectors.joining())); ## ## import java.util.stream.*;
+System.out.println(IntStream.range(0, 5).mapToObj(Integer::toString).collect(Collectors.joining())); ## ## import java.util.stream.*;
 System.out.println(IntStream.range(0, 5).mapToObj(String::valueOf).collect(Collectors.joining())); ## ## import java.util.stream.*;
 System.out.println(IntStream.range(0, 3).mapToObj(Integer::valueOf).collect(Collectors.toList())); ## ## import java.util.stream.*;
 System.out.println(Stream.of(1, 2).map(String::valueOf).collect(Collectors.joining())); ## ## import java.util.stream.*;
