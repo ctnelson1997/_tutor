@@ -6,8 +6,14 @@
  * message; and the state JavaTutor keeps for StringBuilder's capacity,
  * Random's next Gaussian and a Scanner's delimiter isn't drawn.
  */
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { runJava } from '../run';
+import { library } from '../semantic/binder';
+import { JDK_METHODS } from '../semantic/jdkMembers';
+import type { ClassSymbol } from '../semantic/symbols';
 import type { ExecutionSnapshot, HeapObject, RunError } from '../../../types/snapshot';
 
 const program = (body: string) => `import java.util.*;
@@ -93,5 +99,77 @@ describe('state JavaTutor keeps but Java hides (#75)', () => {
     const { last } = run(`StackTraceElement top = new RuntimeException().getStackTrace()[0];`);
     expect(drawn(last, 'top').properties.map(p => [p.key, p.value.type === 'string' || p.value.type === 'number' ? p.value.value : p.value.type]))
       .toEqual([['declaringClass', 'Main'], ['methodName', 'main'], ['fileName', 'Main.java'], ['lineNumber', 5]]);
+  });
+});
+
+describe('the stubs and the stdlib', () => {
+  // JDK methods without a stub whose name is a `case` of the stdlib, for another class: each stops as unsupported.
+  const NOT_IMPLEMENTED: Record<string, string> = {
+    'java.lang.Class': 'describeConstable getDeclaringClass',
+    'java.lang.Enum': 'describeConstable valueOf',
+    'java.lang.CharSequence': 'compare',
+    'java.lang.StringBuilder': 'codePointBefore codePointCount offsetByCodePoints',
+    'java.lang.StringBuffer': 'codePointBefore codePointCount offsetByCodePoints',
+    'java.lang.Integer': 'describeConstable',
+    'java.lang.Long': 'describeConstable',
+    'java.lang.Short': 'decode describeConstable reverseBytes',
+    'java.lang.Byte': 'decode describeConstable',
+    'java.lang.Double': 'describeConstable',
+    'java.lang.Float': 'describeConstable',
+    'java.lang.Boolean': 'describeConstable',
+    'java.lang.Character': 'codePointAt codePointBefore codePointCount describeConstable getName offsetByCodePoints reverseBytes',
+    'java.io.InputStream': 'skip',
+    'java.io.PrintStream': 'append',
+    'java.util.OptionalInt': 'orElseGet stream',
+    'java.util.OptionalDouble': 'orElseGet stream',
+    'java.util.List': 'listIterator',
+    'java.util.ArrayList': 'listIterator',
+    'java.util.Vector': 'capacity ensureCapacity listIterator trimToSize',
+    'java.util.Stack': 'capacity ensureCapacity listIterator trimToSize',
+    'java.util.LinkedList': 'listIterator',
+    'java.util.Map$Entry': 'copyOf',
+    'java.util.Arrays': 'compare compareUnsigned',
+    'java.util.Collections': 'list replaceAll',
+    'java.util.Objects': 'deepEquals',
+    'java.util.Scanner': 'skip',
+    'java.util.Locale': 'filter of',
+    'java.util.function.BiConsumer': 'andThen',
+    'java.util.function.BiPredicate': 'and negate or',
+    'java.util.function.IntPredicate': 'and negate or',
+    'java.util.function.IntUnaryOperator': 'andThen compose identity',
+    'java.util.function.IntConsumer': 'andThen',
+    'java.util.function.DoublePredicate': 'and negate or',
+    'java.util.function.DoubleUnaryOperator': 'andThen compose identity',
+    'java.util.function.DoubleConsumer': 'andThen',
+    'java.util.stream.Stream': 'close forEachOrdered iterator',
+    'java.util.stream.IntStream': 'close collect empty findAny flatMap forEachOrdered iterator',
+    'java.util.stream.DoubleStream': 'allMatch anyMatch close collect distinct empty findAny findFirst flatMap forEachOrdered iterate iterator mapToInt mapToObj noneMatch peek skip',
+    'java.util.stream.Collector': 'of',
+  };
+
+  /** Each library class's JDK methods the stubs lack, though some stdlib code handles a method of that name. */
+  function undeclared(): Record<string, string> {
+    const engine = fileURLToPath(new URL('..', import.meta.url));
+    const files = [...readdirSync(join(engine, 'stdlib')).map(f => join(engine, 'stdlib', f)), join(engine, 'eval', 'evaluator.ts')];
+    const handled = new Set(files.flatMap(f => [...readFileSync(f, 'utf8').matchAll(/(?:case|===) '(\w+)'/g)].map(m => m[1])));
+    const lib = library();
+    const out: Record<string, string> = {};
+    const visit = (cls: ClassSymbol, binary: string) => {
+      const declared = new Set<string>();
+      const supers = [cls, lib.byName('Object')!];
+      for (const c of supers) {
+        for (const name of c.methods.keys()) declared.add(name);
+        for (const s of [c.superclass, ...c.interfaces]) if (s && !supers.includes(s.symbol)) supers.push(s.symbol);
+      }
+      const missing = (JDK_METHODS[binary] ?? '').split(' ').filter(name => !declared.has(name) && handled.has(name));
+      if (missing.length) out[binary] = missing.join(' ');
+      for (const [name, member] of cls.memberTypes) visit(member, `${binary}$${name}`);
+    };
+    for (const [pkg, classes] of lib.packages) for (const cls of classes.values()) if (!cls.outer) visit(cls, `${pkg}.${cls.name}`);
+    return out;
+  }
+
+  it('declare every method the stdlib implements (#108): one missing is typed dynamically, and so is all that is called on its result', () => {
+    expect(undeclared()).toEqual(NOT_IMPLEMENTED);
   });
 });

@@ -2177,7 +2177,7 @@ class Binder {
         if (a) applicable.push(a);
       }
       if (!applicable.length) continue;
-      const best = this.mostSpecific(applicable, phase);
+      const best = this.mostSpecific(this.takingAnything(applicable, argTypes, deferred, phase), phase);
       if (best.length > 1 && !best.every(x => x.method.owner.isLibrary)) {
         const [a, b] = best;
         this.error(`reference to ${what} is ambiguous\n  both method ${a.method.signature} in ${a.method.owner.name} and method ${b.method.signature} in ${b.method.owner.name} match`, range);
@@ -2428,6 +2428,22 @@ class Binder {
       else map.set(v.id, erasure(v.bound));
     }
     return map;
+  }
+
+  /**
+   * An argument whose type JavaTutor doesn't know (the result of a method the
+   * stubs lack) fits every overload, and none is the more specific for it:
+   * those that take it as an Object, if any, since a cast to another's type
+   * could fail where Java has no error (`println(x)` as println(boolean), #108).
+   */
+  private takingAnything(applicable: Applicable[], argTypes: JType[], deferred: (Deferred | undefined)[], phase: string): Applicable[] {
+    const untyped = argTypes.map((t, i) => (t.tag === 'dynamic' && !deferred[i] ? i : -1)).filter(i => i >= 0);
+    if (applicable.length < 2 || !untyped.length) return applicable;
+    const general = applicable.filter(a => untyped.every(i => {
+      const p = paramAt(a, i, phase);
+      return p?.tag === 'dynamic' || (p?.tag === 'class' && p.symbol === this.b.object);
+    }));
+    return general.length ? general : applicable;
   }
 
   /** The most specific of the applicable methods (JLS §15.12.2.5): each of its parameter types is a subtype of the others'. */

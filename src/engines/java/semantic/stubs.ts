@@ -212,6 +212,7 @@ public class Object {
 public final class Class<T> {
   public String getName();
   public String getSimpleName();
+  public String getTypeName();
   public String toString();
 }
 public abstract class Enum<E extends Enum<E>> implements Comparable<E> {
@@ -253,6 +254,7 @@ public interface AutoCloseable { void close(); }
 public interface Cloneable {}
 public interface Runnable { void run(); }
 public final class String implements CharSequence, Comparable<String> {
+  public Stream<String> lines();
   public static final java.util.Comparator<String> CASE_INSENSITIVE_ORDER;
   public String() {}
   public String(String s) {}
@@ -696,6 +698,13 @@ public interface SortedMap<K, V> extends Map<K, V> {
   SortedMap<K, V> tailMap(K from);
   SortedMap<K, V> subMap(K from, K to);
   Comparator<? super K> comparator();
+  default Map.Entry<K, V> firstEntry() {}
+  default Map.Entry<K, V> lastEntry() {}
+  default Map.Entry<K, V> pollFirstEntry() {}
+  default Map.Entry<K, V> pollLastEntry() {}
+  default V putFirst(K key, V value) {}
+  default V putLast(K key, V value) {}
+  default SortedMap<K, V> reversed() {}
 }
 public interface NavigableMap<K, V> extends SortedMap<K, V> {
   Map.Entry<K, V> firstEntry();
@@ -796,6 +805,10 @@ public final class Collections {
   public static <T> List<T> unmodifiableList(List<? extends T> list);
   public static <T> Set<T> unmodifiableSet(Set<? extends T> set);
   public static <K, V> Map<K, V> unmodifiableMap(Map<? extends K, ? extends V> map);
+  public static <T> SortedSet<T> unmodifiableSortedSet(SortedSet<T> set);
+  public static <T> NavigableSet<T> unmodifiableNavigableSet(NavigableSet<T> set);
+  public static <K, V> SortedMap<K, V> unmodifiableSortedMap(SortedMap<K, ? extends V> map);
+  public static <K, V> NavigableMap<K, V> unmodifiableNavigableMap(NavigableMap<K, ? extends V> map);
   public static <T> Collection<T> unmodifiableCollection(Collection<? extends T> c);
   public static <T> List<T> synchronizedList(List<T> list);
   public static <T> Set<T> synchronizedSet(Set<T> set);
@@ -834,6 +847,9 @@ public final class Scanner implements Iterator<String>, java.io.Closeable {
   public boolean hasNext();
   public boolean hasNextLine();
   public boolean hasNextInt();
+  public boolean hasNextShort();
+  public boolean hasNextByte();
+  public boolean hasNextBoolean();
   public boolean hasNextLong();
   public boolean hasNextDouble();
   public boolean hasNextFloat();

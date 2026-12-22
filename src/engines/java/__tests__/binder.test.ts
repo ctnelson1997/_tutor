@@ -103,6 +103,10 @@ describe("#13's table, as binding decisions", () => {
     ]);
   });
 
+  it("passes a value whose type it doesn't know as an Object, never through a cast to another overload's type (#108)", () => {
+    expect(shapes('System.out.println("a".translateEscapes());')).toEqual(['(call PrintStream.println(Object) System.out (checkcast:Object (dynamic translateEscapes)))']);
+  });
+
   it('chooses constructors by argument type', () => {
     const [f, c] = shapes('Temp f = new Temp("F"); Temp c = new Temp(21.5);', '', `class Temp {
   Temp(double degrees) {}

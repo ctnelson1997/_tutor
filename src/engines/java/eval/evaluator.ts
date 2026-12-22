@@ -2758,7 +2758,14 @@ export class Evaluator {
   private classMethod(cls: JavaObjectRef, name: string): JavaValue | undefined {
     const fields = (this.heap.get(cls.heapId) as JavaObject).fields;
     switch (name) {
-      case 'getName': case 'getTypeName': return fields.get('name');
+      case 'getName': return fields.get('name');
+      case 'getTypeName': {
+        // As getName(), but an array as written: `int[]`, `java.lang.String[]`.
+        const name = javaValueToString(fields.get('name')!, this.heap);
+        const element = /^(\[+)(?:L(.*);|(.))$/.exec(name);
+        const primitives: Record<string, string> = { I: 'int', J: 'long', D: 'double', F: 'float', C: 'char', B: 'byte', S: 'short', Z: 'boolean' };
+        return javaString(element ? (element[2] ?? primitives[element[3]]) + '[]'.repeat(element[1].length) : name);
+      }
       case 'getSimpleName': return fields.get('__simpleName__');
       case 'toString': return javaString(classText(javaValueToString(fields.get('name')!, this.heap)));
     }

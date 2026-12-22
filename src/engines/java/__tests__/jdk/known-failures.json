@@ -53,12 +53,6 @@
         115
       ],
       "reason": "count() runs peek, and sorted() collects sorted elements"
-    },
-    "extra/string-lines-printed": {
-      "issues": [
-        108
-      ],
-      "reason": "println(text.lines().toList()) picks println(boolean)"
     }
   },
   "invariants": {}
