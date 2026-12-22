@@ -287,7 +287,7 @@ const CHECKS: Check[] = [
     },
   },
   {
-    name: 'editing the input after a run ends its steps', lang: 'java', issue: 128,
+    name: 'editing the input after a run ends its steps', lang: 'java',
     async problem(app) {
       await app.setCode('import java.util.Scanner;\npublic class Main {\n  public static void main(String[] args) {\n    Scanner in = new Scanner(System.in);\n    System.out.println(in.nextInt());\n  }\n}');
       await app.click('.stdin-panel button');

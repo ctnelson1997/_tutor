@@ -16,9 +16,12 @@ export interface TutorState {
   /** The student's edit of the code. */
   editCode: (code: string) => void;
 
-  // ── Standard input (consumed by Java's Scanner) ──
+  // ── Standard input (Java's Scanner, Python's input()) ──
   stdin: string;
+  /** Load a program's input with it: a shared link's, an exported file's. */
   setStdin: (stdin: string) => void;
+  /** The student's edit of the input. */
+  editStdin: (stdin: string) => void;
 
   // ── Execution state ──
   snapshots: ExecutionSnapshot[];
@@ -61,8 +64,8 @@ export const SANDBOX_CODE = SANDBOX_CODES[branding.languageId] || SANDBOX_CODES.
 const DEFAULT_CODE = SANDBOX_CODE;
 
 /**
- * What an edit of the program does to its run (#122): the steps shown, or
- * the run in progress, belong to the program as it was, so they end, and
+ * What an edit of the program or its input (#128) does to its run (#122): the
+ * steps shown, or the run in progress, belong to what it was, so they end, and
  * the dispatcher drops the reply of a run ended this way. Without either,
  * nothing: a compile error stays while the student fixes it.
  */
@@ -82,6 +85,7 @@ export const useStore = create<TutorState>((set, get) => ({
   // ── Standard input ──
   stdin: '',
   setStdin: (stdin) => set({ stdin }),
+  editStdin: (stdin) => set((state) => ({ ...endedByEdit(state), stdin })),
 
   // ── Execution state ──
   snapshots: [],

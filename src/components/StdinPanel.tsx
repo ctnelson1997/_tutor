@@ -6,11 +6,12 @@ import type { StdinDescription } from '../types/engine';
  * Standard-input panel, for an engine that reads stdin (`LanguageEngine.stdin`:
  * Java's Scanner, Python's input()). The text entered here is the program's
  * stdin when it runs — the client-side analog of typing into a console.
- * Collapsed by default; auto-expands when input exists.
+ * Collapsed by default; auto-expands when input exists. An edit ends the
+ * steps shown, as an edit of the code does: they read the input before it (#128).
  */
 export default function StdinPanel({ reader, placeholder }: StdinDescription) {
   const stdin = useStore((s) => s.stdin);
-  const setStdin = useStore((s) => s.setStdin);
+  const editStdin = useStore((s) => s.editStdin);
   const [open, setOpen] = useState(() => stdin.length > 0);
 
   return (
@@ -33,7 +34,7 @@ export default function StdinPanel({ reader, placeholder }: StdinDescription) {
         <textarea
           className="form-control"
           value={stdin}
-          onChange={(e) => setStdin(e.target.value)}
+          onChange={(e) => editStdin(e.target.value)}
           placeholder={placeholder}
           spellCheck={false}
           rows={3}

@@ -70,6 +70,23 @@ describe('useStore', () => {
     expect(useStore.getState().snapshots).toHaveLength(1);
   });
 
+  // ── editStdin ──
+
+  it('ends the steps, or the run in progress, that read the input before an edit (#128)', () => {
+    useStore.getState().setSnapshots([makeSnapshot(0, 1), makeSnapshot(1, 2)]);
+    useStore.getState().editStdin('57');
+    expect(useStore.getState()).toMatchObject({ stdin: '57', snapshots: [], currentStep: 0 });
+    useStore.getState().setIsRunning(true);
+    useStore.getState().editStdin('5');
+    expect(useStore.getState()).toMatchObject({ stdin: '5', isRunning: false });
+  });
+
+  it('setStdin, which loads a program with its input, leaves the steps to its caller', () => {
+    useStore.getState().setSnapshots([makeSnapshot(0, 1)]);
+    useStore.getState().setStdin('5');
+    expect(useStore.getState().snapshots).toHaveLength(1);
+  });
+
   // ── setSnapshots ──
 
   it('sets snapshots and resets currentStep to 0', () => {
