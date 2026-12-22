@@ -59,7 +59,7 @@ import {
 import { javaFormat } from './format';
 import { boxedHashCode, charRange } from './strings';
 import { CHARACTER_TESTS, toUpperCaseChar, toLowerCaseChar, numericValue as characterValue, digitValue } from './characters';
-import { hashCodeOf } from './hashing';
+import { hashCodeOf, formatHooks } from './hashing';
 import { applyFunction, comparing, functionStatic, optionalStatic } from './functional';
 import {
   type Width,
@@ -537,7 +537,7 @@ function stringStatic(method: string, args: JavaValue[], ctx: StdlibContext): Ja
       if (args[0]?.kind === 'objectRef' && args[0].className === 'Locale') args = args.slice(1);
       if (args[0]?.kind === 'null') throw new JavaRuntimeError('NullPointerException', 'Cannot invoke "String.length()" because "s" is null', 0);
       const fmt = javaValueToString(args[0], ctx.heap);
-      return javaString(javaFormat(fmt, args.slice(1), ctx.heap, ctx.stringify));
+      return javaString(javaFormat(fmt, args.slice(1), ctx.heap, formatHooks(ctx)));
     }
     case 'valueOf': case 'copyValueOf': {
       if (args.length === 0) return javaString('null');

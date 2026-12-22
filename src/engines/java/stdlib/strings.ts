@@ -32,6 +32,7 @@ import { type StdlibContext, StdlibError } from './context';
 import { charArrayText } from './util';
 import { javaRegex, javaReplacement, javaSplit, groupCount } from './regex';
 import { javaFormat } from './format';
+import { formatHooks } from './hashing';
 import { charsStream, codePointsStream, streamOf } from './streams';
 import { isJavaWhitespace, toLowerCaseChar, toUpperCaseChar } from './characters';
 import { applyFunction, makeOptional } from './functional';
@@ -285,7 +286,7 @@ export function stringMethod(s: JavaString, method: string, args: JavaValue[], c
     case 'hashCode': return javaInt(stringHashCode(str));
     case 'intern': return internedString(str);
     case 'toString': return s;
-    case 'formatted': return javaString(javaFormat(str, args, ctx.heap, ctx.stringify));
+    case 'formatted': return javaString(javaFormat(str, args, ctx.heap, formatHooks(ctx)));
     case 'chars': return charsStream(str, ctx);
     case 'codePoints': return codePointsStream(str, ctx);
     case 'lines': return streamOf('ref', () => linesOf(str).map(l => javaString(l)), 'lines()', undefined, ctx);

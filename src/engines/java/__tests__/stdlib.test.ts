@@ -142,10 +142,36 @@ describe('javaFormat', () => {
     expect(() => javaFormat('%5.2d', [javaInt(3)], H)).toThrow('IllegalFormatPrecisionException: 2');
   });
 
+  it("reads the whole format before it formats, and gives printf what comes before a bad argument (#114)", () => {
+    const pieces: string[] = [];
+    const print = (fmt: string, ...args: JavaValue[]) => {
+      pieces.length = 0;
+      for (const piece of formatPieces(fmt, args, H)) pieces.push(piece);
+    };
+    expect(() => print('%d and %d', javaInt(5))).toThrow("MissingFormatArgumentException: Format specifier '%d'");
+    expect(pieces.join('')).toBe('5 and ');
+    expect(() => print('%d %y', javaInt(5))).toThrow("UnknownFormatConversionException: Conversion = 'y'");
+    expect(pieces).toEqual([]);
+    expect(() => print('%tY', javaInt(5))).toThrow("The date and time format %tY isn't supported in JavaTutor yet");
+  });
+
+  it('refuses the flags Java refuses, with its exceptions (#114)', () => {
+    const refused = (fmt: string, message: string) => expect(() => javaFormat(fmt, [javaInt(5)], H), fmt).toThrow(message);
+    refused('%05s', 'FormatFlagsConversionMismatchException: Conversion = s, Flags = 0');
+    refused('%+,b', 'FormatFlagsConversionMismatchException: Conversion = b, Flags = +,');
+    refused('%-d', 'MissingFormatWidthException: %-d');
+    refused('%-05X', "IllegalFormatFlagsException: Flags = '-^0'");
+    refused('%--5d', "DuplicateFormatFlagsException: Flags = '-'");
+    refused('%5n', 'IllegalFormatWidthException: 5');
+    refused('%0$d', 'IllegalFormatArgumentIndexException: Illegal format argument index = 0');
+    expect(javaFormat('%#x %<#o %<5d|%-5%|', [javaInt(9)], H)).toBe('0x9 011     9|%    |');
+  });
+
   it('renders %s with the given stringify, and takes an Object[] as the arguments', () => {
-    expect(javaFormat('p=%s', [javaInt(1)], H, () => '(1, 2)')).toBe('p=(1, 2)');
+    expect(javaFormat('p=%s', [javaInt(1)], H, { stringify: () => '(1, 2)' })).toBe('p=(1, 2)');
     expect(javaFormat('%S|%.2s', [javaString('hi'), javaString('hello')], H)).toBe('HI|he');
-    expect(javaFormat('%h', [javaString('hi')], H)).toBe('d01');
+    expect(javaFormat('%h', [javaString('hi')], H, { hashCode: () => 0xd01 })).toBe('d01');
+    expect(() => javaFormat('%d', [javaString('hi')], H, { className: () => 'Main$Point' })).toThrow('IllegalFormatConversionException: d != Main$Point');
     const ctx = makeCtx();
     const objects = arrRef(ctx, [javaString('a'), javaInt(7)]);
     expect(javaFormat('%s %d %1$s', [objects], ctx.heap)).toBe('a 7 a');

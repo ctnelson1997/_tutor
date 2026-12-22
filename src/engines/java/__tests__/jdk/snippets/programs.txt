@@ -273,7 +273,7 @@ LongFunction<String> f = Long::toString; System.out.println(f.apply(5L));
 throw new AssertionError("msg");
 System.out.println(Stream.of(new Circle(1), new Sq(2)).mapToDouble(Shape::area).sum()); ## interface Shape { double area(); } record Circle(double r) implements Shape { public double area() { return 3 * r * r; } } record Sq(double s) implements Shape { public double area() { return s * s; } }
 SortedSet<Integer> h = new TreeSet<>(List.of(5, 1, 9)).headSet(6); System.out.println(h);
-[#114] System.out.println(String.format("%5.0b|", true));
+System.out.println(String.format("%5.0b|", true));
 throw null;
 do { break; } while (true); System.out.println(1);
 try { } finally { }
@@ -288,7 +288,7 @@ int x = 1;;
 int back = 0; long last = System.nanoTime(); for (int i = 0; i < 200; i++) { long now = System.nanoTime(); if (now < last) back++; last = now; } System.out.println(back);
 [#117] System.out.println("aaa".replaceAll("b", "$1") + " " + "aba".replaceFirst("c", "$"));
 [#117] try { new TreeMap<String, Integer>().put(null, 2); } catch (NullPointerException e) { System.out.println(e.getMessage()); }
-[#114] System.out.println(String.format("%#.0e", 100.0));
+System.out.println(String.format("%#.0e", 100.0));
 [#117] System.out.println("".replace("", "-") + " " + "ab".replace("", "-"));
 List<? extends Number> l = List.of(1, 2.5); System.out.println(l.get(0).intValue() + l.get(1).doubleValue());
 var l = List.of(1, 2.5, 3L); double t = 0; for (Number n : l) t += n.doubleValue(); System.out.println(t);
@@ -452,3 +452,10 @@ Predicate<Integer> p = (var x) -> x > 2; BiFunction<Integer, Integer, Integer> m
 List<String> l = new ArrayList<>(List.of("b", "a")); l.sort((String a, String b) -> a.compareTo(b)); System.out.println(l); l.forEach((String x) -> System.out.println(x)); l.stream().map((String x) -> x.length()).forEach(System.out::println);
 String s = call(() -> new java.io.IOException("x")); ## static <X extends Throwable> String call(Supplier<X> s) throws X { throw s.get(); }
 String s = call(() -> new IllegalStateException("x")); ## static <X extends Throwable> String call(Supplier<X> s) throws X { throw s.get(); }
+String[] f = {"%", "a%", "%5", "%-", "%-5", "%.", "%.f", "%.3", "%y", "% ", "% d", "%5.", "%0$s", "%1$", "%1$1$s", "%-0", "%--5d", "%00005d", "%5%", "%-5%|", "%%%", "%5n", "%-n", "%.2n", "%.2%", "%+%", "%-%", "%<s", "%s%<s", "%2$s", "%2$s%s", "%99999999999d", "%.99999999999f", "%1.1.1f", "%d%", "%é", "%i", "%l", "%ld", "%5 d", "%#s", "%#b", "%#h", "%#c", "%#d", "%#x", "%#o", "%#08x", "%#X", "%#f", "%#.0f", "%#g", "%(x", "%+x", "% o", "%+ d", "%-05d", "%-05x", "%05c", "%,c", "%,x", "%,e", "%(e", "%(.2e", "%A", "%a", "%.3a", "%S", "%C", "%D", "%F", "%G", "%H", "%N", "%5%%d", "%d%y", "%10$d", "%1$d%d%2$d%d", "%-1$5d", "%1$-5d|", "%5$", "%$d", "%s$", "%05", "%0", "%0d", "%<d", "%-<5d|", "%1$<d"}; for (String s : f) { for (Object o : new Object[]{5}) try { System.out.println(s + " -> " + String.format(s, o)); } catch (RuntimeException e) { System.out.println(s + " -> " + e); } }
+Object[] v = {5, -5, 0, 'c', "str", 2.5, -2.5, 0.0, -0.0, true, null, 5L, (byte) -3, (short) -7, 1.5f, Double.NaN, 1.0 / 0, -1.0 / 0, 1e20, 1234567.891, 128512, -1}; String[] f = {"%08.2f", "%+d", "% d", "%(d", "%(,.2f", "% .1f", "%+f", "%+e", "%E", "%010d", "%(010d", "%.2s", "%.2b", "%b", "%8.1b|", "%-8b|", "%c", "%5c", "%-5c|", "%x", "%X", "%o", "%#x", "%#o", "%#010x", "%010X", "%h", "%.1h", "%H", "%g", "%.3g", "%,d", "%,015d", "%#.0f", "%#.0e", "%.0e", "%.0g", "%a", "%015a", "%+a", "%A", "%020f", "%-20f|", "%S", "%.0s|", "%G", "%(g", "%0(9.1f", "%,.0f"}; for (String s : f) { StringBuilder b = new StringBuilder(s + ":"); for (Object o : v) { try { b.append(" ").append(String.format(s, o)); } catch (RuntimeException e) { b.append(" ").append(e.getClass().getSimpleName()).append(e.getMessage()); } } System.out.println(b); }
+System.out.printf("%d and %d%n", 5); 
+try { System.out.printf("a %d b %s c %d", 5, "x", "y"); } catch (RuntimeException e) { System.out.println(" " + e); } try { System.out.printf("a %d %y", 5); } catch (RuntimeException e) { System.out.println(e); } try { System.out.printf((String) null); } catch (RuntimeException e) { System.out.println(e); } System.out.printf("%s %s%n", (Object[]) new String[]{"a", "b"}); System.out.printf("none%n"); System.out.printf("%s%n", (Object) null); System.err.printf("e %d", 5);
+System.out.println(String.format("%d", new int[]{1}.length) + String.format("%s", (Object) null) + String.format("%5s|%-5s|%5.1s|", "ab", "cd", "ef") + "%d items".formatted(5) + String.format("%s", List.of(1, 2)) + String.format("%d%%", 50)); int[] a = {1}; try { String.format("%d", a); } catch (RuntimeException e) { System.out.println(e); } try { String.format("%f", new Main()); } catch (RuntimeException e) { System.out.println(e); }
+System.out.println(String.format("%h %h %h %h", "ab", 5L, 'c', List.of(1)) + String.format("%h %h", 2.5, true) + String.format("%s %S", 'c', 'c') + String.format("%c %C", 97, 'b') + String.format("%b", "false"));
+double[] v = {1.0, 2.5, 0.1, 1.96875, 1.9999999, 100.7, 1e-310, 4.9e-324, 0.0, 1e300, -3.7}; for (String s : new String[]{"%.0a", "%.1a", "%.2a", "%.5a", "%.12a", "%.13a", "%.20a", "%012.1a", "%#.0a", "%#a", "%+.3A"}) { StringBuilder b = new StringBuilder(s); for (double d : v) b.append(" ").append(String.format(s, d)); System.out.println(b); } for (String s : new String[]{"%,a", "%(a", "% a", "%0a", "%-a", "%-20a|"}) try { System.out.println(String.format(s, 2.5)); } catch (RuntimeException e) { System.out.println(e); }

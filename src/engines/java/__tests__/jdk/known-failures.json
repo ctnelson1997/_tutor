@@ -6,12 +6,6 @@
     "See the details of any case with: npx tsx scripts/java-diff.ts <case id>"
   ],
   "output": {
-    "extra/format-flag-checks": {
-      "issues": [
-        114
-      ],
-      "reason": "String.format accepts flags Java refuses, and ignores %b's precision"
-    },
     "extra/regex-code-points": {
       "issues": [
         117

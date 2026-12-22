@@ -46,6 +46,8 @@ export interface StdlibContext {
    * (for %s and String.valueOf). Without it, the library's rendering is used.
    */
   stringify?(value: JavaValue): string;
+  /** The class of a value as getClass().getName() gives it: `java.lang.Integer`, `Main$Point`, `[I`. */
+  className?(value: JavaValue): string;
   /**
    * Which functional interface's method a program's function value has
    * (#16): its name and arity (a lambda's interface method, or the one a

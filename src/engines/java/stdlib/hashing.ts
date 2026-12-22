@@ -25,6 +25,7 @@ import { type JavaValue, type HashTable, isBuiltinObject, javaValueToNumber, ide
 import type { StdlibContext } from './context';
 import { stringHashCode, boxedHashCode } from './strings';
 import { collectionKind, valuesEqual } from './util';
+import type { FormatHooks } from './format';
 
 /** System.identityHashCode, matching the hex an object's toString() prints. */
 export function identityHashCode(heapId: string): number {
@@ -177,4 +178,9 @@ export function presize(table: HashTable, arrays: JavaValue[][], count: number, 
     return;
   }
   while (count > threshold(table.capacity) && table.capacity < MAXIMUM_CAPACITY) resize(table, arrays, bucketOrder);
+}
+
+/** What String.format needs to know of the program's values. */
+export function formatHooks(ctx: StdlibContext): FormatHooks {
+  return { stringify: ctx.stringify, hashCode: v => hashCodeOf(v, ctx), className: ctx.className };
 }

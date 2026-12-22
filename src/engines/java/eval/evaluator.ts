@@ -64,7 +64,7 @@ import {
   StdlibThrow,
   callStaticMethod,
   getStaticField,
-  javaFormat,
+  formatPieces,
   newBuiltin,
   callInstanceMethod,
   forEachIterator,
@@ -85,6 +85,7 @@ import {
   isBoxedInstanceOf,
   identityHashCode,
   hashCodeOf,
+  formatHooks,
   valuesEqual,
 } from '../stdlib';
 import { javaToRuntime, HeapDrawing } from './display';
@@ -454,6 +455,7 @@ export class Evaluator {
       invokeUserMethod: (ref, name, args) => this.invokeUser(ref, name, args),
       binaryName: className => this.binaryName(className),
       stringify: value => this.stringify(value),
+      className: value => this.runtimeClassName(value),
       functionShape: value => this.functionShape(value),
       storeCheck: (value, elementType) => this.unstorable(value, elementType),
     };
@@ -2803,8 +2805,10 @@ export class Evaluator {
       case 'printf': case 'format': {
         // printf(Locale, …) formats as the US does (#71).
         if (args[0]?.kind === 'objectRef' && args[0].className === 'Locale') args = args.slice(1);
-        const fmt = args.length > 0 ? javaValueToString(args[0], this.heap) : '';
-        write(this.stdlib(line, () => javaFormat(fmt, args.slice(1), this.heap, v => this.stringify(v)), false));
+        if (args[0].kind === 'null') throw nullPointer('Cannot invoke "String.length()" because "s" is null', line);
+        const fmt = javaValueToString(args[0], this.heap);
+        // Each piece is printed as it is made, so what comes before a bad argument shows (#114).
+        this.stdlib(line, () => { for (const piece of formatPieces(fmt, args.slice(1), this.heap, formatHooks(this.ctx))) write(piece); }, false);
         return javaNull();
       }
       case 'flush': return javaNull();
