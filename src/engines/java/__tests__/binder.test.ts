@@ -414,7 +414,11 @@ const EXPECTED_DYNAMIC = /\.(stream|forEach|computeIfAbsent|merge|filter|map|map
 describe('the corpus', () => {
   const cases = corpus();
 
-  it.each(cases)('%s binds as javac would', (id, source) => {
+  // Known failures (known-failures.json) that are the binder's: valid programs it rejects, or a method the stubs lack.
+  const BINDER_ISSUES = [103, 108, 109, 112];
+  const waits = ([id]: [string, string]) => !id.startsWith('compile-errors/') && BINDER_ISSUES.includes(known.output[id]?.issues[0]);
+
+  const bindsAsJavac = (id: string, source: string) => {
     const { diagnostics } = bind(source);
     const issues = known.output[id]?.issues ?? [];
     const errors = diagnostics.filter(d => d.kind === 'error').map(d => d.message.split('\n')[0]);
@@ -427,7 +431,9 @@ describe('the corpus', () => {
     // A declaration JavaTutor rejects is one whose case waits on inheritance or enums/records (#15, #16).
     if (unsupported.length) expect(issues.some(i => i === 15 || i === 16)).toBe(true);
     for (const call of dynamicCalls(bind(source).program)) expect(call).toMatch(EXPECTED_DYNAMIC);
-  });
+  };
+  it.each(cases.filter(c => !waits(c)))('%s binds as javac would', bindsAsJavac);
+  it.fails.each(cases.filter(waits))('%s binds as javac would (a known failure)', bindsAsJavac);
 
   it('reports javac\'s error for the compile-error cases that need only types', () => {
     const errors = (id: string) => bind(cases.find(([c]) => c === id)![1]).diagnostics.map(d => d.message.split('\n')[0]);

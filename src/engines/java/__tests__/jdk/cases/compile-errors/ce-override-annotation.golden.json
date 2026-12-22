@@ -1,0 +1,8 @@
+{
+  "stdout": "",
+  "stderr": "Main.java:7: error: method does not override or implement a method from a supertype\n        @Override\n        ^\nMain.java:10: error: method does not override or implement a method from a supertype\n        @Override\n        ^\n2 errors\nerror: compilation failed\n",
+  "exitCode": 1,
+  "exception": null,
+  "compileError": "Main.java:7: error: method does not override or implement a method from a supertype\n        @Override\n        ^\nMain.java:10: error: method does not override or implement a method from a supertype\n        @Override\n        ^\n2 errors",
+  "sourceSha256": "9b8022e03c588f1b69bad0d3f9a27320114803b13b7855d46d21319d5fd18c2f"
+}

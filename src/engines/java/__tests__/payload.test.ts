@@ -41,6 +41,20 @@ describe('snapshot payload', () => {
     expect(snapshots.at(-1)!.stdout[0]).toBe(snapshots[10].stdout[0]);
   });
 
+  // The sieve to 10,000 posts 173 MB and takes seconds a step to draw; to 100,000 it loses every step.
+  it.fails('draws the first elements of a big array or list, not all of them (#106)', () => {
+    const last = run(`import java.util.*;
+public class Main {
+  public static void main(String[] args) {
+    boolean[] composite = new boolean[1000];
+    List<Integer> squares = new ArrayList<>();
+    for (int i = 0; i < 300; i++) squares.add(i * i);
+  }
+}`).at(-1)!;
+    expect(last.heap).toHaveLength(2);
+    for (const object of last.heap) expect(object.properties.length).toBeLessThanOrEqual(101);
+  });
+
   it('keeps 1,000 small objects in a list under 15 MB', HEAVY, () => {
     expect(serialize(run(HEAVY_PROGRAMS['1,000 small objects in an ArrayList'])).length).toBeLessThan(15 * MB);
   });

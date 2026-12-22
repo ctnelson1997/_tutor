@@ -1,10 +1,101 @@
 {
   "$comment": [
-    "Checks in jdk-differential.test.ts that fail today, each tied to the roadmap issue (#3) that should fix it.",
+    "Checks in jdk-differential.test.ts that fail today, each tied to the issue that should fix it (the roadmap #3, the bug hunt #102).",
     "Listed checks run as it.fails(): the suite stays green, and turns red when a fix makes one pass. Delete the entry then.",
     "\"issues\": what the failure is waiting on, main issue first. \"reason\": the symptom, in a few words.",
     "See the details of any case with: npx tsx scripts/java-diff.ts <case id>"
   ],
-  "output": {},
+  "output": {
+    "compile-errors/ce-misspelled-class-new": {
+      "issues": [
+        109
+      ],
+      "reason": "`new dog()` runs until it is reached, then says the class isn't supported, instead of javac's cannot find symbol"
+    },
+    "compile-errors/ce-override-annotation": {
+      "issues": [
+        111
+      ],
+      "reason": "@Override isn't checked, so a misspelled override and an overload are accepted"
+    },
+    "compile-errors/ce-private-access": {
+      "issues": [
+        110
+      ],
+      "reason": "private members of another class are accessible"
+    },
+    "extra/format-flag-checks": {
+      "issues": [
+        114
+      ],
+      "reason": "String.format accepts flags Java refuses, and ignores %b's precision"
+    },
+    "extra/generic-target-typing": {
+      "issues": [
+        103
+      ],
+      "reason": "valid generic calls rejected: the target type and shared interfaces don't take part in inference"
+    },
+    "extra/library-constructors": {
+      "issues": [
+        109
+      ],
+      "reason": "constructors and functional interfaces the JDK has are rejected as compile errors"
+    },
+    "extra/map-growth-on-merge": {
+      "issues": [
+        134
+      ],
+      "reason": "merge and compute on a key already there don't grow a table over its threshold, so the order differs"
+    },
+    "extra/methodref-primitive-parameter": {
+      "issues": [
+        112
+      ],
+      "reason": "mapToObj(Integer::toString) rejected as ambiguous"
+    },
+    "extra/output-after-last-step": {
+      "issues": [
+        105
+      ],
+      "reason": "what the finally block prints after the last step is lost"
+    },
+    "extra/output-then-exit": {
+      "issues": [
+        105
+      ],
+      "reason": "println and System.exit on one line: the output is lost"
+    },
+    "extra/priorityqueue-remove-if": {
+      "issues": [
+        104
+      ],
+      "reason": "removeIf removes the wrong elements of a PriorityQueue, and other collections test every element first"
+    },
+    "extra/regex-code-points": {
+      "issues": [
+        117
+      ],
+      "reason": "regexes split surrogate pairs, $ misses a final line break, quantified anchors are refused"
+    },
+    "extra/scanner-retry-after-mismatch": {
+      "issues": [
+        107
+      ],
+      "reason": "a failed nextInt() leaves the whitespace before the token"
+    },
+    "extra/stream-peek-skipped": {
+      "issues": [
+        115
+      ],
+      "reason": "count() runs peek, and sorted() collects sorted elements"
+    },
+    "extra/string-lines-printed": {
+      "issues": [
+        108
+      ],
+      "reason": "println(text.lines().toList()) picks println(boolean)"
+    }
+  },
   "invariants": {}
 }

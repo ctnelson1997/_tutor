@@ -1,0 +1,8 @@
+{
+  "stdout": "[a, b] [1, 2] {depth=1, width=2} Optional[s] [[1, a], [b]]\n7.0 9.0 3.0\n23.0\n1.0 3.0\n2.0\n7.0\n2\n",
+  "stderr": "",
+  "exitCode": 0,
+  "exception": null,
+  "compileError": null,
+  "sourceSha256": "7108407353605ea9287b170fbaf36e4acd5585a6f160fa4c141b021be67b6933"
+}

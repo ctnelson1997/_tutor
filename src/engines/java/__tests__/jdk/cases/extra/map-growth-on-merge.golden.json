@@ -1,0 +1,8 @@
+{
+  "stdout": "13 {over=1, the=2, quick=1, fast=1, lazy=1, seven=1, jumps=1, box=1, while=1, brown=1, dog=1, fox=1, wizards=1}\n13 {over=1, quick=1, lazy=1, seven=1, jumps=1, box=1, while=1, brown=1, fox=1, the=3, fast=1, dog=1, wizards=1}\n{over=4, the=3, quick=5, fast=4, lazy=4, seven=5, jumps=5, box=3, while=5, brown=5, dog=3, fox=103, wizards=7}\n{over=4, quick=5, lazy=4, seven=5, jumps=5, box=3, while=5, brown=5, fox=203, the=3, fast=4, dog=3, wizards=7}\n",
+  "stderr": "",
+  "exitCode": 0,
+  "exception": null,
+  "compileError": null,
+  "sourceSha256": "f4f7b7c90a4904ac8a5e84e1b6d9598a8c6ca449effd9f3733c85da61f9f6132"
+}

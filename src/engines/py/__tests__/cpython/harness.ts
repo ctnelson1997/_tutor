@@ -409,6 +409,17 @@ function handsBackValue(e: GoldenEvent): boolean {
   return e.event === 'return' && !e.unwinding && e.stack.length > 1 && !e.classBody && !(e.awaiting && e.yield);
 }
 
+/**
+ * Whether an event can be an iteration of a comprehension with these
+ * variables: inlined in a function, it has one of them. A comprehension with
+ * a line of its own has a line event before its first iteration too, which
+ * PyTutor gives no step (#80, #132). A module's events hide its variables.
+ */
+function hasComprehensionVariable(e: GoldenEvent, names: string[]): boolean {
+  const locals = Object.keys(e.locals ?? {});
+  return e.stack[e.stack.length - 1] === '<module>' || locals.some(name => name.startsWith('!') || names.includes(name));
+}
+
 interface StepComparison {
   steps: string[];
   variables: string[];
@@ -504,6 +515,7 @@ function compareSteps(c: PyCase, golden: PyGolden, reply: WorkerMessage): StepCo
       if (raises && !raises.startsWith(e.exc!)) continue;
       if (!!handedBack !== handsBackValue(e)) continue;
       if (handedBack && (handedBack === 'yield ↵') !== !!e.yield) continue;
+      if (inComprehension && !hasComprehensionVariable(e, top.variables.map(v => v.name))) continue;
       if (e.line === s.line && e.stack.length === names.length && e.stack.every((n, q) => n === names[q])) { found = k; break; }
     }
     if (found < 0) {

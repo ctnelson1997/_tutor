@@ -1,0 +1,8 @@
+{
+  "stdout": "4\n4;9;2;7;3\n3\n1;2;3;[1, 2, 3]\n",
+  "stderr": "",
+  "exitCode": 0,
+  "exception": null,
+  "compileError": null,
+  "sourceSha256": "a3d4791b99ba1234acc88fd58d1fe09580e782d6e25ba9d9f0b2f15595ffaa91"
+}

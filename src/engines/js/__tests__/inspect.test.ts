@@ -96,13 +96,26 @@ const VALUES = [
   '(() => { const e = new AggregateError(["a", "b"], "All promises were rejected"); e.stack = "AggregateError: All promises were rejected"; return e; })()',
 ];
 
+/**
+ * Since 24.22 Node also writes the tag of a Map or Set subclass whose name
+ * contains it (`CountingMap(0) [Map] {}`); the console follows 24.21, as the
+ * goldens do, so on a newer Node there is nothing to compare those with (#132).
+ */
+const NODE_TAGS_SUBCLASSES = util.inspect(new (class CountingMap extends Map {})()) !== 'CountingMap(0) {}';
+const TAGGED_SINCE_24_22 = /CountingMap|SetOfThings/;
+
 describe('__inspect__ matches util.inspect', () => {
   for (const expr of VALUES) {
-    it(expr.length > 70 ? expr.slice(0, 70) + '…' : expr, () => {
+    it.skipIf(NODE_TAGS_SUBCLASSES && TAGGED_SINCE_24_22.test(expr))(expr.length > 70 ? expr.slice(0, 70) + '…' : expr, () => {
       const { mine, node } = both(expr);
       expect(mine).toBe(withoutStackFrames(node.split('\n')).join('\n'));
     });
   }
+
+  it.fails.each(['new Map([["a", 1], ["b", 2]]).entries()', 'new Map([["a", 1]]).keys()', 'new Map([["a", 1]]).values()', 'new Set([1, 2])[Symbol.iterator]()'])("lists what an iterator has left: %s (#121)", (expr) => {
+    const { mine, node } = both(expr);
+    expect(mine).toBe(node);
+  });
 
   it('takes options as util.inspect does (depth, showHidden, breakLength, maxArrayLength)', () => {
     const v = '({ a: { b: { c: { d: [1, 2, 3, 4] } } }, list: [1, 2, 3] })';
