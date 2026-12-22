@@ -5,13 +5,6 @@
     "\"issues\": what the failure is waiting on, main issue first. \"reason\": the symptom, in a few words.",
     "See the details of any case with: npx tsx scripts/java-diff.ts <case id>"
   ],
-  "output": {
-    "extra/regex-code-points": {
-      "issues": [
-        117
-      ],
-      "reason": "regexes split surrogate pairs, $ misses a final line break, quantified anchors are refused"
-    }
-  },
+  "output": {},
   "invariants": {}
 }

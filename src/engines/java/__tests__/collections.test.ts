@@ -333,14 +333,43 @@ describe('views', () => {
   });
 });
 
-describe('copies that stand in for views', () => {
-  it('refuse changes as an error, since a change would not reach the original', () => {
-    const result = run(program(`TreeMap<Integer, String> tm = new TreeMap<>(Map.of(1, "a", 2, "b"));
+describe('views of a TreeSet and a TreeMap (#117)', () => {
+  it('show what the tree has now, and are drawn so', () => {
+    const { snapshots } = runClean(program(`TreeSet<Integer> t = new TreeSet<>(List.of(5, 1, 9));
+    SortedSet<Integer> h = t.headSet(6);
+    NavigableSet<Integer> d = t.descendingSet();
+    t.add(3);
+    h.remove(5);
+    int done = 0;`));
+    const drawn = (name: string) => snapshots.map(s => {
+      const v = s.callStack[0].variables.find(x => x.name === name)?.value;
+      return v?.type === 'ref' ? s.heap.find(o => o.id === v.heapId)!.properties.map(p => (p.value as { value: unknown }).value).join() : '';
+    }).filter((text, i, all) => text && text !== all[i - 1]);
+    expect(drawn('h')).toEqual(['1,5', '1,3,5', '1,3']);
+    expect(drawn('d')).toEqual(['9,5,1', '9,5,3,1', '9,3,1']);
+  });
+
+  it("don't ask the program's comparator while a step is drawn", () => {
+    const { stdout } = runClean(program(`TreeSet<String> t = new TreeSet<>((a, b) -> { System.out.print("."); return a.compareTo(b); });
+    t.addAll(List.of("a", "c"));
+    SortedSet<String> h = t.headSet("d");
+    System.out.println();
+    t.add("b");
+    System.out.println();
+    int steps = 0;
+    steps++;
+    System.out.println(steps);
+    System.out.println(h.size());`));
+    expect(stdout.slice(1)).toEqual(['..', '1', expect.stringMatching(/^\.+3$/)]);
+  });
+
+  it('refuse a key outside their bounds', () => {
+    const { stdout } = runClean(program(`TreeMap<Integer, String> tm = new TreeMap<>(Map.of(1, "a", 2, "b"));
     SortedMap<Integer, String> head = tm.headMap(2);
-    System.out.println(head);
-    head.put(0, "z");`));
-    expect(result.stdout).toEqual(['{1=a}']);
-    expect(result.error).toBe("Line 8: Changing the result of headMap() isn't supported in JavaTutor yet, since it is a copy here, not a view");
+    head.put(0, "z");
+    System.out.println(tm);
+    try { head.put(2, "y"); } catch (IllegalArgumentException e) { System.out.println(e.getMessage()); }`));
+    expect(stdout).toEqual(['{0=z, 1=a, 2=b}', 'key out of range']);
   });
 });
 

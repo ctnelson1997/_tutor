@@ -563,6 +563,9 @@ public class Vector<E> implements List<E> {
   public E lastElement();
   public void addElement(E e);
   public void insertElementAt(E e, int index);
+  public int capacity();
+  public void ensureCapacity(int minCapacity);
+  public void trimToSize();
   public void removeElementAt(int index);
   public void setElementAt(E e, int index);
   public void removeAllElements();

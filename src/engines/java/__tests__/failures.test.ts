@@ -208,11 +208,11 @@ describe('errors from the engine', () => {
     const source = `public class Main {
   public static void main(String[] args) {
     System.out.println("ok");
-    boolean b = "aaa".matches("a++");
+    boolean b = "aaa".matches("\\\\Ga");
   }
 }`;
     const { snapshots, error } = result(runJava(source));
-    expect(error).toEqual({ kind: 'error', message: "Regular expressions with possessive quantifiers (a*+) aren't supported in JavaTutor yet", line: 4 });
+    expect(error).toEqual({ kind: 'error', message: "Regular expressions with \\G aren't supported in JavaTutor yet", line: 4 });
     expect(snapshots[snapshots.length - 1].stdout).toEqual(['ok']);
   });
 

@@ -130,8 +130,32 @@ export interface LibraryState {
    * changing it is an error, since the change wouldn't reach the original.
    */
   snapshotOf?: string;
+  /** A headSet(), descendingMap(), … of a TreeSet or TreeMap (#117): what it shows of which tree. */
+  view?: TreeView;
+  /** Bring what such a view (or its keySet(), values() or entrySet()) shows up to date with its tree, before it is read. */
+  settle?: () => void;
+  /** The length of a Vector's array, which its messages name. */
+  capacity?: number;
+  /** Whose words an immutable list's index errors have: List.of's unless given. */
+  listOf?: 'emptyList' | 'singletonList' | 'nCopies' | 'toList';
   /** An Iterator's position, see stdlib/iteration.ts. */
   iteration?: IterationState;
+}
+
+/**
+ * A view of a sorted tree: its elements between two bounds (in the tree's
+ * order; none is the tree's end), or all of them `reversed`. It has arrays of
+ * its own, filled again from the tree whenever that changed since `seen` (its
+ * modification count); `start` and `end` are the tree's indices they are from.
+ */
+export interface TreeView {
+  tree: JavaObjectRef;
+  from?: { key: JavaValue; inclusive: boolean };
+  to?: { key: JavaValue; inclusive: boolean };
+  reversed?: boolean;
+  start: number;
+  end: number;
+  seen?: number;
 }
 
 /**
@@ -192,6 +216,7 @@ function unmodifiableTarget(obj: JavaObject, heap: Map<string, JavaHeapEntry>): 
  * view, its range of the parent list (a copy). Undefined for anything else.
  */
 export function collectionElements(obj: JavaObject, heap: Map<string, JavaHeapEntry>): JavaValue[] | undefined {
+  obj.state?.settle?.();
   const reversed = reversedTarget(obj, heap);
   if (reversed) return collectionElements(reversed, heap)?.slice().reverse();
   const data = obj.fields.get('__data__');
@@ -220,6 +245,7 @@ function reversedTarget(obj: JavaObject, heap: Map<string, JavaHeapEntry>): Java
 
 /** A library map's keys and values, in iteration order (its `__keys__` and `__values__` arrays, or an unmodifiable view's map's, or a reversed() view's map's backwards). */
 export function mapContents(obj: JavaObject, heap: Map<string, JavaHeapEntry>): { keys: JavaValue[]; values: JavaValue[] } | undefined {
+  obj.state?.settle?.();
   const reversed = reversedTarget(obj, heap);
   if (reversed) {
     const contents = mapContents(reversed, heap);

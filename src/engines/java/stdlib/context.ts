@@ -46,6 +46,8 @@ export interface StdlibContext {
    * (for %s and String.valueOf). Without it, the library's rendering is used.
    */
   stringify?(value: JavaValue): string;
+  /** A step is being drawn: the program's code (a comparator) can't be asked anything. */
+  drawing?: boolean;
   /** The class of a value as getClass().getName() gives it: `java.lang.Integer`, `Main$Point`, `[I`. */
   className?(value: JavaValue): string;
   /**

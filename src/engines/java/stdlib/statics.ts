@@ -107,6 +107,7 @@ import {
   fixedSizeList,
   unmodifiableView,
   rewriteList,
+  swapElements,
 } from './collections';
 
 /** A numeric argument's type, or int for anything else (javac rejects that). */
@@ -860,16 +861,7 @@ function collectionsMethod(method: string, args: JavaValue[], ctx: StdlibContext
         return els;
       });
       return javaNull();
-    case 'swap':
-      rewriteList(args[0], ctx, els => {
-        const i = index(args[1]), j = index(args[2]);
-        for (const k of [i, j]) {
-          if (k < 0 || k >= els.length) throw new StdlibError(`IndexOutOfBoundsException: Index ${k} out of bounds for length ${els.length}`);
-        }
-        [els[i], els[j]] = [els[j], els[i]];
-        return els;
-      });
-      return javaNull();
+    case 'swap': swapElements(args[0], index(args[1]), index(args[2]), ctx); return javaNull();
     case 'fill':
       rewriteList(args[0], ctx, els => els.map(() => args[1]));
       return javaNull();
@@ -896,12 +888,12 @@ function collectionsMethod(method: string, args: JavaValue[], ctx: StdlibContext
     case 'nCopies': {
       const n = index(args[0]);
       if (n < 0) throw new StdlibError(`IllegalArgumentException: List length = ${n}`);
-      return immutableList(Array.from({ length: n }, () => args[1]), ctx);
+      return immutableList(Array.from({ length: n }, () => args[1]), ctx, 'nCopies');
     }
-    case 'emptyList': return immutableList([], ctx);
+    case 'emptyList': return immutableList([], ctx, 'emptyList');
     case 'emptySet': return immutableSet([], false, ctx);
     case 'emptyMap': return immutableMap([], [], false, ctx);
-    case 'singletonList': return immutableList([args[0]], ctx);
+    case 'singletonList': return immutableList([args[0]], ctx, 'singletonList');
     case 'singleton': return immutableSet([args[0]], false, ctx);
     case 'singletonMap': return immutableMap([args[0]], [args[1]], false, ctx);
     case 'binarySearch': return binarySearch(listArg(args[0], ctx), args[1], args[2], ctx);

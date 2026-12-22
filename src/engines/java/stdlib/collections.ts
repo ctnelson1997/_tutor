@@ -37,6 +37,8 @@ import {
   type JavaObjectRef,
   type IterationState,
   type HashTable,
+  type LibraryState,
+  type TreeView,
   isJavaArray,
   collectionElements,
   mapContents,
@@ -146,7 +148,10 @@ function elements(c: Coll): JavaValue[] {
 }
 
 /** The `__data__` array of a collection that has one, to change it. */
-const data = (c: Coll) => backingArray(c.ref, c.ctx)!.elements;
+function data(c: Coll): JavaValue[] {
+  c.obj.state?.settle?.();
+  return backingArray(c.ref, c.ctx)!.elements;
+}
 
 const sizeOf = (c: Coll) => (c.cls === 'SubList' ? listSize(c) : elements(c).length);
 
@@ -193,7 +198,9 @@ export function newBuiltin(className: string, args: JavaValue[], ctx: StdlibCont
     const source = collOf(args[0], ctx);
     const items = source ? elements(source).slice() : [];
     if (className === 'ArrayDeque' && items.some(e => e.kind === 'null')) throw nullPointer();
-    return allocCollection(className, items, 'Object', ctx);
+    const list = allocCollection(className, items, 'Object', ctx);
+    if (className === 'Vector' && args.length) stateOf(collOf(list, ctx)!.obj).capacity = source ? items.length : javaValueToNumber(args[0]);
+    return list;
   }
   if (SET_LIKE.has(className)) {
     if (args[0]?.kind === 'null') throw nullPointer();
@@ -236,10 +243,10 @@ export function newBuiltin(className: string, args: JavaValue[], ctx: StdlibCont
   return undefined;
 }
 
-/** An immutable list (List.of, List.copyOf, Collections.emptyList, nCopies, singletonList). */
-export function immutableList(items: JavaValue[], ctx: StdlibContext): JavaValue {
+/** An immutable list: List.of, List.copyOf and a stream's toList(), or the `listOf` of Collections, whose index errors differ. */
+export function immutableList(items: JavaValue[], ctx: StdlibContext, listOf?: LibraryState['listOf']): JavaValue {
   const list = allocCollection('ArrayList', items, 'Object', ctx);
-  stateOf(collOf(list, ctx)!.obj).restriction = 'immutable';
+  Object.assign(stateOf(collOf(list, ctx)!.obj), { restriction: 'immutable', listOf });
   return list;
 }
 
@@ -415,6 +422,10 @@ function clearAll(c: Coll): void {
     return;
   }
   requireChangeable(c, data(c).length > 0);
+  if (c.obj.state?.view) {
+    for (let i = data(c).length - 1; i >= 0; i--) setRemoveAt(c, i);
+    return;
+  }
   data(c).length = 0;
   if (c.obj.state?.table) c.obj.state.table.hashes.length = 0; // a HashSet keeps its capacity
   modified(c.obj);
@@ -549,6 +560,7 @@ function listSet(c: Coll, i: number, v: JavaValue): void {
 }
 
 function listInsert(c: Coll, i: number, v: JavaValue): void {
+  if (c.cls === 'Vector' || c.cls === 'Stack') roomFor(c, data(c).length + 1);
   if (c.cls !== 'SubList') { data(c).splice(i, 0, v); modified(c.obj); return; }
   checkSubList(c);
   listInsert(parentOf(c), fieldInt(c.obj, '__offset__') + i, v);
@@ -563,15 +575,32 @@ function listRemoveAt(c: Coll, i: number): JavaValue {
   return removed;
 }
 
+/** A Vector's capacity once it holds `size` elements: it starts at 10 (or as asked), and doubles. */
+function roomFor(c: Coll, size: number): number {
+  const state = stateOf(c.obj);
+  let capacity = state.capacity ?? 10;
+  if (size > capacity) capacity = Math.max(2 * capacity, size);
+  return (state.capacity = capacity);
+}
+
 /** The exception for a bad index, with the message each class gives. */
 function indexError(c: Coll, i: number, n: number, adding: boolean): StdlibError {
   if (c.cls === 'LinkedList') return failure('IndexOutOfBoundsException', `Index: ${i}, Size: ${n}`);
   if (c.cls === 'Vector' || c.cls === 'Stack') {
-    return failure('ArrayIndexOutOfBoundsException', adding ? `${i} > ${n}` : i >= 0 ? `Array index out of range: ${i}` : `Index ${i} out of bounds for length ${n}`);
+    // A negative index gets as far as the array, whose length is the capacity.
+    return failure('ArrayIndexOutOfBoundsException', adding ? (i > n ? `${i} > ${n}` : `arraycopy: source index ${i} out of bounds for object array[${roomFor(c, n + 1)}]`)
+      : i >= 0 ? `Array index out of range: ${i}` : `Index ${i} out of bounds for length ${roomFor(c, n)}`);
   }
   if (adding) return failure('IndexOutOfBoundsException', `Index: ${i}, Size: ${n}`);
-  // Arrays.asList and List.of index their array directly.
-  const direct = c.obj.state?.restriction !== undefined && c.cls !== 'SubList';
+  const { restriction, listOf } = c.obj.state ?? {};
+  if (restriction === 'immutable' && c.cls !== 'SubList') {
+    if (listOf === 'emptyList') return failure('IndexOutOfBoundsException', `Index: ${i}`);
+    if (listOf === 'singletonList') return failure('IndexOutOfBoundsException', `Index: ${i}, Size: 1`);
+    // List.of keeps one or two elements in fields, more in an array.
+    if (!listOf && (n === 1 || n === 2)) return failure('IndexOutOfBoundsException', `Index: ${i} Size: ${n}`);
+  }
+  // Arrays.asList, a longer List.of and a stream's toList() index their array directly.
+  const direct = restriction !== undefined && c.cls !== 'SubList' && (!listOf || listOf === 'toList');
   return failure(direct ? 'ArrayIndexOutOfBoundsException' : 'IndexOutOfBoundsException', `Index ${i} out of bounds for length ${n}`);
 }
 
@@ -607,9 +636,17 @@ function listMethod(c: Coll, method: string, args: JavaValue[]): JavaValue | und
   const { ctx } = c;
   const index = (v: JavaValue) => javaValueToNumber(v) | 0;
   const checkIndex = (i: number) => { const n = listSize(c); if (i < 0 || i >= n) throw indexError(c, i, n, false); return i; };
+  /** As Vector's own methods, older than List's, check an index. */
+  const checkElement = (i: number, removing = false) => {
+    const n = listSize(c);
+    if (i >= n) throw failure('ArrayIndexOutOfBoundsException', `${i} >= ${n}`);
+    if (i < 0 && removing) throw failure('ArrayIndexOutOfBoundsException', `Array index out of range: ${i}`);
+    return checkIndex(i);
+  };
   const checkPosition = (i: number) => { const n = listSize(c); if (i < 0 || i > n) throw indexError(c, i, n, true); return i; };
   switch (method) {
-    case 'get': case 'elementAt': return listGet(c, checkIndex(index(args[0])));
+    case 'elementAt': return listGet(c, checkElement(index(args[0])));
+    case 'get': return listGet(c, checkIndex(index(args[0])));
     case 'set': {
       requireChangeable(c, false);
       const i = checkIndex(index(args[0]));
@@ -617,7 +654,7 @@ function listMethod(c: Coll, method: string, args: JavaValue[]): JavaValue | und
       listSet(c, i, args[1]);
       return old;
     }
-    case 'setElementAt': requireChangeable(c, false); listSet(c, checkIndex(index(args[1])), args[0]); return javaNull();
+    case 'setElementAt': requireChangeable(c, false); listSet(c, checkElement(index(args[1])), args[0]); return javaNull();
     case 'add': case 'addElement':
       requireChangeable(c, true);
       if (args.length === 2) { listInsert(c, checkPosition(index(args[0])), args[1]); return javaNull(); }
@@ -628,15 +665,18 @@ function listMethod(c: Coll, method: string, args: JavaValue[]): JavaValue | und
     case 'addLast': requireChangeable(c, true); listInsert(c, listSize(c), args[0]); return javaNull();
     case 'addAll': {
       requireChangeable(c, true);
-      const at = args.length === 2 ? checkPosition(index(args[0])) : listSize(c);
+      const vector = c.cls === 'Vector' || c.cls === 'Stack', first = index(args[0]);
+      if (args.length === 2 && vector && (first < 0 || first > listSize(c))) throw failure('ArrayIndexOutOfBoundsException', `Array index out of range: ${first}`);
+      const at = args.length === 2 ? checkPosition(first) : listSize(c);
       const items = elements(collArg(args[args.length - 1], ctx)).slice();
+      if (vector) roomFor(c, listSize(c) + items.length);
       items.forEach((e, k) => listInsert(c, at + k, e));
       return javaBool(items.length > 0);
     }
     case 'remove': case 'removeElementAt': case 'removeElement':
       if (method === 'removeElementAt' || (method === 'remove' && isIndexArgument(args[0]))) {
         requireChangeable(c, true);
-        const removed = listRemoveAt(c, checkIndex(index(args[0])));
+        const removed = listRemoveAt(c, method === 'remove' ? checkIndex(index(args[0])) : checkElement(index(args[0]), true));
         return method === 'remove' ? removed : javaNull();
       } else {
         const i = indexOfValue(elements(c), args[0], ctx);
@@ -671,10 +711,23 @@ function listMethod(c: Coll, method: string, args: JavaValue[]): JavaValue | und
       return newSubList(c, from, to);
     }
     case 'sort': requireChangeable(c, false); sortList(c, args[0]); return javaNull();
-    case 'ensureCapacity': case 'trimToSize': return javaNull();
+    case 'capacity': return c.cls === 'Vector' || c.cls === 'Stack' ? javaInt(roomFor(c, listSize(c))) : undefined;
+    case 'ensureCapacity':
+      if (c.cls === 'Vector' || c.cls === 'Stack') roomFor(c, index(args[0]));
+      return javaNull();
+    case 'trimToSize':
+      if (c.cls === 'Vector' || c.cls === 'Stack') stateOf(c.obj).capacity = listSize(c);
+      return javaNull();
     case 'reversed': return reversedView(c);
   }
   return collectionMethod(c, method, args);
+}
+
+/** Collections.swap: l.set(i, l.set(j, l.get(i))), so a bad index is the list's own error (#117). */
+export function swapElements(list: JavaValue, i: number, j: number, ctx: StdlibContext): void {
+  const call = (method: string, ...args: JavaValue[]) => callInstanceMethod(list, method, args, ctx)!;
+  const first = call('get', javaInt(i));
+  call('set', javaInt(i), call('set', javaInt(j), first));
 }
 
 // ── Stack, and the deque methods of ArrayDeque and LinkedList ──
@@ -874,9 +927,12 @@ function tableOf(c: Coll): HashTable {
 }
 
 /** Natural ordering has no place for null (NullPointerException); a comparator decides for itself. */
-function requireOrderable(cmp: JavaValue | undefined, key: JavaValue): void {
-  if (!cmp && key.kind === 'null') throw nullPointer();
+function requireOrderable(cmp: JavaValue | undefined, key: JavaValue, message?: string): void {
+  if (!cmp && key.kind === 'null') throw failure('NullPointerException', message);
 }
+
+/** Where TreeMap compares a null key without checking it first, the JVM's words name its own parameter. */
+const NULL_KEY = 'Cannot invoke "java.lang.Comparable.compareTo(Object)" because "k1" is null';
 
 /**
  * A tree's binary search for a key: its index, or -(insertion point) - 1.
@@ -899,7 +955,7 @@ function treeSearch(c: Coll, keys: JavaValue[], key: JavaValue): number {
 /** Before a tree's first key, TreeMap.put compares the key with itself, so a key that can't be ordered fails at once. */
 function checkFirstTreeKey(c: Coll, key: JavaValue): void {
   const cmp = comparatorOf(c.ref, c.ctx);
-  requireOrderable(cmp, key);
+  requireOrderable(cmp, key, NULL_KEY);
   compareWith(cmp, key, key, c.ctx);
 }
 
@@ -910,6 +966,12 @@ function setFind(c: Coll, v: JavaValue): number {
 }
 
 function setAdd(c: Coll, v: JavaValue): boolean {
+  if (c.obj.state?.view) {
+    const tree = treeOf(c);
+    if (tree.cls === 'TreeMap') throw unsupported(); // a map's keys
+    requireInView(c, v);
+    return setAdd(tree, v);
+  }
   const els = data(c);
   if (isTree(c.cls)) {
     if (els.length === 0) checkFirstTreeKey(c, v);
@@ -926,6 +988,12 @@ function setAdd(c: Coll, v: JavaValue): boolean {
 }
 
 function setRemoveAt(c: Coll, i: number): void {
+  if (c.obj.state?.view) {
+    const tree = treeOf(c), at = treeIndex(c, i);
+    if (tree.cls === 'TreeMap') mapRemoveAt(tree, at);
+    else setRemoveAt(tree, at);
+    return;
+  }
   const els = data(c);
   if (isTree(c.cls)) els.splice(i, 1);
   else hashRemove(tableOf(c), [els], i);
@@ -1102,7 +1170,8 @@ function reversedMethod(c: Coll, method: string, args: JavaValue[]): JavaValue |
  */
 function neighbor(tree: Coll, keys: JavaValue[], key: JavaValue, which: string): number {
   const cmp = comparatorOf(tree.ref, tree.ctx);
-  requireOrderable(cmp, key);
+  if (!keys.length) return -1;
+  requireOrderable(cmp, key, NULL_KEY);
   // The first index whose key is greater than (strict) or at least the given one.
   const bound = (strict: boolean) => {
     let lo = 0, hi = keys.length;
@@ -1121,35 +1190,120 @@ function neighbor(tree: Coll, keys: JavaValue[], key: JavaValue, which: string):
   }
 }
 
+// ── Views of trees: headSet(), tailMap(), descendingSet(), … (#117) ──
+
+/** The tree a view is of (which may be a view itself). */
+const treeOf = (c: Coll) => collOf(c.obj.state!.view!.tree, c.ctx)!;
+
+/** The index in its tree of a view's element. */
+function treeIndex(c: Coll, i: number): number {
+  c.obj.state!.settle!();
+  const { start, end, reversed } = c.obj.state!.view!;
+  return reversed ? end - 1 - i : start + i;
+}
+
 /**
- * The range of sorted keys a headSet/tailSet/subSet (or headMap/tailMap/
- * subMap) call asks for, as [start, end) indices: head(to[, inclusive=false]),
- * tail(from[, inclusive=true]), sub(from, to) or sub(from, fromInclusive, to, toInclusive).
+ * A view of a TreeSet, a TreeMap or its keys: a TreeSet or TreeMap whose
+ * arrays are filled from the tree again when it changed (`settle`), and whose
+ * changes are made to the tree.
  */
-function keyRange(tree: Coll, keys: JavaValue[], kind: 'head' | 'tail' | 'sub', args: JavaValue[]): [number, number] {
-  const flag = (v: JavaValue | undefined, dflt: boolean) => (v ? javaValueToBoolean(v) : dflt);
-  let from: [JavaValue, boolean] | undefined, to: [JavaValue, boolean] | undefined;
-  if (kind === 'head') to = [args[0], flag(args[1], false)];
-  else if (kind === 'tail') from = [args[0], flag(args[1], true)];
-  else if (args.length === 4) { from = [args[0], flag(args[1], true)]; to = [args[2], flag(args[3], false)]; }
-  else { from = [args[0], true]; to = [args[1], false]; }
-  if (from && to && compareWith(comparatorOf(tree.ref, tree.ctx), from[0], to[0], tree.ctx) > 0) throw failure('IllegalArgumentException', 'fromKey > toKey');
-  const at = (key: JavaValue, after: boolean) => {
-    const i = neighbor(tree, keys, key, after ? 'higher' : 'ceiling');
-    return i < 0 ? keys.length : i;
+function treeView(tree: Coll, cls: 'TreeSet' | 'TreeMap', shape: Pick<TreeView, 'from' | 'to' | 'reversed'>): JavaValue {
+  const { ctx } = tree;
+  const ref = cls === 'TreeMap' ? allocMap(cls, [], [], ctx) : allocCollection(cls, [], 'Object', ctx);
+  const c = collOf(ref, ctx)!;
+  c.obj.fields.set('__target__', tree.ref);
+  setComparator(c, shape.reversed ? reversedOrder(tree) : comparatorOf(tree.ref, ctx));
+  Object.assign(stateOf(c.obj), { view: { tree: tree.ref, start: 0, end: 0, ...shape }, settle: () => settleView(c) });
+  return ref;
+}
+
+/** Fill a view's arrays from its tree, looking for its bounds again if the tree's keys changed. */
+function settleView(c: Coll): void {
+  const { ctx } = c, view = c.obj.state!.view!, tree = treeOf(c);
+  const map = tree.cls === 'TreeMap';
+  const keys = map ? keysOf(tree) : data(tree);
+  const own = c.cls === 'TreeMap' ? mapArrays(c.ref, ctx)! : undefined;
+  const ownKeys = own ? own.keys.elements : backingArray(c.ref, ctx)!.elements;
+  const changes = modCountOf(tree.obj, ctx);
+  if (view.seen !== changes) {
+    if (ctx.drawing && !orderedByLibrary(comparatorOf(tree.ref, ctx), [keys[0], view.from?.key, view.to?.key], ctx)) {
+      // A drawing can't ask the program's comparator what has come between the bounds: it shows what is left of what was.
+      const left = new Set(keys);
+      ownKeys.splice(0, ownKeys.length, ...ownKeys.filter(k => left.has(k)));
+      if (own) own.values.elements.splice(0, own.values.elements.length, ...ownKeys.map(k => valuesOf(tree)[keys.indexOf(k)]));
+      return;
+    }
+    const at = (bound: { key: JavaValue }, after: boolean) => {
+      const i = neighbor(tree, keys, bound.key, after ? 'higher' : 'ceiling');
+      return i < 0 ? keys.length : i;
+    };
+    view.start = view.from ? at(view.from, !view.from.inclusive) : 0;
+    view.end = Math.max(view.start, view.to ? at(view.to, view.to.inclusive) : keys.length);
+    view.seen = changes;
+  }
+  const fill = (target: JavaValue[], source: JavaValue[]) => {
+    const shown = source.slice(view.start, view.end);
+    target.splice(0, target.length, ...(view.reversed ? shown.reverse() : shown));
   };
-  return [from ? at(from[0], !from[1]) : 0, to ? at(to[0], to[1]) : keys.length];
+  fill(ownKeys, keys);
+  if (own) fill(own.values.elements, valuesOf(tree));
+}
+
+/** Can the library order these alone: numbers, strings and the like, by their own order or its reverse? */
+function orderedByLibrary(cmp: JavaValue | undefined, keys: (JavaValue | undefined)[], ctx: StdlibContext): boolean {
+  if (cmp) {
+    const order = builtinObject(cmp, ctx)?.fields;
+    if (!order || order.has('key')) return false;
+    const base = order.get('base');
+    if (base && base.kind !== 'null' && !orderedByLibrary(base, [], ctx)) return false;
+  }
+  return keys.every(k => !k || k.kind === 'primitive' || k.kind === 'string');
+}
+
+/** Is a key between a view's bounds, and those of the view it is of? As a bound itself (`exclusive`), one may be the end that isn't in it. */
+function isInView(c: Coll, key: JavaValue, exclusive = false): boolean {
+  const view = c.obj.state?.view;
+  if (!view) return true;
+  const tree = treeOf(c), cmp = comparatorOf(tree.ref, c.ctx);
+  requireOrderable(cmp, key, NULL_KEY);
+  const past = (bound: TreeView['from'], sign: number) => {
+    if (!bound) return false;
+    const r = sign * compareWith(cmp, key, bound.key, c.ctx);
+    return r < 0 || (r === 0 && !bound.inclusive && !exclusive);
+  };
+  return !past(view.from, 1) && !past(view.to, -1) && isInView(tree, key, exclusive);
+}
+
+function requireInView(c: Coll, key: JavaValue): void {
+  if (!isInView(c, key)) throw failure('IllegalArgumentException', 'key out of range');
+}
+
+/**
+ * The view a headSet, tailSet or subSet (or headMap, tailMap, subMap) call
+ * asks for: head(to[, inclusive=false]), tail(from[, inclusive=true]),
+ * sub(from, to) or sub(from, fromInclusive, to, toInclusive).
+ */
+function rangeView(tree: Coll, cls: 'TreeSet' | 'TreeMap', method: string, args: JavaValue[]): JavaValue {
+  const { ctx } = tree;
+  const bound = (key: JavaValue, flag: JavaValue | undefined, dflt: boolean) => ({ key, inclusive: flag ? javaValueToBoolean(flag) : dflt });
+  let from: TreeView['from'], to: TreeView['to'];
+  if (method.startsWith('head')) to = bound(args[0], args[1], false);
+  else if (method.startsWith('tail')) from = bound(args[0], args[1], true);
+  else if (args.length === 4) { from = bound(args[0], args[1], true); to = bound(args[2], args[3], false); }
+  else { from = bound(args[0], undefined, true); to = bound(args[1], undefined, false); }
+  const cmp = comparatorOf(tree.ref, ctx);
+  if (from && !isInView(tree, from.key, !from.inclusive)) throw failure('IllegalArgumentException', 'fromKey out of range');
+  if (to && !isInView(tree, to.key, !to.inclusive)) throw failure('IllegalArgumentException', 'toKey out of range');
+  // Both compared with each other, one alone with itself: a key that can't be ordered fails here.
+  const [low, high] = [from ?? to!, to ?? from!];
+  requireOrderable(cmp, low.key, NULL_KEY);
+  requireOrderable(cmp, high.key, NULL_KEY);
+  if (compareWith(cmp, low.key, high.key, ctx) > 0) throw failure('IllegalArgumentException', 'fromKey > toKey');
+  return treeView(tree, cls, { from, to });
 }
 
 /** The reverse of a tree's ordering, for the descending views. */
 const reversedOrder = (tree: Coll) => libraryComparator('reverse', comparatorOf(tree.ref, tree.ctx), tree.ctx);
-
-/** A new TreeSet with a comparator and keys, which are already in its order. */
-function newTreeSet(cmp: JavaValue | undefined, keys: JavaValue[], ctx: StdlibContext): JavaValue {
-  const set = collOf(allocCollection('TreeSet', keys, 'Object', ctx), ctx)!;
-  setComparator(set, cmp);
-  return set.ref;
-}
 
 /**
  * NavigableSet's methods, on the sorted keys of a TreeSet or of a TreeMap's
@@ -1171,11 +1325,8 @@ function navigableSetMethod(tree: Coll, owner: Coll, keys: JavaValue[], method: 
       const i = neighbor(tree, keys, args[0], method);
       return i >= 0 ? keys[i] : javaNull();
     }
-    case 'headSet': case 'tailSet': case 'subSet': {
-      const [start, end] = keyRange(tree, keys, method === 'headSet' ? 'head' : method === 'tailSet' ? 'tail' : 'sub', args);
-      return copyForView(newTreeSet(comparatorOf(tree.ref, ctx), keys.slice(start, end), ctx), `${method}()`, ctx);
-    }
-    case 'descendingSet': case 'reversed': return copyForView(newTreeSet(reversedOrder(tree), keys.slice().reverse(), ctx), `${method}()`, ctx);
+    case 'headSet': case 'tailSet': case 'subSet': return rangeView(tree, 'TreeSet', method, args);
+    case 'descendingSet': case 'reversed': return treeView(tree, 'TreeSet', { reversed: true });
     // SortedSet's sequenced methods (Java 21, #75); a sorted set can't put an element first or last.
     case 'getFirst': case 'getLast': if (!keys.length) throw noSuchElement(); return keys[method === 'getFirst' ? 0 : keys.length - 1];
     case 'removeFirst': case 'removeLast': {
@@ -1194,8 +1345,21 @@ function navigableSetMethod(tree: Coll, owner: Coll, keys: JavaValue[], method: 
 
 // ── Maps: HashMap, LinkedHashMap (hashing.ts) and TreeMap ──
 
-const keysOf = (c: Coll) => mapArrays(c.ref, c.ctx)!.keys.elements;
-const valuesOf = (c: Coll) => mapArrays(c.ref, c.ctx)!.values.elements;
+function keysOf(c: Coll): JavaValue[] {
+  c.obj.state?.settle?.();
+  return mapArrays(c.ref, c.ctx)!.keys.elements;
+}
+
+function valuesOf(c: Coll): JavaValue[] {
+  c.obj.state?.settle?.();
+  return mapArrays(c.ref, c.ctx)!.values.elements;
+}
+
+/** Give the entry at an index another value. */
+function setValueAt(c: Coll, i: number, value: JavaValue): void {
+  if (c.obj.state?.view) setValueAt(treeOf(c), treeIndex(c, i), value);
+  else valuesOf(c)[i] = value;
+}
 
 function mapFind(c: Coll, key: JavaValue): number {
   if (isTree(c.cls)) { const i = treeSearch(c, keysOf(c), key); return i >= 0 ? i : -1; }
@@ -1204,6 +1368,10 @@ function mapFind(c: Coll, key: JavaValue): number {
 
 /** put(key, value): the old value, or null; `compute` inserts a new key as HashMap's compute, computeIfAbsent and merge do (#68). */
 function mapPut(c: Coll, key: JavaValue, value: JavaValue, compute = false): JavaValue {
+  if (c.obj.state?.view) {
+    requireInView(c, key);
+    return mapPut(treeOf(c), key, value, compute);
+  }
   const ks = keysOf(c), vs = valuesOf(c);
   if (isTree(c.cls)) {
     if (ks.length === 0) checkFirstTreeKey(c, key);
@@ -1252,8 +1420,8 @@ export function valueOrPut(ref: JavaValue, key: JavaValue, make: () => JavaValue
 
 /** Each of a map's values replaced where it is, for the library's own code. */
 export function replaceValues(ref: JavaValue, replace: (value: JavaValue) => JavaValue, ctx: StdlibContext): void {
-  const values = valuesOf(collArg(ref, ctx));
-  values.forEach((v, i) => { values[i] = replace(v); });
+  const map = collArg(ref, ctx);
+  valuesOf(map).slice().forEach((v, i) => setValueAt(map, i, replace(v)));
 }
 
 /** In an access-ordered LinkedHashMap, using an entry moves it to the end (and counts as a change). */
@@ -1269,6 +1437,7 @@ function accessed(c: Coll, i: number): void {
 
 /** Remove the entry at an index: its value. */
 function mapRemoveAt(c: Coll, i: number): JavaValue {
+  if (c.obj.state?.view) return mapRemoveAt(treeOf(c), treeIndex(c, i));
   const ks = keysOf(c), vs = valuesOf(c);
   const old = vs[i];
   if (isTree(c.cls)) { ks.splice(i, 1); vs.splice(i, 1); }
@@ -1278,6 +1447,10 @@ function mapRemoveAt(c: Coll, i: number): JavaValue {
 }
 
 function mapClear(c: Coll): void {
+  if (c.obj.state?.view) {
+    for (let i = keysOf(c).length - 1; i >= 0; i--) mapRemoveAt(c, i);
+    return;
+  }
   keysOf(c).length = 0;
   valuesOf(c).length = 0;
   if (!isTree(c.cls)) tableOf(c).hashes.length = 0; // the table keeps its capacity
@@ -1314,7 +1487,7 @@ function mapMethod(c: Coll, method: string, args: JavaValue[]): JavaValue | unde
       return i < 0 ? javaNull() : mapRemoveAt(c, i);
     }
     case 'putIfAbsent': {
-      const i = mapFind(c, args[0]);
+      const i = isTree(c.cls) && !vs.length ? -1 : mapFind(c, args[0]);
       if (i < 0 || vs[i].kind === 'null') return mapPut(c, args[0], args[1]);
       const v = vs[i];
       accessed(c, i);
@@ -1324,13 +1497,13 @@ function mapMethod(c: Coll, method: string, args: JavaValue[]): JavaValue | unde
       const i = mapFind(c, args[0]);
       if (args.length === 3) {
         if (i < 0 || !sameValue(vs[i], args[1], ctx)) return javaBool(false);
-        vs[i] = args[2];
+        setValueAt(c, i, args[2]);
         accessed(c, i);
         return javaBool(true);
       }
       if (i < 0) return javaNull();
       const old = vs[i];
-      vs[i] = args[1];
+      setValueAt(c, i, args[1]);
       accessed(c, i);
       return old;
     }
@@ -1376,19 +1549,10 @@ function treeMapMethod(c: Coll, method: string, args: JavaValue[]): JavaValue | 
     }
     case 'floorEntry': case 'lowerEntry': case 'ceilingEntry': case 'higherEntry':
       return entryAt(neighbor(c, ks, args[0], method.slice(0, -5)));
-    case 'headMap': case 'tailMap': case 'subMap': {
-      const [start, end] = keyRange(c, ks, method === 'headMap' ? 'head' : method === 'tailMap' ? 'tail' : 'sub', args);
-      const copy = collOf(allocMap('TreeMap', ks.slice(start, end), vs.slice(start, end), ctx), ctx)!;
-      setComparator(copy, comparatorOf(c.ref, ctx));
-      return copyForView(copy.ref, `${method}()`, ctx);
-    }
-    case 'descendingMap': case 'reversed': {
-      const copy = collOf(allocMap('TreeMap', ks.slice().reverse(), vs.slice().reverse(), ctx), ctx)!;
-      setComparator(copy, reversedOrder(c));
-      return copyForView(copy.ref, `${method}()`, ctx);
-    }
+    case 'headMap': case 'tailMap': case 'subMap': return rangeView(c, 'TreeMap', method, args);
+    case 'descendingMap': case 'reversed': return treeView(c, 'TreeMap', { reversed: true });
     case 'putFirst': case 'putLast': throw unsupported();
-    case 'descendingKeySet': return copyForView(newTreeSet(reversedOrder(c), ks.slice().reverse(), ctx), 'descendingKeySet()', ctx);
+    case 'descendingKeySet': return treeView(c, 'TreeSet', { reversed: true });
     case 'comparator': return comparatorOf(c.ref, ctx) ?? javaNull();
   }
   return undefined;
@@ -1408,6 +1572,7 @@ function mapView(map: Coll, cls: 'KeySet' | 'Values' | 'EntrySet'): JavaValue {
     : map.obj.fields.get(cls === 'KeySet' ? '__keys__' : '__values__')!;
   const heapId = ctx.allocObject(cls, new Map<string, JavaValue>([['__target__', map.ref], ['__data__', shown]]));
   const view = collOf({ kind: 'objectRef', heapId, className: cls }, ctx)!;
+  if (map.obj.state?.settle) stateOf(view.obj).settle = map.obj.state.settle;
   if (cls === 'EntrySet') refreshEntries(view);
   return view.ref;
 }
@@ -1488,7 +1653,7 @@ function entryMethod(c: Coll, method: string, args: JavaValue[]): JavaValue | un
     case 'setValue': {
       const old = fields.get('value')!;
       fields.set('value', args[0]);
-      if (map && index >= 0) valuesOf(map)[index] = args[0];
+      if (map && index >= 0) setValueAt(map, index, args[0]);
       return old;
     }
     case 'toString': return javaString(text(c.ref, c.ctx));
@@ -1670,7 +1835,7 @@ export function collectionFunctional(ref: JavaValue, method: string, args: JavaV
       case 'computeIfAbsent': {
         if (args[1]?.kind === 'null') throw nullPointer();
         beforeCompute(map);
-        const old = call('get', [args[0]]);
+        const old = isTree(map.cls) && !keysOf(map).length ? javaNull() : call('get', [args[0]]);
         if (old.kind !== 'null') return old;
         const value = computed(map, args[1], [args[0]]);
         if (value.kind !== 'null') mapPut(map, args[0], value, true);
@@ -1678,7 +1843,7 @@ export function collectionFunctional(ref: JavaValue, method: string, args: JavaV
       }
       case 'computeIfPresent': {
         if (args[1]?.kind === 'null') throw nullPointer();
-        const old = call('get', [args[0]]);
+        const old = isTree(map.cls) && !keysOf(map).length ? javaNull() : call('get', [args[0]]);
         if (old.kind === 'null') return javaNull();
         const value = computed(map, args[1], [args[0], old]);
         call(value.kind === 'null' ? 'remove' : 'put', value.kind === 'null' ? [args[0]] : [args[0], value]);
@@ -1687,7 +1852,7 @@ export function collectionFunctional(ref: JavaValue, method: string, args: JavaV
       case 'compute': {
         if (args[1]?.kind === 'null') throw nullPointer();
         beforeCompute(map);
-        const old = call('get', [args[0]]);
+        const old = isTree(map.cls) && !keysOf(map).length ? javaNull() : call('get', [args[0]]);
         const value = computed(map, args[1], [args[0], old]);
         if (value.kind === 'null') {
           if (old.kind !== 'null' || javaValueToBoolean(call('containsKey', [args[0]]))) call('remove', [args[0]]);
@@ -1699,7 +1864,7 @@ export function collectionFunctional(ref: JavaValue, method: string, args: JavaV
       case 'merge': {
         if (args[1]?.kind === 'null' || args[2]?.kind === 'null') throw nullPointer();
         beforeCompute(map);
-        const old = call('get', [args[0]]);
+        const old = isTree(map.cls) && !keysOf(map).length ? javaNull() : call('get', [args[0]]);
         const value = old.kind === 'null' ? args[1] : computed(map, args[2], [old, args[1]]);
         if (value.kind === 'null') call('remove', [args[0]]);
         else mapPut(map, args[0], value, true);
@@ -1707,10 +1872,9 @@ export function collectionFunctional(ref: JavaValue, method: string, args: JavaV
       }
       case 'replaceAll': {
         // Each value replaced where it is: no access reorders an access-ordered LinkedHashMap (#68); a change of the map's own is a ConcurrentModificationException.
-        const arrays = mapArrays(ref, ctx)!;
-        const before = obj.state?.modCount ?? 0;
-        arrays.keys.elements.forEach((k, i) => { arrays.values.elements[i] = applyFunction(args[0], 'apply', [k, arrays.values.elements[i]], ctx); });
-        if ((obj.state?.modCount ?? 0) !== before) throw failure('ConcurrentModificationException');
+        const before = modCountOf(obj, ctx);
+        keysOf(map).slice().forEach((k, i) => setValueAt(map, i, applyFunction(args[0], 'apply', [k, valuesOf(map)[i]], ctx)));
+        if (modCountOf(obj, ctx) !== before) throw failure('ConcurrentModificationException');
         return javaNull();
       }
     }

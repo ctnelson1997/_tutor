@@ -424,7 +424,7 @@ export function streamMethod(ref: JavaValue, method: string, args: JavaValue[], 
       const r = run().next();
       return optional(r.done ? undefined : r.value);
     }
-    case 'toList': return immutableList(all(), ctx);
+    case 'toList': return immutableList(all(), ctx, 'toList');
     case 'toArray': {
       const items = all();
       if (args.length === 1) {

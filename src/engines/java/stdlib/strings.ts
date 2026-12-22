@@ -30,7 +30,7 @@ import {
 import { convertNumber, isNumericType, numericValue, compareFloating, type NumericType } from '../numeric';
 import { type StdlibContext, StdlibError } from './context';
 import { charArrayText } from './util';
-import { javaRegex, javaReplacement, javaSplit, groupCount } from './regex';
+import { javaReplace, javaMatches, javaSplit } from './regex';
 import { javaFormat } from './format';
 import { formatHooks } from './hashing';
 import { charsStream, codePointsStream, streamOf } from './streams';
@@ -249,23 +249,11 @@ export function stringMethod(s: JavaString, method: string, args: JavaValue[], c
         return result(str.split(String.fromCharCode(javaValueToNumber(args[0]))).join(String.fromCharCode(javaValueToNumber(args[1]))));
       }
       const target = textOf(args[0], ctx), replacement = textOf(args[1], ctx);
-      // An empty target matches between every two chars, and at both ends.
-      return result(target === '' ? replacement + [...str].join(replacement) + replacement : str.split(target).join(replacement));
+      // An empty target matches before every char, and at the end.
+      return result(target === '' ? str.split('').map(c => replacement + c).join('') + replacement : str.split(target).join(replacement));
     }
-    case 'replaceAll': case 'replaceFirst': {
-      const re = javaRegex(textOf(args[0], ctx), method === 'replaceAll' ? 'g' : '');
-      const groups = groupCount(re);
-      const build = javaReplacement(textOf(args[1], ctx), groups);
-      return result(str.replace(re, (...m: unknown[]) => {
-        const named = typeof m[m.length - 1] === 'object' ? m[m.length - 1] as Record<string, string> : undefined;
-        return build(m.slice(0, groups + 1) as string[], named);
-      }));
-    }
-    case 'matches': {
-      // The whole string, whatever the pattern's flags: a lookbehind and a lookahead for no character, not ^ and $, which (?m) makes line anchors (#66).
-      const re = javaRegex(textOf(args[0], ctx));
-      return javaBool(new RegExp(`(?<![\\s\\S])(?:${re.source})(?![\\s\\S])`, re.flags).test(str));
-    }
+    case 'replaceAll': case 'replaceFirst': return result(javaReplace(str, textOf(args[0], ctx), textOf(args[1], ctx), method === 'replaceAll'));
+    case 'matches': return javaBool(javaMatches(str, textOf(args[0], ctx)));
     case 'split': {
       const parts = javaSplit(str, textOf(args[0], ctx), args.length > 1 ? int(1) : 0);
       const elements = parts.length === 1 && parts[0] === str ? [s] : parts.map(p => javaString(p));
@@ -467,7 +455,7 @@ export function stringBuilderMethod(ref: JavaObjectRef, method: string, args: Ja
     }
     case 'delete': case 'replace': {
       const start = int(0), end = Math.min(int(1), length);
-      if (start < 0 || start > length || start > end) throw rangeError(start, int(1), length);
+      if (start < 0 || start > length || start > end) throw rangeError(start, end, length); // the end is brought back to the length first
       set(text.slice(0, start) + (method === 'replace' ? textOf(args[2], ctx) : '') + text.slice(end));
       return ref;
     }

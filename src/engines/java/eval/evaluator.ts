@@ -653,11 +653,14 @@ export class Evaluator {
       ? `${this.unshown.calls.toLocaleString('en-US')} deeper ${this.unshown.calls === 1 ? 'call' : 'calls'} ran without steps (${this.unshown.depth.toLocaleString('en-US')} frames deep)`
       : undefined;
     this.unshown = { calls: 0, depth: 0 };
+    this.ctx.drawing = true;
+    const heap = this.drawing.reachable(callStack, this.heapVersion, this.written);
+    this.ctx.drawing = false;
     const snapshot = this.sharer.share({
       step: this.step++,
       line,
       callStack,
-      heap: this.drawing.reachable(callStack, this.heapVersion, this.written),
+      heap,
       stdout: this.snapshotStdout(),
       ...(this.stderrUsed ? { console: this.snapshotConsole() } : {}),
       ...(label ? { label } : {}),

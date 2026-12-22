@@ -144,7 +144,7 @@ export function scannerMethod(ref: JavaValue, method: string, args: JavaValue[],
   const intType: Record<string, IntType> = { Int: 'int', Long: 'long', Short: 'short', Byte: 'byte' };
 
   /** A whole token matching a Java pattern, as hasNext(String) and next(String) test it. */
-  const wholeMatch = (pattern: JavaValue | undefined) => new RegExp(`^(?:${javaRegex(pattern?.kind === 'string' ? pattern.value : '').source})$`, javaRegex(pattern?.kind === 'string' ? pattern.value : '').flags);
+  const wholeMatch = (pattern: JavaValue | undefined) => new RegExp(`^(?:${javaRegex(pattern?.kind === 'string' ? pattern.value : '').source})$`, 'v');
   switch (method) {
     case 'useDelimiter':
       // Checked as Pattern.compile checks it (a PatternSyntaxException for a bad one).
