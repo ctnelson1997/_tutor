@@ -115,6 +115,8 @@ export default memo(function PointerArrows({ containerRef }: { containerRef: Rea
     window.addEventListener('resize', scheduleRedraw);
     window.addEventListener('arrows:redraw', scheduleRedraw);
     container?.addEventListener('scroll', scheduleRedraw, { passive: true });
+    // A new card slides into place (index.css, heapFadeIn): its arrows are measured again once it is there.
+    container?.addEventListener('animationend', scheduleRedraw);
 
     let observer: MutationObserver | undefined;
     if (container) {
@@ -138,6 +140,7 @@ export default memo(function PointerArrows({ containerRef }: { containerRef: Rea
       window.removeEventListener('resize', scheduleRedraw);
       window.removeEventListener('arrows:redraw', scheduleRedraw);
       container?.removeEventListener('scroll', scheduleRedraw);
+      container?.removeEventListener('animationend', scheduleRedraw);
       observer?.disconnect();
       resizeObs?.disconnect();
       if (rafId.current) {

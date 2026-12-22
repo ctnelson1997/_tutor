@@ -269,7 +269,7 @@ const CHECKS: Check[] = [
       await app.run('let rows = [];\nfor (let i = 0; i < 12; i++) {\n  rows.push([i, [i]]);\n}\nlet last = rows[11];');
       await app.lastStep();
       await app.page.evaluate(`document.querySelector('.viz-scroll').scrollTop = 300`);
-      await sleep(300);
+      await sleep(500); // the new cards have slid into place
       // Each arrow's end is on its card's left edge, in the page's coordinates, and it is painted there.
       const [arrows, off] = await app.page.evaluate(`(() => {
         const paths = [...document.querySelectorAll('.pointer-arrow')];
