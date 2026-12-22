@@ -102,6 +102,11 @@ export function checkFlow(program: B.BProgram, lib: Lib, source = ''): Diagnosti
   return new Flow(lib, source).program(program);
 }
 
+/** Can a block end without returning? What a lambda whose result is wanted mustn't do, which javac asks while it reads the lambda. */
+export function completesNormally(block: B.BBlock, lib: Lib): boolean {
+  return new Flow(lib, '').completes(block);
+}
+
 class Flow {
   private readonly lib: Lib;
   private readonly diagnostics: Diagnostic[] = [];
@@ -136,6 +141,10 @@ class Flow {
     if (this.reported.has(key)) return;
     this.reported.add(key);
     this.diagnostics.push({ kind: 'error', message, range, ...(attribution ? { attribution } : {}) });
+  }
+
+  completes(block: B.BBlock): boolean {
+    return this.stmt(block, { da: new Set(), pa: new Set() }).da !== 'dead';
   }
 
   program(p: B.BProgram): Diagnostic[] {
@@ -316,7 +325,10 @@ class Flow {
       case 'Continue': {
         const { target, crosses } = this.target(st.label, true);
         if (crosses) this.error('attempt to continue out of a switch expression', st.range, true);
-        else if (!target) this.error(st.label ? `undefined label: ${st.label}` : 'continue outside of loop', st.range, true);
+        else if (!target) {
+          const other = st.label !== undefined && this.jumps.some(j => j.label === st.label);
+          this.error(other ? `not a loop label: ${st.label}` : st.label ? `undefined label: ${st.label}` : 'continue outside of loop', st.range, true);
+        }
         target?.continues.push(copy(s));
         return dead();
       }
@@ -391,7 +403,7 @@ class Flow {
       if (cur.da === 'dead' && st.kind !== 'Empty' && !(live.da === 'dead' && reported)) {
         // A statement that can't be reached; what follows is analyzed as if it could be (javac's Liveness.RECOVERY, #74),
         // with every variable assigned, as javac has them in dead code, until something ends it again.
-        this.error('unreachable statement', st.range);
+        this.error('unreachable statement', st.kind === 'LocalDecl' ? st.declarators[0].range : st.range);
         reported = true;
         if (live.da !== 'dead') cur = { da: new Set([...live.da, ...this.ownLocals]), pa: new Set(live.pa), recovery: true };
       }
@@ -516,7 +528,7 @@ class Flow {
       case 'Call': {
         let cur = e.target ? this.expr(e.target, s) : s;
         for (const a of e.args) cur = this.expr(a, cur);
-        this.calls(e.method, this.argumentsAt(e.range));
+        this.calls(e.method, this.argumentsAt(e.range), e.throws);
         return cur;
       }
       case 'DynamicCall': {
@@ -620,10 +632,10 @@ class Flow {
     if (t.kind === 'Local') {
       const local = t.local;
       if (local.isFinal) {
-        // javac's words (#74): a catch parameter is a parameter, and a for-each variable is assigned at each iteration.
+        // javac's words (#74): a catch parameter is a parameter, and a for-each variable is assigned at each iteration. (One with an initializer is the binder's error.)
         if (local.kind === 'param' || local.kind === 'catch') this.error(`final parameter ${local.name} may not be assigned`, range);
         else if (local.kind === 'foreach') this.error(`variable ${local.name} might already have been assigned`, range);
-        else if (local.kind !== 'local' || local.hasInit) this.error(`cannot assign a value to final variable ${local.name}`, range);
+        else if (local.kind !== 'local' || local.hasInit) return s;
         else if ((this.loopDepthOf.get(local) ?? 0) < this.loopDepth) this.error(`variable ${local.name} might be assigned in loop`, range);
         else if (s.pa.has(local)) this.error(`variable ${local.name} might already have been assigned`, range);
       }
@@ -639,8 +651,8 @@ class Flow {
   private assignField(f: FieldSymbol, s: State, range: A.Range, throughThis: boolean): State {
     if (f.isFinal && f.name !== 'this$0' && !f.name.startsWith('val$')) {
       const allowed = this.initializing && this.initializing.cls === f.owner && this.initializing.isStatic === f.isStatic && throughThis && this.isBlankFinalOrInit(f) && !this.compact;
-      if (!allowed) this.error(`cannot assign a value to ${f.isStatic ? 'static final' : 'final'} variable ${f.name}`, range);
-      else if (s.pa.has(f)) this.error(`variable ${f.name} might already have been assigned`, range);
+      if (!allowed) return s; // the binder's error
+      if (s.pa.has(f)) this.error(`variable ${f.name} might already have been assigned`, range);
       else if (this.loopDepth > 0) this.error(`variable ${f.name} might be assigned in loop`, range);
     }
     if (s.da !== 'dead') s.da.add(f);
@@ -671,15 +683,8 @@ class Flow {
       const da = new Set<LocalSymbol | FieldSymbol>(cur.da === 'dead' ? [] : cur.da);
       for (const p of e.params) da.add(p);
       const start: State = { da, pa: new Set() };
-      if (e.body.kind === 'Block') {
-        const end = this.stmt(e.body as B.BBlock, start);
-        if (end.da !== 'dead' && e.samReturn.tag !== 'void' && !isLoose(e.samReturn)) {
-          // javac finds it while attributing the lambda, and then doesn't analyze the flow (#74).
-          this.error('incompatible types: bad return type in lambda expression\n    missing return value', e.range, true);
-        }
-      } else {
-        this.expr(e.body as B.BExpr, start);
-      }
+      if (e.body.kind === 'Block') this.stmt(e.body as B.BBlock, start);
+      else this.expr(e.body as B.BExpr, start);
     } finally {
       Object.assign(this, saved);
     }
@@ -706,8 +711,8 @@ class Flow {
   }
 
   /** A call of a method (or constructor) whose throws clause declares checked exceptions. */
-  private calls(m: MethodSymbol, range: A.Range): void {
-    const thrown = m.throws.filter((t): t is Extract<JType, { tag: 'class' }> => t.tag === 'class').map(t => t.symbol);
+  private calls(m: MethodSymbol, range: A.Range, throws_: JType[] = m.throws): void {
+    const thrown = throws_.filter((t): t is Extract<JType, { tag: 'class' }> => t.tag === 'class').map(t => t.symbol);
     if (thrown.length) this.throws(thrown, range);
   }
 

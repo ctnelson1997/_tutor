@@ -131,6 +131,8 @@ export interface BCall extends BTyped {
   dispatch: 'static' | 'virtual' | 'special';
   target?: BExpr;
   args: BExpr[];
+  /** What it throws, where the method's `throws` clause names a type variable. */
+  throws?: JType[];
 }
 
 /** A call of a library method the stubs don't describe: the stdlib finds it by name when the program runs. */

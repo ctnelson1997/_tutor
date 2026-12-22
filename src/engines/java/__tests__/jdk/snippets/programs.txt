@@ -437,3 +437,18 @@ double x = 08f;
 int x = - - 2147483648;
 String s = "é"; char c = 'é'; int é = 5; int 名 = 6; System.out.println(é + 名);
 int x = 0; x = 00; x = 0_0; System.out.println(x + 0x0 + 0b0 + 00L);
+try { String s = Optional.<String>empty().orElseThrow(() -> new java.io.IOException("x")); } catch (java.io.IOException e) { System.out.println("caught " + e.getMessage()); }
+String s = Optional.<String>empty().orElseThrow(() -> new java.io.IOException("x"));
+int s = OptionalInt.empty().orElseThrow(() -> new Exception("x"));
+String s = Optional.of("v").orElseThrow(() -> new IllegalStateException("x")); System.out.println(s + OptionalInt.of(5).orElseThrow(IllegalArgumentException::new));
+try (R r = new R()) { System.out.println("in"); } ## interface Base extends AutoCloseable { void close() throws java.io.IOException; } static class R implements Base { public void close() { System.out.println("closed"); } }
+try (Base r = new R()) { System.out.println("in"); } ## interface Base extends AutoCloseable { void close() throws java.io.IOException; } static class R implements Base { public void close() { System.out.println("closed"); } }
+try (Base r = new R()) { System.out.println("in"); } ## interface Base extends AutoCloseable { void close(); } static class R implements Base { public void close() { System.out.println("closed"); } }
+try (AutoCloseable r = () -> System.out.println("closed")) { System.out.println("in"); } catch (Exception e) { }
+try (AutoCloseable r = () -> System.out.println("closed")) { System.out.println("in"); }
+f(1, 2); f("a"); ## static <T> void f(T... a) { System.out.println(a.length); }
+Comparator<String> c = Comparator.comparing((String s) -> s.length()); Function<? super String, Integer> g = (Object o) -> 5; System.out.println(c.compare("a", "bb") + g.apply("x"));
+Predicate<Integer> p = (var x) -> x > 2; BiFunction<Integer, Integer, Integer> m = (final Integer a, final Integer b) -> a * b; System.out.println(p.test(3) + " " + m.apply(3, 4)); IntBinaryOperator o = (int a, int b) -> a + b; System.out.println(o.applyAsInt(1, 2));
+List<String> l = new ArrayList<>(List.of("b", "a")); l.sort((String a, String b) -> a.compareTo(b)); System.out.println(l); l.forEach((String x) -> System.out.println(x)); l.stream().map((String x) -> x.length()).forEach(System.out::println);
+String s = call(() -> new java.io.IOException("x")); ## static <X extends Throwable> String call(Supplier<X> s) throws X { throw s.get(); }
+String s = call(() -> new IllegalStateException("x")); ## static <X extends Throwable> String call(Supplier<X> s) throws X { throw s.get(); }

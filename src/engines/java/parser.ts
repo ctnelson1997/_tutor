@@ -86,7 +86,7 @@ export class JavaSyntaxError extends Error {
  * A syntax error is javac's (`JavaSyntaxError`), never java-parser's (#116).
  */
 export function parseJava(source: string): CstNode {
-  const { errors, declarations, mixedSwitches } = readSyntax(source);
+  const { errors, declarations, later } = readSyntax(source);
   if (errors.length) throw new JavaSyntaxError(errors);
   let cst: CstNode;
   try {
@@ -97,7 +97,7 @@ export function parseJava(source: string): CstNode {
       const message = modifierProblem(modifiers, place);
       return message ? [{ message, line, column }] : [];
     });
-    refused.push(...mixedSwitches.map(at => ({ message: 'different case kinds used in the switch', ...at })));
+    refused.push(...later);
     if (refused.length) throw new JavaSyntaxError(refused);
     throw new UnsupportedFeatureError('This syntax', Number(/line: (\d+)/.exec(e instanceof Error ? e.message : '')?.[1] ?? 1), true);
   }

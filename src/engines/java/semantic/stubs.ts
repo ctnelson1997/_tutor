@@ -21,6 +21,10 @@ const PRIMS = ['int', 'long', 'double', 'float', 'boolean', 'char', 'short', 'by
 const mapOf = Array.from({ length: 11 }, (_, n) =>
   `  static <K, V> Map<K, V> of(${Array.from({ length: n }, (__, i) => `K k${i}, V v${i}`).join(', ')});`).join('\n');
 
+/** List.of and Set.of with 0 to 10 elements, as the JDK declares them beside the variable arity. */
+const elementsOf = (cls: string) => Array.from({ length: 11 }, (_, n) =>
+  `  static <E> ${cls}<E> of(${Array.from({ length: n }, (__, i) => `E e${i}`).join(', ')});`).join('\n');
+
 const arrayCopies = [...PRIMS, 'T'].map(t => {
   const g = t === 'T' ? '<T> ' : '';
   return `  public static ${g}${t}[] copyOf(${t}[] original, int newLength);\n  public static ${g}${t}[] copyOfRange(${t}[] original, int from, int to);`;
@@ -113,6 +117,7 @@ ${p === 'int' || p === 'long' ? `  public static String toBinaryString(${p} x);
   public static long toUnsignedLong(${p} x);
   public static int compareUnsigned(${p} a, ${p} b);`}
   public int compareTo(${cls} other);
+  public String toString();
 }`;
 
 const floatingWrapper = (cls: string, p: string, parse: string) => `public final class ${cls} extends Number implements Comparable<${cls}> {
@@ -468,7 +473,7 @@ public final class Optional<T> {
   public T orElse(T other);
   public T orElseGet(Supplier<? extends T> supplier);
   public T orElseThrow();
-  public <X extends Throwable> T orElseThrow(Supplier<? extends X> exceptionSupplier);
+  public <X extends Throwable> T orElseThrow(Supplier<? extends X> exceptionSupplier) throws X;
   public void ifPresent(Consumer<? super T> action);
   public <U> Optional<U> map(Function<? super T, ? extends U> f);
   public Optional<T> filter(Predicate<? super T> p);
@@ -485,6 +490,7 @@ public final class OptionalInt {
   public boolean isEmpty();
   public int orElse(int other);
   public int orElseThrow();
+  public <X extends Throwable> int orElseThrow(Supplier<? extends X> exceptionSupplier) throws X;
   public void ifPresent(IntConsumer action);
   public void ifPresentOrElse(IntConsumer action, Runnable emptyAction);
 }
@@ -496,6 +502,7 @@ public final class OptionalDouble {
   public boolean isEmpty();
   public double orElse(double other);
   public double orElseThrow();
+  public <X extends Throwable> double orElseThrow(Supplier<? extends X> exceptionSupplier) throws X;
   public void ifPresent(DoubleConsumer action);
   public void ifPresentOrElse(DoubleConsumer action, Runnable emptyAction);
 }
@@ -535,6 +542,7 @@ public interface List<E> extends Collection<E> {
   void addFirst(E e);
   void addLast(E e);
   default List<E> reversed() {}
+${elementsOf('List')}
   static <E> List<E> of(E... elements);
   static <E> List<E> copyOf(Collection<? extends E> c);
 }
@@ -616,6 +624,7 @@ public class PriorityQueue<E> implements Queue<E> {
   public Comparator<? super E> comparator();
 }
 public interface Set<E> extends Collection<E> {
+${elementsOf('Set')}
   static <E> Set<E> of(E... elements);
   static <E> Set<E> copyOf(Collection<? extends E> c);
 }

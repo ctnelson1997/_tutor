@@ -55,9 +55,9 @@ export function typeText(t: JType): string {
   }
 }
 
-/** `f(int,T...)`: a method or constructor in a message; `declared` adds its type parameters, `<T>f(T)`. */
-export function signatureText(m: MethodSymbol, declared = false): string {
-  const params = m.params.map((p, i) => (m.varargs && i === m.params.length - 1 && p.type.tag === 'array' ? `${typeText(p.type.component)}...` : typeText(p.type)));
+/** `f(int,T...)`: a method or constructor in a message; `declared` adds its type parameters, `<T>f(T)`; `types` are its parameters' as a receiver has them. */
+export function signatureText(m: MethodSymbol, declared = false, types: JType[] = m.params.map(p => p.type)): string {
+  const params = types.map((t, i) => (m.varargs && i === types.length - 1 && t.tag === 'array' ? `${typeText(t.component)}...` : typeText(t)));
   const typeParams = declared && m.typeParams.length ? `<${m.typeParams.map(typeText).join(',')}>` : '';
   return `${typeParams}${m.isConstructor ? m.owner.name : m.name}(${params.join(',')})`;
 }

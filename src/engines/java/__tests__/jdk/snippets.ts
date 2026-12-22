@@ -14,8 +14,8 @@
  *             an `it.fails`, so a fix that makes it pass turns the suite red:
  *             delete the tag then.
  *
- * javac's list of the candidates under `no suitable method found` isn't
- * compared: JavaTutor leaves it out, on purpose too.
+ * javac lists the candidates under a `no suitable method found`; JavaTutor
+ * leaves the library's out, as its stubs don't have every overload.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -55,13 +55,18 @@ export function loadSnippets(file: SnippetFile): Snippet[] {
   });
 }
 
-/** A listing as the suite compares it: without the candidates of a `no suitable …`. */
-export function comparableListing(listing: string): string {
-  return listing.replace(/^ {4}(?:method|constructor) .* is not applicable\n(?: {6}.*\n)+/gm, '');
+/**
+ * A listing as the suite compares it: without the candidates of a
+ * `no suitable …` that aren't the program's own, and the `where` clause that
+ * names their type variables.
+ */
+export function comparableListing(listing: string, source: string): string {
+  return listing.replace(/((?:^ {4}(?:method|constructor) .* is not applicable\n(?: {6}.*\n)+)+)(?:^ {2}where .*\n(?: {4}.*\n)+)?/gm, (all, candidates: string) =>
+    ([...candidates.matchAll(/^ {4}\w+ (\w+)\./gm)].every(([, owner]) => new RegExp(`\\b(?:class|record|enum|interface) ${owner}\\b`).test(source)) ? all : ''));
 }
 
-export function comparable(answer: SnippetGolden & { stopped?: string }): object {
-  return answer.javac === undefined ? answer : { javac: comparableListing(answer.javac) };
+export function comparable(answer: SnippetGolden & { stopped?: string }, { source }: { source: string }): object {
+  return answer.javac === undefined ? answer : { javac: comparableListing(answer.javac, source) };
 }
 
 export function loadSnippetGoldens(): Record<SnippetFile, Record<string, SnippetGolden>> {

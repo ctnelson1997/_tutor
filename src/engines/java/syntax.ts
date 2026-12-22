@@ -252,9 +252,9 @@ const NAMES = new Set(['IDENT', '_', 'assert', 'enum']);
 
 export interface SyntaxResult {
   errors: CompileError[];
-  /** What javac objects to only after parsing, though java-parser may not read it: modifiers, and a switch with both kinds of cases. */
+  /** What javac objects to only after parsing, though java-parser may not read it: modifiers, a switch with both kinds of cases, `catch (int e)`. */
   declarations: (Omit<ModifiedDeclaration, 'at'> & { line: number; column: number })[];
-  mixedSwitches: { line: number; column: number }[];
+  later: CompileError[];
 }
 
 /** Read a program as javac's parser does, for its errors. */
@@ -280,7 +280,7 @@ class Reader {
   private mode = 0;
   private lastMode = 0;
   private readonly declarations: ModifiedDeclaration[] = [];
-  private readonly mixed: number[] = [];
+  private readonly later: { message: string; at: number }[] = [];
   private unnamedClass = false;
   /** Reading ahead to see what a declaration outside every class is: javac's parser then keeps its own errors to itself, but not those it finds in what it read. */
   private speculating = false;
@@ -305,10 +305,14 @@ class Reader {
   program(): SyntaxResult {
     this.compilationUnit();
     return {
-      errors: this.errors.map(e => ({ message: e.message, ...this.position(e.at) })),
+      errors: this.placed(this.errors),
       declarations: this.declarations.map(({ at, ...d }) => ({ ...d, ...this.position(at) })),
-      mixedSwitches: this.mixed.map(at => this.position(at)),
+      later: this.placed(this.later),
     };
+  }
+
+  private placed(list: { message: string; at: number }[]): CompileError[] {
+    return list.map(({ message, at }) => ({ message, ...this.position(at) }));
   }
 
   // ── Tokens ──
@@ -1550,6 +1554,7 @@ class Reader {
     this.accept('catch');
     this.accept('(');
     this.finalOnly();
+    if (PRIMITIVES.has(this.token.kind) && this.peek(1) !== '[') this.later.push({ message: `unexpected type\n  required: class\n  found:    ${this.token.kind}`, at: this.token.start });
     this.type();
     while (this.is('|')) {
       this.next();
@@ -1572,7 +1577,7 @@ class Reader {
       const { kind, start } = this.token;
       if (kind === 'case' || kind === 'default') {
         const k = this.switchCase();
-        if (kinds.size === 1 && !kinds.has(k) && at !== undefined) this.mixed.push(start);
+        if (kinds.size === 1 && !kinds.has(k) && at !== undefined) this.later.push({ message: 'different case kinds used in the switch', at: start });
         kinds.add(k);
       } else if (kind === '}' || kind === 'EOF') return;
       else {
@@ -1672,7 +1677,7 @@ class Reader {
           this.saved(() => this.statements());
         }
         const k = arrow ? 'arrow' : 'colon';
-        if (kinds.size === 1 && !kinds.has(k)) this.mixed.push(start);
+        if (kinds.size === 1 && !kinds.has(k)) this.later.push({ message: 'different case kinds used in the switch', at: start });
         kinds.add(k);
       } else if (kind === '}' || kind === 'EOF') {
         this.accept('}');
