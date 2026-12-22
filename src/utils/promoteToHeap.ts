@@ -81,10 +81,14 @@ export function promoteToHeap(snapshot: ExecutionSnapshot): ExecutionSnapshot {
     thisArg: frame.thisArg ? promote(frame.thisArg) : undefined,
   }));
 
-  // Transform primitives inside existing heap object properties too
+  // Transform primitives inside existing heap object properties too, a dict's keys among them (#120)
   const heap = snapshot.heap.map((obj) => ({
     ...obj,
-    properties: obj.properties.map((p) => ({ ...p, value: promote(p.value) })),
+    properties: obj.properties.map((p) => ({
+      ...p,
+      ...(p.keyValue && { keyValue: promote(p.keyValue) }),
+      value: promote(p.value),
+    })),
   }));
 
   return {
