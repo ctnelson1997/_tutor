@@ -241,10 +241,11 @@ const CHECKS: Check[] = [
     },
   },
   {
-    name: "the drawing's scroll area shrinks again after a deep call", lang: 'js', issue: 125,
+    name: "the drawing's scroll area shrinks again after a deep call", lang: 'js',
     async problem(app) {
       await app.run('function f(n) {\n  if (n === 0) return 0;\n  return f(n - 1);\n}\nlet x = 1;\nf(30);\nlet y = 2;');
       const height = () => app.page.evaluate(`document.querySelector('.viz-scroll').scrollHeight`);
+      const sideways = () => app.page.evaluate(`(() => { const v = document.querySelector('.viz-scroll'); return v.scrollWidth - v.clientWidth; })()`);
       const before = await height();
       const slideTo = (step: number) => app.page.evaluate(`(() => {
         const slider = document.querySelector('.step-slider');
@@ -254,10 +255,33 @@ const CHECKS: Check[] = [
       await slideTo(60);
       await sleep(400);
       if ((await height()) <= before) throw new Error("the deep call's frames didn't need more room");
+      const wide = await sideways();
+      if (wide > 0) return `it scrolls ${wide}px sideways, though nothing is wider than it`;
       await app.lastStep();
       await sleep(400);
       const after = await height();
       return after > before + 50 ? `${before}px, then ${after}px with as few frames` : undefined;
+    },
+  },
+  {
+    name: 'an arrow is drawn from each reference to its object, wherever the drawing is scrolled', lang: 'js',
+    async problem(app) {
+      await app.run('let rows = [];\nfor (let i = 0; i < 12; i++) {\n  rows.push([i, [i]]);\n}\nlet last = rows[11];');
+      await app.lastStep();
+      await app.page.evaluate(`document.querySelector('.viz-scroll').scrollTop = 300`);
+      await sleep(300);
+      // Each arrow's end is on its card's left edge, in the page's coordinates, and it is painted there.
+      const [arrows, off] = await app.page.evaluate(`(() => {
+        const paths = [...document.querySelectorAll('.pointer-arrow')];
+        const box = document.querySelector('.viz-scroll').getBoundingClientRect();
+        const wrong = paths.filter(path => {
+          const end = path.getPointAtLength(path.getTotalLength()).matrixTransform(path.getScreenCTM());
+          const card = document.getElementById('heap-' + path.dataset.heap).getBoundingClientRect();
+          return Math.abs(end.x - card.left) > 2 || Math.abs(end.y - (card.top + card.height / 2)) > 2;
+        });
+        return [paths.length, wrong.length, box.top];
+      })()`);
+      return same('arrows, and those that miss their card', [arrows, off], [26, 0]);
     },
   },
   {
