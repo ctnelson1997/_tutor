@@ -19,9 +19,9 @@ At each step the visualizer shows:
 - **Call Stack** — active function frames and block scopes with live variable values, closures, and `this` context
 - **Heap** — objects, arrays, functions, classes, Maps, Sets, and more displayed as cards with pointer arrows linking references (filterable by all frames / current frame, with an option to hide function objects)
 - **Console** — output from `console.log` / `print()`
-- **Condition badges** — `true`/`false` pills annotated directly in the editor for `if`/`else if` and loop conditions
+- **Condition badges** (JSTutor) — `true`/`false` pills annotated directly in the editor for `if`/`else if` and loop conditions
 - **Value change detection** — variables that changed between steps flash yellow so you can spot what just updated
-- **Sub-line highlighting** — for-loop init, condition, and update clauses are individually highlighted as they execute
+- **Sub-line highlighting** (JSTutor) — for-loop init, condition, and update clauses are individually highlighted as they execute
 - **Steps as on pythontutor.com** — each step shows the state before its line runs (▶ "About to execute", ✓ the line that just ran), entering a function shows its parameters, returning shows the value, and the last step is the final state, in every language
 - **Share & embed** — compress your code into a URL to share, or generate an embeddable `<iframe>` snippet (view options like "hide functions" are preserved in the link)
 - **Export to standalone HTML** — bake the current code + pre-computed snapshots into a single self-contained HTML file you can drop onto your own website. Recipients can step through, edit, and re-run the visualization without any backend

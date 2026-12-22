@@ -1,8 +1,10 @@
 import { Link } from 'react-router-dom';
 import AppNavbar from '../components/AppNavbar';
 import { branding } from '../config/branding';
+import { useEngine } from '../engines/useEngine';
 
 export default function AboutPage() {
+  const engine = useEngine(branding.languageId);
   return (
     <>
       <AppNavbar />
@@ -95,7 +97,8 @@ export default function AboutPage() {
             {[
               { icon: '↔', text: <>Drag the divider between panels to resize the editor and visualization.</> },
               { icon: '✦', text: <>Changed variable values <strong>flash yellow</strong> so you can spot what just updated.</> },
-              { icon: '◆', text: <><code>if</code>/<code>else</code> conditions show a <strong>true</strong> or <strong>false</strong> badge in the editor at the relevant line.</> },
+              // only where the engine's steps have it (#131)
+              ...(engine?.conditionBadges ? [{ icon: '◆', text: <><code>if</code>/<code>else</code> conditions show a <strong>true</strong> or <strong>false</strong> badge in the editor at the relevant line.</> }] : []),
               { icon: '⬡', text: <>The <strong>Sandbox</strong> is a blank editor — great for experimenting with any snippet of your own.</> },
             ].map(({ icon, text }, i) => (
               <div

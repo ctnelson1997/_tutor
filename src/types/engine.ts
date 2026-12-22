@@ -45,6 +45,8 @@ export interface LanguageEngine {
   sandboxCode: string;
   analyzeCode?: (code: string) => CodeFlag[];
   heapTypeConfig?: Record<string, HeapTypeDisplay>;
+  /** Its steps carry the result of the condition they test, shown as a badge in the editor (`ExecutionSnapshot.condition`). */
+  conditionBadges?: boolean;
   /** The program can read input typed in the stdin panel (the store's `stdin`). */
   stdin?: StdinDescription;
 }

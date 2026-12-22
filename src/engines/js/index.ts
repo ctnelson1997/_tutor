@@ -12,4 +12,5 @@ export const jsEngine: LanguageEngine = {
   examples,
   sandboxCode: `// Write your code below!\nlet x = 1;`,
   analyzeCode,
+  conditionBadges: true,
 };

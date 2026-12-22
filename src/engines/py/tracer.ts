@@ -1888,7 +1888,7 @@ def _check_budgets():
     if _now() - _start_time > _TIME_BUDGET:
         _stop("time")
 
-def _capture_snapshot(line, return_value=None, has_return=False, column_range=None, condition=None, return_name=None, exception=None):
+def _capture_snapshot(line, return_value=None, has_return=False, return_name=None, exception=None):
     """Capture a full execution snapshot at the given line."""
     global _step_counter, _heap_cache, _work
 
@@ -1930,10 +1930,6 @@ def _capture_snapshot(line, return_value=None, has_return=False, column_range=No
         "heap": heap_objects,
     }
     _with_output(snapshot)
-    if column_range and column_range[0] is not None and column_range[1] is not None:
-        snapshot["columnRange"] = {"startCol": column_range[0], "endCol": column_range[1]}
-    if condition:
-        snapshot["condition"] = condition
     if exception is not None:
         snapshot["exception"] = exception
 
