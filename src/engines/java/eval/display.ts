@@ -24,6 +24,21 @@ import { SET_LIKE, scannerRemaining, tokenizerRemaining } from '../stdlib';
 
 type Heap = Map<string, JavaHeapEntry>;
 
+/** How much of an array or collection is drawn (#106), as JSTutor and PyTutor draw it: its first elements, or a map's first entries. */
+const MAX_ELEMENTS = 100;
+const MAX_ENTRIES = 50;
+
+/** The last property of an array or collection drawn in part: how many more it has. */
+function moreThan(shown: number, size: number): HeapObject['properties'] {
+  return size > shown ? [{ key: '…', value: { type: 'empty', value: null, display: `… ${size - shown} more (${size} in all)` } }] : [];
+}
+
+/** The first elements of an array, list or set, by index. */
+function firstElements(elements: readonly JavaValue[], heap: Heap): HeapObject['properties'] {
+  const shown = elements.slice(0, MAX_ELEMENTS).map((e, i) => ({ key: String(i), value: javaToRuntime(e, heap) }));
+  return [...shown, ...moreThan(MAX_ELEMENTS, elements.length)];
+}
+
 /**
  * A value as a step shows it. Primitives and strings carry Java's own
  * rendering (`display`), so a char shows as 'B' (not like the String "B"),
@@ -76,23 +91,23 @@ function keyText(key: JavaValue, shown: RuntimeValue): string {
  * object an arrow to its card, a string in quotes. In a map whose keys are of
  * several number types, each shows its own (`1` and `1L` are two keys).
  */
-function mapEntries(keys: readonly JavaValue[], values: readonly JavaValue[], heap: Heap): HeapObject['properties'] {
+function mapEntries(allKeys: readonly JavaValue[], values: readonly JavaValue[], heap: Heap): HeapObject['properties'] {
+  const keys = allKeys.slice(0, MAX_ENTRIES);
   const mixed = new Set(keys.flatMap(k => (k.kind === 'primitive' ? [k.javaType] : []))).size > 1;
-  return keys.map((k, i) => {
+  const entries = keys.map((k, i) => {
     let keyValue = javaToRuntime(k, heap);
     const key = keyText(k, keyValue);
     if (mixed && k.kind === 'primitive' && keyValue.type !== 'ref') keyValue = { ...keyValue, display: key };
     return { key, keyValue, value: javaToRuntime(values[i] ?? javaNull(), heap) };
   });
+  return [...entries, ...moreThan(MAX_ENTRIES, allKeys.length)];
 }
 
+/** An array, one drawn in part labeled with its length, as `new` has it: `boolean[10001]`, `int[200][]`. */
 export function serializeArray(id: string, entry: JavaArray, heap: Heap): HeapObject {
-  return {
-    id,
-    objectType: 'array',
-    label: entry.elementType + '[]',
-    properties: entry.elements.map((el, i) => ({ key: String(i), value: javaToRuntime(el, heap) })),
-  };
+  const n = entry.elements.length;
+  const label = n > MAX_ELEMENTS ? entry.elementType.replace(/^[^[]*/, type => `${type}[${n}]`) : `${entry.elementType}[]`;
+  return { id, objectType: 'array', label, properties: firstElements(entry.elements, heap) };
 }
 
 /**
@@ -111,15 +126,17 @@ export function serializeObject(id: string, entry: JavaObject, heap: Heap): Heap
   // An enum constant is labeled with its name.
   if (entry.enumConstant) return { id, objectType: 'object', label: `${entry.enumConstant.enumName}.${entry.enumConstant.name}`, properties: fields() };
   if (!entry.builtin) return { id, objectType: 'object', label: cls, properties: fields() };
+  // One drawn in part is labeled with its size.
+  const sized = (size: number, max: number) => (size > max ? `${cls}, size ${size}` : cls);
   const map = mapContents(entry, heap);
   if (map) {
-    return { id, objectType: 'map', label: cls, properties: mapEntries(map.keys, map.values, heap) };
+    return { id, objectType: 'map', label: sized(map.keys.length, MAX_ENTRIES), properties: mapEntries(map.keys, map.values, heap) };
   }
   const elements = collectionElements(entry, heap);
   if (elements) {
     return {
-      id, objectType: SET_LIKE.has(cls) || cls === 'KeySet' || cls === 'EntrySet' ? 'set' : 'list', label: cls,
-      properties: elements.map((e, i) => ({ key: String(i), value: javaToRuntime(e, heap) })),
+      id, objectType: SET_LIKE.has(cls) || cls === 'KeySet' || cls === 'EntrySet' ? 'set' : 'list', label: sized(elements.length, MAX_ELEMENTS),
+      properties: firstElements(elements, heap),
     };
   }
   if (cls === 'StringBuilder' || cls === 'StringBuffer') {
@@ -205,13 +222,15 @@ function drawEntry(id: string, entry: JavaHeapEntry, heap: Heap): HeapObject {
  * library collection when one of its elements (or a map's keys and values)
  * is. Java values are never changed in place, so a field that holds the same
  * value object shows the same thing. Other library objects (a Scanner, a
- * StringBuilder) and throwables are drawn at every step. `remember` keeps the
+ * StringBuilder) and throwables are drawn at every step. Of a big array or
+ * collection only what is drawn (and its size) is compared, so a write past
+ * that costs nothing (#106: a sieve to 10,000). `remember` keeps the
  * version the snapshot sharer settled on, so an unchanged object is the very
  * object the step before showed, and sharing it costs nothing.
  */
 export class HeapDrawing {
   private readonly heap: Heap;
-  private readonly cache = new Map<string, { shows: JavaValue[]; drawn: HeapObject }>();
+  private readonly cache = new Map<string, { size: number; shows: JavaValue[]; drawn: HeapObject }>();
   /** The last step's heap: the evaluator's heap version and the frames' references it was drawn for, the ids of its objects, and where each is in it (#98). */
   private last?: { version: number; roots: string[]; ids: ReadonlySet<string>; objects: HeapObject[]; index?: Map<string, number> };
   /**
@@ -346,33 +365,40 @@ export class HeapDrawing {
 
   private draw(id: string, entry: JavaHeapEntry): HeapObject {
     const cached = this.cache.get(id);
-    if (cached && this.unchanged(cached.shows, entry)) return cached.drawn;
+    if (cached && this.unchanged(cached, entry)) return cached.drawn;
     const drawn = drawEntry(id, entry, this.heap);
-    const shows = this.shown(entry);
-    if (shows) this.cache.set(id, { shows: shows.slice(), drawn });
+    const now = this.shown(entry);
+    if (now) this.cache.set(id, { size: now.lists[0].length, shows: now.lists.flatMap(list => list.slice(0, now.max)), drawn });
     return drawn;
   }
 
   /** Does the object show the values it showed (compared without copying them)? */
-  private unchanged(shows: JavaValue[], entry: JavaHeapEntry): boolean {
+  private unchanged(cached: { size: number; shows: JavaValue[] }, entry: JavaHeapEntry): boolean {
+    const { size, shows } = cached;
     if (!isJavaArray(entry) && !entry.builtin && !entry.throwable) {
-      if (entry.fields.size !== shows.length) return false;
+      if (entry.fields.size !== size) return false;
       let i = 0;
       for (const value of entry.fields.values()) if (value !== shows[i++]) return false;
       return true;
     }
     const now = this.shown(entry);
-    return now !== undefined && sameValues(shows, now);
+    if (!now || now.lists[0].length !== size) return false;
+    const n = Math.min(size, now.max);
+    return now.lists.every((list, k) => {
+      for (let i = 0; i < n; i++) if (list[i] !== shows[k * n + i]) return false;
+      return true;
+    });
   }
 
-  /** The values an object's drawing depends on alone (a live array: copied when kept), or undefined to draw it every time. */
-  private shown(entry: JavaHeapEntry): JavaValue[] | undefined {
-    if (isJavaArray(entry)) return entry.elements;
+  /** The values an object's drawing depends on alone, the first `max` of each list (live lists: copied when kept), or undefined to draw it every time. */
+  private shown(entry: JavaHeapEntry): { lists: readonly (readonly JavaValue[])[]; max: number } | undefined {
+    if (isJavaArray(entry)) return { lists: [entry.elements], max: MAX_ELEMENTS };
     if (entry.throwable) return undefined;
-    if (!entry.builtin) return Array.from(entry.fields.values());
+    if (!entry.builtin) return { lists: [Array.from(entry.fields.values())], max: Infinity };
     const map = mapContents(entry, this.heap);
-    if (map) return [...map.keys, ...map.values];
-    return collectionElements(entry, this.heap);
+    if (map) return { lists: [map.keys, map.values], max: MAX_ENTRIES };
+    const elements = collectionElements(entry, this.heap);
+    return elements && { lists: [elements], max: MAX_ELEMENTS };
   }
 }
 
@@ -386,11 +412,5 @@ function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
   if (a === b) return true;
   if (a.size !== b.size) return false;
   for (const id of b) if (!a.has(id)) return false;
-  return true;
-}
-
-function sameValues(a: readonly JavaValue[], b: readonly JavaValue[]): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
   return true;
 }

@@ -74,16 +74,18 @@ public class Main {
     System.out.println(total);
   }
 }`,
-  // #98: 3,000 objects made in one step (a default constructor takes none), then 5,000 steps that change no reference.
+  // #98: 3,000 objects, in lists of 100 so all are drawn (#106), made in a few steps (a default constructor takes none), then 5,000 steps that change no reference.
   '3,000 objects, for-each sets a field': `import java.util.*;
 import java.util.stream.*;
 public class Main {
   static class Node { int value; Node next; }
   public static void main(String[] args) {
-    List<Node> nodes = Stream.generate(Node::new).limit(3000).collect(Collectors.toList());
+    List<List<Node>> groups = Stream.generate(() -> Stream.generate(Node::new).limit(100).collect(Collectors.toList())).limit(30).collect(Collectors.toList());
     int k = 0;
-    for (Node n : nodes.subList(0, 2490)) {
-      n.value = k++;
+    for (List<Node> group : groups.subList(0, 24)) {
+      for (Node n : group) {
+        n.value = k++;
+      }
     }
     System.out.println(k);
   }
@@ -93,21 +95,34 @@ import java.util.stream.*;
 public class Main {
   static class Node { int value; Node next; }
   public static void main(String[] args) {
-    List<Node> nodes = Stream.generate(Node::new).limit(3000).collect(Collectors.toList());
+    List<List<Node>> groups = Stream.generate(() -> Stream.generate(Node::new).limit(100).collect(Collectors.toList())).limit(30).collect(Collectors.toList());
     int sum = 0;
-    for (int i = 0; i < nodes.size() && i < 2490; i++) {
-      sum += nodes.get(i).value + Math.max(i, sum % 7);
+    for (int i = 0; i < 2440; i++) {
+      sum += groups.get(i / 100).get(i % 100).value + Math.max(i, sum % 7);
     }
     System.out.println(sum);
   }
 }`,
   '3,000 int[] rows, a cell set a step': `public class Main {
   public static void main(String[] args) {
-    int[][] cells = new int[3000][2];
+    int[][][] cells = new int[30][100][2];
     for (int i = 0; i < 2490; i++) {
-      cells[i][0] = i;
+      cells[i / 100][i % 100][0] = i;
     }
-    System.out.println(cells[2489][0]);
+    System.out.println(cells[24][89][0]);
+  }
+}`,
+  // #106: only the first 100 elements are drawn (173 MB posted before).
+  'sieve of Eratosthenes to 10,000': `public class Main {
+  public static void main(String[] args) {
+    int n = 10000;
+    boolean[] composite = new boolean[n + 1];
+    for (int i = 2; i * i <= n; i++) {
+      if (composite[i]) continue;
+      for (int j = i * i; j <= n; j += i) {
+        composite[j] = true;
+      }
+    }
   }
 }`,
 };

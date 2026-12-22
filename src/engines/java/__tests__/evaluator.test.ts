@@ -315,7 +315,8 @@ describe('a step costs what changed, not the live heap (#98)', () => {
         const snapshots = steps(HEAVY_PROGRAMS[name]);
         expect(snapshots.length).toBeGreaterThan(4900);
         expect(snapshots.at(-1)!.heap.length).toBeGreaterThanOrEqual(3000);
-        expect(walk.mock.calls.length).toBeLessThan(20);
+        // Of some 4,900 steps: one or two for each group of 100 a frame comes to refer to.
+        expect(walk.mock.calls.length).toBeLessThan(100);
       } finally {
         walk.mockRestore();
       }
