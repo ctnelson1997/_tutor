@@ -28,7 +28,7 @@ import {
   type JType, type ClassT, type ArrayT, type PrimitiveT, type TypeVarT, type Builtins,
   primitive, classType, arrayOf, INT, LONG, BOOLEAN, CHAR, NULL, VOID, DYNAMIC, ERROR,
   isPrimitive, isNumeric, isIntegral, isReference, isLoose, unboxedType, primitiveOf, typeName,
-  erasure, sameType, substitute, typeArgMap, asSuper, readType, isSubtype, invocable, assignable,
+  erasure, sameType, substitute, typeArgMap, asSuper, directSupertypes, readType, isSubtype, invocable, assignable,
   castable, unaryPromote, binaryPromote, widensTo, BOX_OF,
   extendsInterface,
 } from './types';
@@ -2136,6 +2136,7 @@ class Binder {
     const dispatch: B.BCall['dispatch'] = method.isStatic ? 'static' : method.modifiers.has('private') ? 'special' : 'virtual';
     const node: B.BCall = { kind: 'Call', method, dispatch, target, args: chosen.args, type: chosen.returnType, range };
     if (chosen.poly) this.polyNodes.add(node);
+    if (chosen.generic) this.genericNodes.add(node);
     return node;
   }
 
@@ -2164,10 +2165,15 @@ class Binder {
       this.error("'void' type not allowed here", this.preferred(voidArg.range));
       return undefined;
     }
+    const generic = args.some(a => !isDeferred(a) && this.softPoly.has(a));
     for (const phase of ['strict', 'loose', 'varargs'] as const) {
       const applicable: Applicable[] = [];
       for (const m of candidates) {
-        const a = this.applicable(m, argTypes, phase, receiver, expected, options, deferred);
+        let a = this.applicable(m, argTypes, phase, receiver, expected, options, deferred);
+        if (generic && (!a || a.conflict)) {
+          const typed = this.applicableByTarget(m, args, phase, receiver, expected, options);
+          if (typed && (!a || !typed.conflict)) a = typed;
+        }
         if (a) applicable.push(a);
       }
       if (!applicable.length) continue;
@@ -2176,7 +2182,7 @@ class Binder {
         const [a, b] = best;
         this.error(`reference to ${what} is ambiguous\n  both method ${a.method.signature} in ${a.method.owner.name} and method ${b.method.signature} in ${b.method.owner.name} match`, range);
       }
-      return this.finishCall(best[0], args, phase);
+      return this.finishCall(best[0], best[0].args ?? args, phase);
     }
     // No method fits: report the deferred arguments' own errors too, as they bind alone.
     this.resolveLoose(args);
@@ -2244,12 +2250,15 @@ class Binder {
     const viewed = m.params.map(p => (raw ? erasure(p.type) : substitute(p.type, classMap)));
     const vars = options.diamond ? [...m.typeParams, ...m.owner.typeParams] : m.typeParams;
     let inferred: Map<number, JType>;
+    this.lastConflict = false;
     if (options.typeArgs && options.typeArgs.length === m.typeParams.length) {
       inferred = new Map(m.typeParams.map((v, i) => [v.id, options.typeArgs![i]]));
     } else {
       inferred = this.inferTypeArgs(vars, viewed, argTypes, phase, substitute(m.returnType, classMap), expected);
     }
-    const open = options.typeArgs && options.typeArgs.length === m.typeParams.length ? new Set<number>() : new Set(this.lastOpen);
+    const explicit = options.typeArgs !== undefined && options.typeArgs.length === m.typeParams.length;
+    const open = explicit ? new Set<number>() : new Set(this.lastOpen);
+    const conflict = this.lastConflict;
     const params = viewed.map(p => substitute(p, inferred));
     // A type argument must be within its bound, checked erased (#62): what rejects Collections.sort(List<S>)
     // for a class S that doesn't implement Comparable (`T extends Comparable<? super T>`).
@@ -2284,16 +2293,49 @@ class Binder {
     // A diamond whose arguments say nothing about the class's type arguments stays raw (it converts to any parameterization).
     const informed = options.diamond && m.owner.typeParams.some(v => !open.has(v.id));
     const classArgs = informed ? m.owner.typeParams.map(v => inferred.get(v.id) ?? erasure(v.bound)) : undefined;
-    return { method: m, params, returnType, classArgs, viewed, viewedReturn: substitute(m.returnType, classMap), vars, inferred, open, raw, expected, diamond: options.diamond };
+    return { method: m, params, returnType, classArgs, viewed, viewedReturn: substitute(m.returnType, classMap), vars, inferred, open, raw, expected, diamond: options.diamond, conflict, explicit };
   }
 
-  /** Infer a generic method's type arguments from its arguments (and, failing that, the expected type), by matching types. */
   /**
-   * Infer type arguments by matching parameter types against argument types
-   * (and, for what that leaves open, the result type against the expected
-   * type): an exact match inside a type argument (List<T> against
-   * List<String>) fixes T; an argument for T or `? extends T` is a lower
-   * bound, one for `? super T` an upper bound.
+   * Whether a method takes generic calls as arguments once each is typed by
+   * its parameter (JLS §15.12.2.2): alone, `List.of(1)` is a List<Integer>,
+   * but `List.of(List.of(1))` for a List<List<Object>>, or a List<Object>
+   * parameter, makes it a List<Object> (#103). The arguments that wait for
+   * their parameter's type come back as `args`.
+   */
+  private applicableByTarget(m: MethodSymbol, args: B.BExpr[], phase: 'strict' | 'loose' | 'varargs', receiver: JType | undefined, expected: JType | undefined, options: CallOptions): Applicable | undefined {
+    const waiting = args.map(a => {
+      const ast = isDeferred(a) ? undefined : this.softPoly.get(a);
+      return ast ? ({ kind: 'Deferred', ast, first: a, type: a.type, range: a.range } as unknown as B.BExpr) : a;
+    });
+    const deferred = waiting.map(a => (isDeferred(a) ? (a as unknown as Deferred) : undefined));
+    const found = this.applicable(m, waiting.map((a, i) => (deferred[i] ? DYNAMIC : a.type)), phase, receiver, expected, options, deferred);
+    if (!found) return undefined;
+    const known = new Map([...found.inferred].map(([id, t]) => [id, found.open.has(id) ? DYNAMIC : t]));
+    const n = found.viewed.length;
+    for (let i = 0; i < args.length; i++) {
+      if (waiting[i] === args[i]) continue;
+      const last = found.viewed[n - 1];
+      const param = substitute(phase === 'varargs' && i >= n - 1 ? (last.tag === 'array' ? last.component : last) : found.viewed[i], known);
+      if (invocable(args[i].type, param, phase !== 'strict', this.b)) continue;
+      const before = this.diagnostics.length;
+      const bound = this.expr(deferred[i]!.ast, param);
+      const failed = this.diagnostics.length > before;
+      this.diagnostics.length = before;
+      if (failed || !invocable(bound.type, param, phase !== 'strict', this.b)) return undefined;
+    }
+    return { ...found, args: waiting };
+  }
+
+  /**
+   * Infer type arguments by matching parameter types against argument types,
+   * and the result type against the expected type (JLS §18.5.2): an exact
+   * match inside a type argument (List<T> against List<String>) fixes T; an
+   * argument for T or `? extends T` is a lower bound, one for `? super T` an
+   * upper bound. `List<Object> o = List.of("a")` has the lower bound String
+   * and, from its target, exactly Object (#103). If the target contradicts
+   * the arguments (`lastConflict`), only what they leave open comes from it,
+   * and the assignment reports the mismatch.
    */
   private inferTypeArgs(vars: TypeVarT[], params: JType[], argTypes: JType[], phase: string, returnType: JType, expected?: JType, extra: [JType, JType][] = []): Map<number, JType> {
     const map = new Map<number, JType>();
@@ -2335,11 +2377,11 @@ class Binder {
     });
     // A lambda's result type: a lower bound for its function type's result (#16).
     for (const [p, a] of extra) match(p, a, 'lower');
-    if (expected && !isLoose(expected) && expected.tag !== 'void') {
-      // `List<String> xs = Collections.emptyList()`: what the arguments leave open comes from the target.
-      const open = (id: number) => !bounds.has(id);
+    this.lastConflict = false;
+    const matchTarget = (expected: JType, open: (id: number) => boolean) => {
       const r = returnType;
       if (r.tag === 'typevar' && ids.has(r.id) && open(r.id)) add(r.id, expected, 'upper');
+      else if (r.tag === 'array' && expected.tag === 'array' && r.component.tag === 'typevar' && !isPrimitive(expected.component) && ids.has(r.component.id) && open(r.component.id)) add(r.component.id, expected.component, 'upper');
       else if (r.tag === 'class' && expected.tag === 'class') {
         const target = asSuper(classType(r.symbol, r.symbol.typeParams), expected.symbol);
         if (target && expected.args.length === target.args.length) {
@@ -2360,6 +2402,20 @@ class Binder {
             }
           });
         }
+      }
+    };
+    if (expected && !isLoose(expected) && expected.tag !== 'void') {
+      const own = new Map([...bounds].map(([id, b]) => [id, { eq: [...b.eq], lower: [...b.lower], upper: [...b.upper] }]));
+      const unbounded = (id: number) => !own.has(id);
+      // A primitive target only says what the arguments leave open (`double d = max(1, 2)` widens the Integer).
+      matchTarget(expected, isPrimitive(expected) ? unbounded : () => true);
+      const consistent = [...bounds.values()].every(b => b.eq.every(t => sameType(t, b.eq[0]) || isLoose(t))
+        && b.lower.every(l => [...b.eq.slice(0, 1), ...b.upper].every(u => isSubtype(l, u, this.b))));
+      if (!consistent) {
+        this.lastConflict = true;
+        bounds.clear();
+        for (const [id, b] of own) bounds.set(id, b);
+        matchTarget(expected, unbounded);
       }
     }
     this.lastOpen = new Set(vars.filter(v => !bounds.has(v.id) && !wildcards.has(v.id)).map(v => v.id));
@@ -2412,7 +2468,8 @@ class Binder {
       converted.push({ kind: 'ArrayLiteral', type: arrayType, elements: rest, range });
     }
     const poly = (a.open.size > 0 && mentionsAny(a.viewedReturn, a.open)) || (a.diamond === true && !a.classArgs);
-    return { method: a.method, args: converted, returnType: a.returnType, classArgs: a.classArgs, poly };
+    const generic = !a.explicit && (a.diamond === true || mentionsAny(a.viewedReturn, new Set(a.vars.map(v => v.id))));
+    return { method: a.method, args: converted, returnType: a.returnType, classArgs: a.classArgs, poly, generic };
   }
 
   /**
@@ -2451,7 +2508,10 @@ class Binder {
     for (const i of order) {
       const d = args[i] as unknown as Deferred;
       if (d.ast.kind === 'Lambda' || d.ast.kind === 'MethodRef') continue;
-      out[i] = this.expr(d.ast, closed(paramFor(i), true));
+      const target = closed(paramFor(i), true);
+      // One typed by its own arguments keeps that type where it fits.
+      const fits = d.first && !this.polyNodes.has(d.first) && invocable(d.first.type, target, true, this.b);
+      out[i] = fits ? d.first! : this.expr(d.ast, target);
       argTypes[i] = out[i].type;
       reinfer();
     }
@@ -2517,11 +2577,20 @@ class Binder {
   /** The type variables the last inference found nothing about. */
   private lastOpen = new Set<number>();
 
+  /** Did the last inference find a target that contradicts the arguments? */
+  private lastConflict = false;
+
   /** The method an array's clone() calls. */
   private arrayClone?: MethodSymbol;
 
   /** Calls and diamonds whose type arguments only a target type can give (they're re-bound as arguments). */
   private readonly polyNodes = new WeakSet<B.BExpr>();
+
+  /** Generic calls and diamonds (and conditionals of them) whose own arguments type them, though a target may type them otherwise (#103). */
+  private readonly genericNodes = new WeakSet<B.BExpr>();
+
+  /** Those among a call's arguments, with their source, to bind again where their type alone doesn't fit the parameter. */
+  private readonly softPoly = new WeakMap<B.BExpr, A.Expr>();
 
   /** An argument: a lambda or method reference waits for its parameter type, and so may a generic call or a diamond. */
   private argExpr(a: A.Expr): B.BExpr {
@@ -2540,9 +2609,12 @@ class Binder {
         return { kind: 'Deferred', ast: e, type: DYNAMIC, erased, range: a.range } as unknown as B.BExpr;
       }
       if (this.polyNodes.has(bound)) return { kind: 'Deferred', ast: e, first: bound, type: bound.type, range: a.range } as unknown as B.BExpr;
+      if (this.genericNodes.has(bound)) this.softPoly.set(bound, e);
       return bound;
     }
-    return this.expr(a);
+    const bound = this.expr(a);
+    if (this.genericNodes.has(bound)) this.softPoly.set(bound, e);
+    return bound;
   }
 
   // ── Lambdas and method references (#16) ──
@@ -2955,6 +3027,7 @@ class Binder {
     if (diamond && chosen.classArgs) type = classType(cls, chosen.classArgs);
     const node: B.BExpr = { kind: 'New', cls, ctor: chosen.method, args: chosen.args, outer, type, range };
     if (diamond && !chosen.classArgs) this.polyNodes.add(node);
+    if (diamond) this.genericNodes.add(node);
     return node;
   }
 
@@ -3163,10 +3236,13 @@ class Binder {
   private conditional(e: A.Conditional, expected?: JType): B.BExpr {
     const cond = this.condition(e.cond);
     const a = this.expr(e.then, expected), b = this.expr(e.else, expected);
-    const type = this.conditionalType(a.type, b.type, [constantOf(a), constantOf(b)]);
+    let type = this.conditionalType(a.type, b.type, [constantOf(a), constantOf(b)]);
+    // A reference conditional has its target's type (a poly expression, JLS §15.25.3) when both branches fit it.
+    if (expected && isReference(expected) && !isPrimitive(type) && [a, b].every(x => !isLoose(x.type) && assignable(x.type, expected, this.b, constantOf(x)))) type = expected;
     const conv = (x: B.BExpr) => (type.tag === 'error' ? x : this.assignConvert(x, type, x.range, 'assignment'));
     const node = this.fold({ kind: 'Conditional', cond, then: conv(a), else: conv(b), type, range: e.range });
     this.branches.set(node, [a, b]);
+    if ([a, b].some(x => this.genericNodes.has(x) || this.polyNodes.has(x))) this.genericNodes.add(node);
     return node;
   }
 
@@ -3196,22 +3272,67 @@ class Binder {
     return this.lub([box(a), box(b)]);
   }
 
-  /** The least upper bound, simplified: a common supertype in the class hierarchy (else Object). */
-  private lub(types: JType[]): JType {
-    const refs = types.filter(t => !isLoose(t));
+  /**
+   * The least upper bound of reference types (JLS §4.10.4): one that is a
+   * supertype of the others, else the classes and interfaces they all have
+   * that no other shared one extends, as an intersection if several (two
+   * records implementing Shape: `Record & Shape`, #103), with type arguments
+   * that contain each one's (`lcta`).
+   */
+  private lub(types: JType[], depth = 0): JType {
+    const refs = types.filter(t => !isLoose(t) && t.tag !== 'null');
     if (!refs.length) return types[0] ?? this.objectType;
-    let best = refs[0];
-    for (const t of refs.slice(1)) {
-      if (isSubtype(t, best, this.b)) continue;
-      if (isSubtype(best, t, this.b)) { best = t; continue; }
-      // Walk up best's superclasses until t is a subtype.
-      let candidate: JType | undefined = best;
-      while (candidate && candidate.tag === 'class' && !isSubtype(t, candidate, this.b)) {
-        candidate = candidate.symbol.superclass;
-      }
-      best = candidate && isSubtype(t, candidate, this.b) ? candidate : this.objectType;
+    const top = refs.find(t => refs.every(s => isSubtype(s, t, this.b)));
+    if (top) return top;
+    if (refs.every(t => t.tag === 'array')) {
+      const components = refs.map(t => (t as ArrayT).component);
+      return components.some(isPrimitive) ? this.objectType : arrayOf(this.lub(components, depth));
     }
-    return best;
+    // Every class and interface the first has (its superclasses first), kept if the others have it too.
+    const shared: ClassSymbol[] = [];
+    const visit = (t: JType) => {
+      if (t.tag === 'typevar') return visit(t.bound);
+      if (t.tag !== 'class') return;
+      if (!t.symbol.intersection && !shared.includes(t.symbol) && refs.every(r => asSuper(r, t.symbol))) shared.push(t.symbol);
+      directSupertypes(t).forEach(visit);
+    };
+    visit(refs[0]);
+    const extendsOther = (a: ClassSymbol, b: ClassSymbol) => a !== b && (b === this.b.object || asSuper(classType(a), b) !== undefined);
+    const minimal = shared.filter(s => !shared.some(other => extendsOther(other, s)));
+    if (!minimal.length) return this.objectType;
+    const components = minimal.map(symbol => {
+      if (!symbol.typeParams.length) return classType(symbol);
+      const seen = refs.map(r => asSuper(r, symbol)!);
+      if (seen.some(s => s.args.length !== symbol.typeParams.length)) return classType(symbol);
+      return classType(symbol, symbol.typeParams.map((_, i) => seen.map(s => s.args[i]).reduce((a, b) => this.lcta(a, b, depth))));
+    });
+    return components.length === 1 ? components[0] : this.intersection(components);
+  }
+
+  /** The least type argument containing two (JLS §4.10.4): themselves if the same, else a wildcard bounded by what they share (`?` once that repeats, as for Comparable). */
+  private lcta(a: JType, b: JType, depth: number): JType {
+    if (sameType(a, b)) return a;
+    const upper = (t: JType) => (t.tag === 'wildcard' ? (t.kind === 'extends' ? t.bound : undefined) : t);
+    const ua = upper(a), ub = upper(b);
+    const bound = ua && ub && depth < 2 ? this.lub([ua, ub], depth + 1) : undefined;
+    return bound && !(bound.tag === 'class' && bound.symbol === this.b.object) ? { tag: 'wildcard', kind: 'extends', bound } : { tag: 'wildcard', kind: 'unbounded' };
+  }
+
+  private readonly intersections: ClassT[] = [];
+
+  /** The intersection of these types, a class first: the same symbol each time, so equal intersections are the same type. */
+  private intersection(components: ClassT[]): ClassT {
+    const ordered = [...components.filter(c => !c.symbol.isInterface), ...components.filter(c => c.symbol.isInterface)];
+    const known = this.intersections.find(t => t.symbol.intersection!.length === ordered.length && t.symbol.intersection!.every((c, i) => sameType(c, ordered[i])));
+    if (known) return known;
+    const symbol = new ClassSymbol(`INT#${this.intersections.length + 1}`, 'class', '', false);
+    symbol.intersection = ordered;
+    const classFirst = !ordered[0].symbol.isInterface;
+    symbol.superclass = classFirst ? ordered[0] : (this.objectType as ClassT);
+    symbol.interfaces = classFirst ? ordered.slice(1) : ordered;
+    const type = classType(symbol);
+    this.intersections.push(type);
+    return type;
   }
 
   private cast(e: A.Cast): B.BExpr {
@@ -3390,6 +3511,12 @@ interface Applicable {
   raw: boolean;
   expected?: JType;
   diamond?: boolean;
+  /** The target type contradicts the arguments (List<Integer> l = List.of("a")). */
+  conflict: boolean;
+  /** The call gives its type arguments. */
+  explicit: boolean;
+  /** The arguments, where some wait for their parameter's type (applicableByTarget). */
+  args?: B.BExpr[];
 }
 
 interface Chosen {
@@ -3399,6 +3526,8 @@ interface Chosen {
   classArgs?: JType[];
   /** Its result type has type arguments only a target type could give (Collectors.toList(), a raw diamond). */
   poly?: boolean;
+  /** A generic method or diamond whose result type depends on what is inferred. */
+  generic?: boolean;
 }
 
 /**

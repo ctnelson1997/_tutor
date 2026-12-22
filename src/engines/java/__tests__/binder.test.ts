@@ -82,6 +82,14 @@ function shapes(body: string, members = '', extra = ''): string[] {
 }
 
 
+/** The type of the last initializer in main, before its conversion to the variable's type. */
+function initType(body: string, members = ''): string {
+  const last = mainOf(body, members).at(-1)!;
+  let init = last.kind === 'LocalDecl' ? last.declarators[0].init! : undefined;
+  while (init?.kind === 'Convert') init = init.expr;
+  return typeName(init!.type);
+}
+
 describe("#13's table, as binding decisions", () => {
   it('chooses overloads by argument type, not count', () => {
     const calls = shapes('describe(5); describe("hi"); describe(2.5); describe(\'c\'); describe(5L);',
@@ -124,6 +132,30 @@ describe("#13's table, as binding decisions", () => {
     expect(y).toBe('y:Object = (widen:Object (box:Long (? false:boolean (widen:long (unbox:int i)) (unbox:long l)):long))');
     expect(z).toBe('z:Object = (widen:Object (box:Integer (? true:boolean (widen:int (unbox:char c)) (unbox:int i)):int))');
     expect(w).toBe('j:Integer = (? true:boolean i i):Integer'); // the same box: a reference conditional, no unboxing
+  });
+
+  it('types two classes by what they share, an interface too (JLS §4.10.4, #103), and a conditional by its target', () => {
+    const members = 'interface Shape { double area(); } interface Named { } static class Dog implements Shape, Named { public double area() { return 1; } } static class Cat implements Named, Shape { public double area() { return 2; } } record Circle(double r) implements Shape { public double area() { return r; } } record Square(double s) implements Shape { public double area() { return s; } }';
+    const type = (e: string) => initType(`boolean t = args.length > 0; var v = ${e};`, members);
+    expect(type('t ? new Dog() : new Circle(1)')).toBe('Shape');
+    // Record & Shape, Shape & Named: a type with the members of each part.
+    expect(type('t ? new Circle(1) : new Square(1)')).toMatch(/^INT#\d+$/);
+    expect(type('(t ? new Circle(1) : new Square(1)).area()')).toBe('double');
+    expect(type('List.of(new Dog(), new Cat())')).toMatch(/^List<INT#\d+>$/);
+    expect(type('t ? new ArrayList<Integer>() : new LinkedList<Integer>()')).toBe('List<Integer>');
+    expect(type('List.of(List.of(1), List.of("a"))')).toMatch(/^List<List<\? extends .+>>$/);
+    expect(type('List.of(new int[1], new int[2])')).toBe('List<int[]>');
+    expect(initType('Named n = args.length > 0 ? new Dog() : new Cat();', members)).toBe('Named');
+  });
+
+  it("infers a generic call's type arguments from its target too (JLS §18.5.2, #103), and binds one again as an argument", () => {
+    expect(initType('List<Object> l = List.of("a", "b");')).toBe('List<Object>');
+    expect(initType('Collection<? extends Number> l = List.of(1);')).toBe('List<Integer>');
+    expect(initType('Map<String, List<Object>> m = Map.of("a", List.of(1));')).toBe('Map<String,List<Object>>');
+    expect(initType('List<Object> l = args.length > 0 ? List.of("a") : List.of();')).toBe('List<Object>');
+    // A target that contradicts the arguments is dropped, and the assignment reports it.
+    const { diagnostics } = bind('import java.util.*; class M { public static void main(String[] a) { List<Integer> l = List.of("a"); } }');
+    expect(diagnostics.map(d => d.kind)).toEqual(['error']);
   });
 
   it("types a switch expression by its target in an assignment context, else by its values (JLS §15.28.1, #76)", () => {

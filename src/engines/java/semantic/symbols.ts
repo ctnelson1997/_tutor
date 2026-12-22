@@ -42,6 +42,14 @@ export class ClassSymbol {
   readonly captures = new Map<LocalSymbol, FieldSymbol>();
   /** The field holding the enclosing instance (`this$0`) of an inner class, or of a local or anonymous class that uses it. */
   outerField?: FieldSymbol;
+  /**
+   * An intersection type's components (JLS §4.9, #103): the type of
+   * `flag ? new Circle(1) : new Square(1)` for two records that implement
+   * Shape is `Record & Shape`. It is a class of no program, with the first
+   * component (if a class) as its superclass and the others as interfaces, so
+   * its members and supertypes are found as any class's.
+   */
+  intersection?: ClassT[];
   /** For naming the lambdas and anonymous classes declared in this class. */
   lambdaCount = 0;
   anonymousCount = 0;

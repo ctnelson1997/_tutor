@@ -30,12 +30,6 @@
       ],
       "reason": "String.format accepts flags Java refuses, and ignores %b's precision"
     },
-    "extra/generic-target-typing": {
-      "issues": [
-        103
-      ],
-      "reason": "valid generic calls rejected: the target type and shared interfaces don't take part in inference"
-    },
     "extra/library-constructors": {
       "issues": [
         109

@@ -108,10 +108,10 @@ export function runtimeTypeName(t: JType): string {
   }
 }
 
-/** The erasure (JLS §4.6): type arguments dropped, a type variable replaced by its bound. */
+/** The erasure (JLS §4.6): type arguments dropped, a type variable replaced by its bound, an intersection by its first component. */
 export function erasure(t: JType): JType {
   switch (t.tag) {
-    case 'class': return t.args.length ? classType(t.symbol) : t;
+    case 'class': return t.symbol.intersection ? erasure(t.symbol.intersection[0]) : t.args.length ? classType(t.symbol) : t;
     case 'array': return arrayOf(erasure(t.component));
     case 'typevar': return erasure(t.bound);
     case 'wildcard': return t.kind === 'extends' && t.bound ? erasure(t.bound) : DYNAMIC;
@@ -239,6 +239,7 @@ export function isSubtype(s: JType, t: JType, b: Builtins): boolean {
     return t.tag === 'class' && (t.symbol === b.cloneable || t.symbol === b.serializable);
   }
   if (s.tag !== 'class' || t.tag !== 'class') return false;
+  if (t.symbol.intersection) return sameType(s, t) || t.symbol.intersection.every(c => isSubtype(s, c, b));
   const sup = asSuper(s, t.symbol);
   if (!sup) return false;
   // Raw types, and type arguments: unchecked conversion allows a raw type either way; otherwise contained arguments.
@@ -293,6 +294,7 @@ export function castable(s: JType, t: JType, b: Builtins): boolean {
   if (s.tag === 'primitive') return invocable(s, t, true, b);
   if (t.tag === 'primitive') return invocable(s, t, true, b) || (s.tag === 'class' && s.symbol === b.object) || unboxedType(s) !== undefined;
   if (isSubtype(s, t, b) || isSubtype(t, s, b)) return true;
+  if (s.tag === 'class' && s.symbol.intersection) return s.symbol.intersection.every(c => castable(c, t, b));
   // An interface can be cast to or from any class that isn't final.
   const iface = (x: JType) => x.tag === 'class' && x.symbol.kind === 'interface';
   const finalClass = (x: JType) => x.tag === 'class' && x.symbol.isFinal;

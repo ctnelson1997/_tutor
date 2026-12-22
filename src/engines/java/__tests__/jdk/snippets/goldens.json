@@ -2154,6 +2154,214 @@
   },
   "System.out.println(\"\".replace(\"\", \"-\") + \" \" + \"ab\".replace(\"\", \"-\"));": {
    "stdout": "- -a-b-"
+  },
+  "List<? extends Number> l = List.of(1, 2.5); System.out.println(l.get(0).intValue() + l.get(1).doubleValue());": {
+   "stdout": "3.5"
+  },
+  "var l = List.of(1, 2.5, 3L); double t = 0; for (Number n : l) t += n.doubleValue(); System.out.println(t);": {
+   "stdout": "6.5"
+  },
+  "var l = List.of(1, \"a\", 'c'); for (Object o : l) System.out.println(o);": {
+   "stdout": "1\na\nc"
+  },
+  "var x = true ? 1 : \"a\"; System.out.println(x);": {
+   "stdout": "1"
+  },
+  "Comparable<?> c = args.length == 0 ? \"a\" : 5; System.out.println(c);": {
+   "stdout": "a"
+  },
+  "System.out.println(pick(\"a\", 1)); ## static <T> T pick(T a, T b) { return b; }": {
+   "stdout": "1"
+  },
+  "Number n = pick(1, 2.5); System.out.println(n); ## static <T> T pick(T a, T b) { return b; }": {
+   "stdout": "2.5"
+  },
+  "double d = max(1, 2); System.out.println(d); ## static <T extends Comparable<T>> T max(T a, T b) { return a.compareTo(b) > 0 ? a : b; }": {
+   "stdout": "2.0"
+  },
+  "int i = max(max(1, 5), max(2, 3)); System.out.println(i); ## static <T extends Comparable<T>> T max(T a, T b) { return a.compareTo(b) > 0 ? a : b; }": {
+   "stdout": "5"
+  },
+  "List<Object> l = pick(List.of(\"a\"), List.of(1)); System.out.println(l); ## static <T> T pick(T a, T b) { return b; }": {
+   "stdout": "[1]"
+  },
+  "List<Object> l = args.length == 0 ? List.of(\"a\") : List.of(); System.out.println(l);": {
+   "stdout": "[a]"
+  },
+  "show(args.length == 0 ? List.of(\"a\") : List.of()); ## static void show(List<String> l) { System.out.println(l); }": {
+   "stdout": "[a]"
+  },
+  "show(List.of(\"a\", 1)); ## static void show(List<Object> l) { System.out.println(\"objects \" + l); } static void show(Object o) { System.out.println(\"object \" + o); }": {
+   "stdout": "objects [a, 1]"
+  },
+  "show(List.of(\"a\")); ## static void show(List<Object> l) { System.out.println(\"objects \" + l); } static void show(Object o) { System.out.println(\"object \" + o); }": {
+   "stdout": "objects [a]"
+  },
+  "show(new ArrayList<>(List.of(\"a\"))); ## static void show(List<Object> l) { System.out.println(\"objects \" + l); }": {
+   "stdout": "objects [a]"
+  },
+  "show(new ArrayList<>()); ## static void show(List<Object> l) { System.out.println(\"objects \" + l); }": {
+   "stdout": "objects []"
+  },
+  "Map<String, List<Integer>> m = new HashMap<>(); m.computeIfAbsent(\"a\", k -> new ArrayList<>()).add(1); System.out.println(m);": {
+   "stdout": "{a=[1]}"
+  },
+  "Map<String, Set<Object>> m = new TreeMap<>(); m.put(\"a\", new TreeSet<>(Set.of(\"x\"))); System.out.println(m);": {
+   "stdout": "{a=[x]}"
+  },
+  "Map<String, Set<Object>> m = new TreeMap<>(); m.put(\"a\", Set.of(\"x\")); System.out.println(m);": {
+   "stdout": "{a=[x]}"
+  },
+  "List<Object> l = Stream.of(\"a\", \"b\").collect(Collectors.toList()); System.out.println(l);": {
+   "stdout": "[a, b]"
+  },
+  "List<Object> l = Stream.of(\"a\", \"b\").map(s -> s + \"!\").collect(Collectors.toList()); System.out.println(l);": {
+   "stdout": "[a!, b!]"
+  },
+  "Stream<Object> s = Stream.of(\"a\", \"b\"); System.out.println(s.count());": {
+   "stdout": "2"
+  },
+  "Stream<Object> s = Stream.of(\"a\").map(x -> x); System.out.println(s.toList());": {
+   "stdout": "[a]"
+  },
+  "List<Number> l = Stream.of(1, 2).<Number>map(x -> x).toList(); System.out.println(l);": {
+   "stdout": "[1, 2]"
+  },
+  "Map<Boolean, List<Object>> m = Stream.<Object>of(\"a\", 1).collect(Collectors.partitioningBy(o -> o instanceof String)); System.out.println(m);": {
+   "stdout": "{false=[1], true=[a]}"
+  },
+  "Optional<Number> o = Optional.of(1); System.out.println(o.get());": {
+   "stdout": "1"
+  },
+  "Optional<Object> o = Optional.of(\"s\").map(s -> s.length()); System.out.println(o);": {
+   "stdout": "Optional[1]"
+  },
+  "Number n = Optional.of(1).map(x -> x * 2.5).orElse(0.0); System.out.println(n);": {
+   "stdout": "2.5"
+  },
+  "Supplier<List<Object>> s = () -> List.of(\"a\"); System.out.println(s.get());": {
+   "stdout": "[a]"
+  },
+  "Function<String, List<Object>> f = x -> Arrays.asList(x, 1); System.out.println(f.apply(\"q\"));": {
+   "stdout": "[q, 1]"
+  },
+  "Function<Integer, Object> f = x -> x > 1 ? List.of(x) : \"none\"; System.out.println(f.apply(1) + \" \" + f.apply(2));": {
+   "stdout": "none [2]"
+  },
+  "List<List<Object>> l = new ArrayList<>(List.of(List.of(\"a\"), List.of(1))); System.out.println(l);": {
+   "stdout": "[[a], [1]]"
+  },
+  "List<List<Object>> l = Arrays.asList(new ArrayList<>(List.of(\"a\")), new LinkedList<>()); System.out.println(l);": {
+   "stdout": "[[a], []]"
+  },
+  "List<Object> l = new ArrayList<>(); l.addAll(List.of(\"a\", 1)); l.addAll(0, Arrays.asList(2.5, 'c')); System.out.println(l);": {
+   "stdout": "[2.5, c, a, 1]"
+  },
+  "Object[] o = pickAll(1, \"a\"); System.out.println(o.length); ## @SafeVarargs static <T> T[] pickAll(T... xs) { return xs; }": {
+   "stdout": "2"
+  },
+  "Number[] o = pickAll(1, 2); System.out.println(o.length); ## @SafeVarargs static <T> T[] pickAll(T... xs) { return xs; }": {
+   "stdout": "2"
+  },
+  "Pair<Object, Object> p = Pair.of(\"a\", 1); System.out.println(p.a() + \" \" + p.b()); ## record Pair<A, B>(A a, B b) { static <A, B> Pair<A, B> of(A a, B b) { return new Pair<>(a, b); } }": {
+   "stdout": "a 1"
+  },
+  "Pair<Object, Number> p = new Pair<>(\"a\", 1); System.out.println(p); ## record Pair<A, B>(A a, B b) { }": {
+   "stdout": "Pair[a=a, b=1]"
+  },
+  "Node<Object> n = new Node<>(\"a\", new Node<>(1, null)); System.out.println(n.next.val); ## static class Node<T> { T val; Node<T> next; Node(T v, Node<T> n) { val = v; next = n; } }": {
+   "stdout": "1"
+  },
+  "Shape s = args.length > 0 ? new Sq() : args.length == 0 ? new Ci() : null; System.out.println(s.area()); ## interface Shape { double area(); } static class Sq implements Shape { public double area() { return 4; } } static class Ci implements Shape { public double area() { return 3; } }": {
+   "stdout": "3.0"
+  },
+  "var s = args.length > 0 ? new Sq() : new Ci(); System.out.println(s.area()); ## interface Shape { double area(); } static class Sq implements Shape { public double area() { return 4; } } static class Ci implements Shape { public double area() { return 3; } }": {
+   "stdout": "3.0"
+  },
+  "for (var s : List.of(new Sq(), new Ci())) System.out.println(s.area() + s.name()); ## interface Shape { double area(); } interface Named { default String name() { return \"n\"; } } static class Sq implements Shape, Named { public double area() { return 4; } } static class Ci implements Named, Shape { public double area() { return 3; } }": {
+   "stdout": "4.0n\n3.0n"
+  },
+  "Named n = List.of(new Sq(), new Ci()).get(1); Shape s = List.of(new Sq(), new Ci()).get(0); System.out.println(n.name() + s.area()); ## interface Shape { double area(); } interface Named { default String name() { return \"n\"; } } static class Sq implements Shape, Named { public double area() { return 4; } } static class Ci implements Named, Shape { public double area() { return 3; } }": {
+   "stdout": "n4.0"
+  },
+  "List<Shape> l = Stream.of(1, 2).map(i -> i == 1 ? new Sq() : new Ci()).collect(Collectors.toList()); System.out.println(l.size()); ## interface Shape { double area(); } static class Sq implements Shape { public double area() { return 4; } } static class Ci implements Shape { public double area() { return 3; } }": {
+   "stdout": "2"
+  },
+  "System.out.println(Stream.of(new Sq(), new Ci()).sorted(Comparator.comparing(Shape::area)).map(s -> s.getClass().getSimpleName()).toList()); ## interface Shape { double area(); } static class Sq implements Shape { public double area() { return 4; } } static class Ci implements Shape { public double area() { return 3; } }": {
+   "stdout": "[Ci, Sq]"
+  },
+  "System.out.println(Collections.max(List.of(new Sq(), new Ci()), Comparator.comparingDouble(s -> s.area())).area()); ## interface Shape { double area(); } static class Sq implements Shape { public double area() { return 4; } } static class Ci implements Shape { public double area() { return 3; } }": {
+   "stdout": "4.0"
+  },
+  "System.out.println(Collections.max(Arrays.asList(3, 9, 2)) + Collections.min(List.of(4, 1)));": {
+   "stdout": "10"
+  },
+  "Set<Color> s = new TreeSet<>(List.of(Color.RED, Color.BLUE)); System.out.println(s); ## enum Color { BLUE, RED }": {
+   "stdout": "[BLUE, RED]"
+  },
+  "List<Comparable<?>> l = List.of(\"a\", 1); System.out.println(l);": {
+   "stdout": "[a, 1]"
+  },
+  "int r = switch (args.length) { case 0 -> { yield List.of(1, 2).get(1); } default -> 0; }; System.out.println(r);": {
+   "stdout": "2"
+  },
+  "Shape s = switch (args.length) { case 0 -> new Sq(); default -> new Ci(); }; System.out.println(s.area()); ## interface Shape { double area(); } static class Sq implements Shape { public double area() { return 4; } } static class Ci implements Shape { public double area() { return 3; } }": {
+   "stdout": "4.0"
+  },
+  "System.out.println((switch (args.length) { case 0 -> new Sq(); default -> new Ci(); }).area()); ## interface Shape { double area(); } static class Sq implements Shape { public double area() { return 4; } } static class Ci implements Shape { public double area() { return 3; } }": {
+   "stdout": "4.0"
+  },
+  "var a = new Object[]{List.of(1), Set.of(2)}; Collection<Integer> c = args.length > 0 ? List.of(1) : Set.of(2); System.out.println(c);": {
+   "stdout": "[2]"
+  },
+  "var c = args.length > 0 ? new ArrayList<Integer>() : new LinkedList<Integer>(); c.add(4); System.out.println(c);": {
+   "stdout": "[4]"
+  },
+  "Map<String, Integer> m = Map.of(\"b\", 1); var e = args.length == 0 ? m.keySet() : m.values(); System.out.println(e.size());": {
+   "stdout": "1"
+  },
+  "BinaryOperator<Integer> op = args.length == 0 ? (a, b) -> a + b : Math::max; System.out.println(op.apply(2, 3));": {
+   "stdout": "5"
+  },
+  "System.out.println(Stream.of(1, 2, 3).reduce(0, (a, b) -> a + b)); double t = Stream.of(1.5, 2.5).reduce(0.0, Double::sum); System.out.println(t);": {
+   "stdout": "6\n4.0"
+  },
+  "List<Integer> l = Stream.iterate(1, x -> x * 2).limit(4).collect(Collectors.toCollection(ArrayList::new)); System.out.println(l);": {
+   "stdout": "[1, 2, 4, 8]"
+  },
+  "Collection<Object> c = Stream.of(\"b\", \"a\").collect(Collectors.toCollection(TreeSet::new)); System.out.println(c);": {
+   "stdout": "[a, b]"
+  },
+  "Map<String, Object> m = Stream.of(\"a\", \"bb\").collect(Collectors.toMap(s -> s, s -> s.length())); System.out.println(m);": {
+   "stdout": "{bb=2, a=1}"
+  },
+  "Map<String, Long> m = Stream.of(\"a\", \"b\", \"a\").collect(Collectors.groupingBy(s -> s, TreeMap::new, Collectors.counting())); System.out.println(m);": {
+   "stdout": "{a=2, b=1}"
+  },
+  "List<int[]> l = List.of(new int[]{1}, new int[]{2, 3}); System.out.println(l.get(1).length); List<Object> o = List.of(new int[]{1}); System.out.println(o.size());": {
+   "stdout": "2\n1"
+  },
+  "List<Exception> l = List.of(new RuntimeException(\"a\"), new Exception(\"b\")); for (Exception e : l) System.out.println(e.getMessage());": {
+   "stdout": "a\nb"
+  },
+  "throw args.length == 0 ? new IllegalStateException(\"x\") : new IllegalArgumentException(\"y\");": {
+   "stdout": "",
+   "exception": "java.lang.IllegalStateException"
+  },
+  "Iterator<Object> it = List.<Object>of(\"a\", 1).iterator(); System.out.println(it.next());": {
+   "stdout": "a"
+  },
+  "List<Runnable> l = List.of(() -> System.out.println(\"a\"), () -> System.out.println(\"b\")); for (Runnable r : l) r.run();": {
+   "stdout": "a\nb"
+  },
+  "List<Function<Integer, Integer>> l = Arrays.asList(x -> x + 1, x -> x * 2); System.out.println(l.get(0).apply(l.get(1).apply(5)));": {
+   "stdout": "11"
+  },
+  "Map<String, BinaryOperator<Integer>> m = Map.of(\"+\", (a, b) -> a + b); System.out.println(m.get(\"+\").apply(1, 2));": {
+   "stdout": "3"
+  },
+  "Map<String, Supplier<Shape>> m = Map.of(\"sq\", Sq::new); System.out.println(m.get(\"sq\").get().area()); ## interface Shape { double area(); } static class Sq implements Shape { public double area() { return 4; } }": {
+   "stdout": "4.0"
   }
  }
 }
