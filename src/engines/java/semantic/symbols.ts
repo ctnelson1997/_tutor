@@ -5,6 +5,7 @@
  */
 
 import type * as A from '../ast/ast';
+import type { BExpr } from './bound';
 import type { JType, ClassT, TypeVarT } from './types';
 
 export type ClassKind = 'class' | 'interface' | 'enum' | 'record' | 'annotation';
@@ -237,6 +238,9 @@ export class LocalSymbol {
   introduced = false;
   /** Assignments to it after its declaration: a captured local must be effectively final (#16). */
   assignments = 0;
+
+  /** What a for-each loop takes its next element as, before the loop's variable has it: the array it is from, if it is one. */
+  elementOf?: { array?: BExpr };
 
   constructor(name: string, type: JType, kind: LocalKind, isFinal: boolean, range: A.Range) {
     this.name = name;

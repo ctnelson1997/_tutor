@@ -2187,7 +2187,9 @@ class Binder {
       let declared: JType = s.variable.type.kind === 'VarType' ? element : this.resolveType(s.variable.type);
       for (let i = 0; i < d.dims; i++) declared = arrayOf(declared);
       const source = new LocalSymbol('$element', element, 'foreach', false, s.iterable.range);
-      const conv = this.assignConvert({ kind: 'Local', local: source, type: element, range: d.range }, declared, s.iterable.range, 'assignment');
+      source.elementOf = { array: overArray ? iterable : undefined };
+      const given: B.BExpr = { kind: 'Local', local: source, type: element, range: d.range };
+      const conv = this.assignConvert(overArray || isLoose(element) ? given : this.castFrom(this.objectType, given, declared), declared, s.iterable.range, 'assignment');
       const local = this.declareLocal(d.name, declared, 'foreach', s.variable.modifiers.includes('final'), d.range);
       const body = this.inScope(() => this.stmt(s.body));
       return { kind: 'ForEach', local, iterable, overArray, element: conv, elementSource: source, body, range: s.range };
@@ -2580,7 +2582,7 @@ class Binder {
           return { kind: 'ArrayElement', array, index, type: isLoose(array.type) ? DYNAMIC : ERROR, range };
         }
         // (What is at an index that is an error is one too.)
-        return { kind: 'ArrayElement', array, index, type: index.type.tag === 'error' ? ERROR : array.type.component, range };
+        return { kind: 'ArrayElement', array: this.used(array, array.type), index, type: index.type.tag === 'error' ? ERROR : array.type.component, range };
       }
       case 'MethodCall': return this.call(e, expected);
       case 'NewObject': return this.newObject(e, expected);
@@ -2751,7 +2753,7 @@ class Binder {
   private fieldOfValue(target: B.BExpr, name: string, range: A.Range, nameRange: A.Range): B.BExpr {
     const t = target.type;
     if (t.tag === 'array') {
-      if (name === 'length') return { kind: 'ArrayLength', array: target, type: INT, range };
+      if (name === 'length') return { kind: 'ArrayLength', array: this.used(target, t), type: INT, range };
     } else if (t.tag === 'class' || t.tag === 'typevar') {
       const cls = t.tag === 'class' ? t.symbol : (erasure(t) as ClassT).symbol;
       const found = this.fieldOf(cls, name);
@@ -2762,7 +2764,7 @@ class Binder {
           return this.errorExpr(range);
         }
         if (field.isStatic) return { kind: 'StaticField', field, ...through(target), type: field.type, range };
-        return { kind: 'Field', target, field, type: this.memberType(t, field.owner, field.type), range };
+        return { kind: 'Field', target: this.used(target, t), field, type: this.memberType(t, field.owner, field.type), range };
       }
     } else if (isLoose(t)) {
       return this.unsupportedExpr('Fields of a value whose type JavaTutor doesn\'t know', range);
@@ -3079,7 +3081,7 @@ class Binder {
     const type: JType = method.name === 'getClass' && method.owner === this.b.object && target && isReference(target.type) && !isLoose(target.type)
       ? classType(this.lib.byName('Class')!, [{ tag: 'wildcard', kind: 'extends', bound: erasure(target.type) }])
       : chosen.returnType;
-    const node: B.BCall = { kind: 'Call', method, dispatch, target, args: chosen.args, type, range, ...(chosen.throws ? { throws: chosen.throws } : {}) };
+    const node: B.BCall = { kind: 'Call', method, dispatch, target: target && this.used(target, target.type), args: chosen.args, type, range, ...(chosen.throws ? { throws: chosen.throws } : {}) };
     for (const d of this.outerErrors.splice(0)) d.range = this.preferred(range);
     if (chosen.poly) this.polyNodes.add(node);
     if (chosen.waitingArgs) this.waitingArgs.set(node, chosen.waitingArgs);
@@ -4692,7 +4694,9 @@ class Binder {
     }
     if (op === '+' && (this.isString(lt) || this.isString(rt))) {
       if (lt.tag === 'void' || rt.tag === 'void') return bad();
-      return this.fold({ kind: 'Concat', left, right, type: this.stringType, range });
+      // (A String is taken as one, anything else as an Object.)
+      const operand = (e: B.BExpr) => (this.isString(e.type) ? this.used(e, this.stringType) : e);
+      return this.fold({ kind: 'Concat', left: operand(left), right: operand(right), type: this.stringType, range });
     }
     if (isLoose(lt) || isLoose(rt)) {
       // Compared with null or an object, or of a class JavaTutor lacks: which object it is, nothing to unbox (#159).
@@ -4985,7 +4989,27 @@ class Binder {
   private unbox(e: B.BExpr): B.BExpr {
     if (isPrimitive(e.type) || isLoose(e.type)) return e;
     const p = unboxedType(e.type);
-    return p ? this.convertTo(e, p, 'unbox') : e;
+    return p ? this.convertTo(this.used(e, p), p, 'unbox') : e;
+  }
+
+  /**
+   * An expression where a value of a type is needed. A method or field whose
+   * type is a type variable gives an Object once generics are erased, so
+   * javac casts it to what the variable stands for where that is needed
+   * (`Integer i = li.get(0)`, not `Object o = li.get(0)`): what shows that a
+   * raw type put something else there (#156).
+   */
+  private used(e: B.BExpr, as: JType): B.BExpr {
+    const declared = e.kind === 'Call' ? e.method.returnType : e.kind === 'Field' ? e.field.type : undefined;
+    return declared ? this.castFrom(declared, e, as) : e;
+  }
+
+  /** `e`, which is of the type `declared` once erased, cast to the type it is used as if that isn't one of its supertypes. */
+  private castFrom(declared: JType, e: B.BExpr, as: JType): B.BExpr {
+    if (isLoose(declared) || isLoose(e.type) || isLoose(as) || !isReference(e.type) || e.type.tag === 'null') return e;
+    const needed = as.tag === 'primitive' ? e.type : as, target = erasure(needed);
+    if (isLoose(target) || isSubtype(erasure(declared), target, this.b)) return e;
+    return { kind: 'Convert', conversion: 'checkcast', expr: e, type: as.tag === 'primitive' || sameType(erasure(e.type), target) ? e.type : needed, range: e.range };
   }
 
   /** Unbox, then widen to a promoted type. */
@@ -5043,7 +5067,7 @@ class Binder {
     if (isLoose(from)) return to.tag === 'void' ? e : { kind: 'Convert', conversion: 'checkcast', expr: e, type: to, range: e.range };
     if (sameType(from, to) || from.tag === 'void') {
       if (from.tag === 'void' && to.tag !== 'void') this.error(incompatible(`void cannot be converted to ${typeText(to)}`), this.preferred(range));
-      return e;
+      return from.tag === 'void' ? e : this.used(e, to);
     }
     const constant = constantOf(e);
     if (!assignable(from, to, this.b, context === 'assignment' || context === 'return' ? constant : undefined)) {
@@ -5063,6 +5087,7 @@ class Binder {
       return { kind: 'Convert', conversion: 'checkcast', expr: e, type: to, range: e.range };
     }
     if (isRawType(from) && isParameterized(to)) this.unchecked = true;
+    if (to.tag !== 'primitive') e = this.used(e, to);
     if (from.tag === 'primitive' && to.tag === 'primitive') {
       return this.fold({ kind: 'Convert', conversion: widensTo(from, to) ? 'widen' : 'narrow', expr: e, type: to, range: e.range });
     }

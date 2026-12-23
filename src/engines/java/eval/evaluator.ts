@@ -25,7 +25,7 @@ import type { ConsoleLine, ExecutionSnapshot, StackFrame, Variable, RunError } f
 import { SnapshotSharer } from '../../../utils/snapshotSharing';
 import type * as B from '../semantic/bound';
 import type { ClassSymbol, MethodSymbol, FieldSymbol, LocalSymbol, ConstValue } from '../semantic/symbols';
-import { type ClassT, type JType, runtimeTypeName, unboxedType, UNBOX_OF, erasure, asSuper, classType, substitute, typeArgMap, extendsInterface, erasedSimpleName } from '../semantic/types';
+import { type ClassT, type JType, sameType, runtimeTypeName, unboxedType, UNBOX_OF, erasure, asSuper, classType, substitute, typeArgMap, extendsInterface, erasedSimpleName } from '../semantic/types';
 import { nullArgument } from '../stdlib/nullArguments';
 import { library } from '../semantic/binder';
 import { milliseconds } from '../stdlib/concurrent';
@@ -1945,6 +1945,11 @@ export class Evaluator {
    */
   private because(e: B.BExpr | undefined): string {
     while (e && (e.kind === 'Convert' || e.kind === 'Assign')) e = e.kind === 'Convert' ? e.expr : e.value;
+    if (e?.kind === 'Local' && e.local.elementOf) {
+      // A for-each loop's next element.
+      const { array } = e.local.elementOf;
+      return ` because ${array ? `"${this.nullSource(array, 5) ?? '<array>'}[...]"` : 'the return value of "java.util.Iterator.next()"'} is null`;
+    }
     const source = e && this.nullSource(e, 5);
     if (source === undefined) return '';
     return e!.kind === 'Call' || e!.kind === 'DynamicCall' ? ` because the return value of "${source}" is null` : ` because "${source}" is null`;
@@ -2286,6 +2291,7 @@ export class Evaluator {
    */
   private lambdaFrame(run: LambdaRun, args: JavaValue[]): Frame {
     const node = run.node;
+    this.castArguments(args, node.params.map(p => p.type), this.top()?.line ?? node.range.line);
     const frame = this.newFrame(node.methodRef ? node.text : node.impl!.name, 'method', node.owner, run.thisValue, node.impl?.name ?? 'lambda');
     frame.hidden = node.methodRef;
     for (const [local, value] of run.captured) this.declare(frame, frame.scope, local, value);
@@ -2331,12 +2337,17 @@ export class Evaluator {
     if (!method) return undefined;
     if (method.synthetic) return { value: this.synthetic(method, value, args, line) };
     // The library calls compareTo(Object), which casts for the program's compareTo(Student).
-    method.params.forEach((p, i) => {
-      const arg = args[i], t = erasure(p.type);
-      if (!arg || arg.kind === 'null' || t.tag !== 'class' || this.instanceOf(arg, t)) return;
+    this.castArguments(args, method.params.map(p => p.type), line);
+    return { frame: this.methodFrame(method, value, args, line) };
+  }
+
+  /** What javac's bridge method, and a lambda's object, do with what they are given before the program's code has it (#156): cast each argument to the parameter's type. */
+  private castArguments(args: JavaValue[], types: JType[], line: number): void {
+    types.forEach((type, i) => {
+      const arg = args[i], t = erasure(type);
+      if (!arg || arg.kind === 'null' || t.tag !== 'class' || t.symbol.name === 'Object' || this.instanceOf(arg, t)) return;
       throw new JavaRuntimeError('ClassCastException', classCastMessage(this.runtimeClassName(arg), this.isProgramValue(arg), this.typeText(t), !t.symbol.isLibrary), line);
     });
-    return { frame: this.methodFrame(method, value, args, line) };
   }
 
   /** Which functional interface method a program's function value has: a lambda's, or the first SAM-like method its class provides. */
@@ -2835,6 +2846,7 @@ export class Evaluator {
     if (run && run.node.sam === method) return (yield this.lambdaFrame(run, args)) ?? javaNull();
     const actual = this.target(method, dispatch, receiver);
     if (actual.synthetic) return this.synthetic(actual, receiver, args, this.line(e));
+    if (actual !== method && actual.params.some((p, i) => !sameType(erasure(p.type), erasure(method.params[i].type)))) this.castArguments(args, actual.params.map(p => p.type), this.line(e));
     // The canonical constructor's work for a compact one, or an accessor overridden by the record: as declared.
     const frame = this.methodFrame(actual, receiver, args, this.line(e));
     const value = yield frame;
