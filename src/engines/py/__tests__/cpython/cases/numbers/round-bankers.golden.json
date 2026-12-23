@@ -48,11 +48,11 @@
   {"event":"line","line":14,"stack":["<module>"],"locals":{"r1":"0","r2":"2","r3":"2","r4":"0","r5":"-2","r6":"6","whole":"3","f0":"3.0","f2":"3.14"}},
   {"event":"line","line":15,"stack":["<module>"],"locals":{"r1":"0","r2":"2","r3":"2","r4":"0","r5":"-2","r6":"6","whole":"3","f0":"3.0","f2":"3.14"}},
   {"event":"line","line":16,"stack":["<module>"],"locals":{"r1":"0","r2":"2","r3":"2","r4":"0","r5":"-2","r6":"6","whole":"3","f0":"3.0","f2":"3.14"}},
-  {"event":"line","line":17,"stack":["<module>"],"locals":{"r1":"0","r2":"2","r3":"2","r4":"0","r5":"-2","r6":"6","whole":"3","f0":"3.0","f2":"3.14","prices":"<list>"}},
-  {"event":"line","line":17,"stack":["<module>"],"locals":{"r1":"0","r2":"2","r3":"2","r4":"0","r5":"-2","r6":"6","whole":"3","f0":"3.0","f2":"3.14","prices":"<list>"}},
-  {"event":"line","line":17,"stack":["<module>"],"locals":{"r1":"0","r2":"2","r3":"2","r4":"0","r5":"-2","r6":"6","whole":"3","f0":"3.0","f2":"3.14","prices":"<list>"}},
-  {"event":"line","line":17,"stack":["<module>"],"locals":{"r1":"0","r2":"2","r3":"2","r4":"0","r5":"-2","r6":"6","whole":"3","f0":"3.0","f2":"3.14","prices":"<list>"}},
-  {"event":"return","line":17,"stack":["<module>"],"locals":{"r1":"0","r2":"2","r3":"2","r4":"0","r5":"-2","r6":"6","whole":"3","f0":"3.0","f2":"3.14","prices":"<list>"},"value":"None"}
+  {"event":"line","line":17,"stack":["<module>"],"locals":{"r1":"0","r2":"2","r3":"2","r4":"0","r5":"-2","r6":"6","whole":"3","f0":"3.0","f2":"3.14","prices":"<list #1>"},"objects":{"1":{"type":"list","items":["2.345","2.355","0.045"]}}},
+  {"event":"line","line":17,"stack":["<module>"],"locals":{"r1":"0","r2":"2","r3":"2","r4":"0","r5":"-2","r6":"6","whole":"3","f0":"3.0","f2":"3.14","prices":"<list #1>"}},
+  {"event":"line","line":17,"stack":["<module>"],"locals":{"r1":"0","r2":"2","r3":"2","r4":"0","r5":"-2","r6":"6","whole":"3","f0":"3.0","f2":"3.14","prices":"<list #1>"}},
+  {"event":"line","line":17,"stack":["<module>"],"locals":{"r1":"0","r2":"2","r3":"2","r4":"0","r5":"-2","r6":"6","whole":"3","f0":"3.0","f2":"3.14","prices":"<list #1>"}},
+  {"event":"return","line":17,"stack":["<module>"],"locals":{"r1":"0","r2":"2","r3":"2","r4":"0","r5":"-2","r6":"6","whole":"3","f0":"3.0","f2":"3.14","prices":"<list #1>"},"value":"None"}
  ],
  "truncated": false,
  "stepEvents": 21,

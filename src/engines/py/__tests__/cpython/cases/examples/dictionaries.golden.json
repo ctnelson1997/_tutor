@@ -14,10 +14,10 @@
  "events": [
   {"event":"call","line":0,"stack":["<module>"],"locals":{}},
   {"event":"line","line":1,"stack":["<module>"],"locals":{}},
-  {"event":"line","line":2,"stack":["<module>"],"locals":{"person":"<dict>"}},
-  {"event":"line","line":3,"stack":["<module>"],"locals":{"person":"<dict>"}},
-  {"event":"line","line":4,"stack":["<module>"],"locals":{"person":"<dict>","name":"'Alice'"}},
-  {"event":"return","line":4,"stack":["<module>"],"locals":{"person":"<dict>","name":"'Alice'"},"value":"None"}
+  {"event":"line","line":2,"stack":["<module>"],"locals":{"person":"<dict #1>"},"objects":{"1":{"type":"dict","entries":[["'name'","'Alice'"],["'age'","30"]]}}},
+  {"event":"line","line":3,"stack":["<module>"],"locals":{"person":"<dict #1>"},"objects":{"1":{"type":"dict","entries":[["'name'","'Alice'"],["'age'","30"],["'city'","'NYC'"]]}}},
+  {"event":"line","line":4,"stack":["<module>"],"locals":{"person":"<dict #1>","name":"'Alice'"}},
+  {"event":"return","line":4,"stack":["<module>"],"locals":{"person":"<dict #1>","name":"'Alice'"},"value":"None"}
  ],
  "truncated": false,
  "stepEvents": 6,

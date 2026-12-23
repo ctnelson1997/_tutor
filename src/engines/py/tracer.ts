@@ -29,6 +29,8 @@ import weakref as _weakref
 import enum as _enum
 import collections as _collections
 import threading as _threading
+import functools as _functools
+import gc as _gc
 import _thread
 from asyncio import events as _aio_events, base_events as _aio_base_events
 from importlib.machinery import SourceFileLoader as _SourceFileLoader
@@ -57,7 +59,9 @@ _log10 = math.log10
 _now = time.time
 _settrace = sys.settrace
 _setprofile = sys.setprofile
-_gc_collect = __import__('gc').collect
+_gc_collect = _gc.collect
+_referents = _gc.get_referents
+_without_addresses = _re.compile(' at 0x[0-9a-f]+').sub
 _getframe = sys._getframe
 _real_getlimit = sys.getrecursionlimit
 _real_setlimit = sys.setrecursionlimit
@@ -213,6 +217,8 @@ def _no_threads(*args, **kwargs):
 
 def _no_breakpoint(*args, **kwargs):
     return None
+
+_no_breakpoint.__name__ = _no_breakpoint.__qualname__ = 'breakpointhook'
 
 def _stop(reason):
     global _stop_reason
@@ -1041,8 +1047,14 @@ def _scan_continuation_lines(source_code):
 # from a queue, not by recursion, so a long linked list doesn't take the tracer
 # near the recursion limit.
 
-_FUNCTION_TYPES = (_types.FunctionType, _types.BuiltinFunctionType, _types.MethodType, _types.BuiltinMethodType)
-_METHOD_WRAPPERS = (staticmethod, classmethod, property)
+# Methods of the built-in types, as str.upper gives one: functions by their qualified names.
+_TYPE_METHODS = (_types.MethodDescriptorType, _types.WrapperDescriptorType, _types.ClassMethodDescriptorType)
+_FUNCTION_TYPES = (_types.FunctionType, _types.BuiltinFunctionType, _types.MethodType, _types.BuiltinMethodType, _types.MethodWrapperType, *_TYPE_METHODS)
+# What wraps a function in a class, and how it is written there.
+_METHOD_WRAPPERS = {
+    staticmethod: '__func__', classmethod: '__func__', property: 'fget',
+    _functools.cached_property: 'func', _functools.singledispatchmethod: 'func',
+}
 # Ints JavaScript holds exactly: their text is the same in both languages.
 _EXACT_INT = 2 ** 53
 _NoneType = type(None)
@@ -1140,7 +1152,7 @@ def _serialize_value(val):
     return {"type": "ref", "heapId": _get_heap_id(val)}
 
 def _safe_repr(v, depth=2):
-    # A dict key's text, without running the program's code.
+    # A value's text, without running the program's code.
     t = type(v)
     if v is None or t is bool:
         return repr(v)
@@ -1162,10 +1174,25 @@ def _safe_repr(v, depth=2):
         return 'frozenset({' + ', '.join(_safe_repr(x, depth - 1) for x in frozenset.__iter__(v)) + '})'
     return '<' + _type_name(t) + ' object>'
 
+def _is_plain(v, depth=2):
+    # A value whose repr is all built in: a number, string or None, or a
+    # tuple, frozenset or dict of them. It tells everything of the value, and
+    # runs none of the program's code.
+    t = type(v)
+    if t in _PRIMITIVE_TYPES:
+        return True
+    if depth == 0:
+        return False
+    if t is tuple or t is frozenset:
+        return all(_is_plain(x, depth - 1) for x in v)
+    return t is dict and all(_is_plain(k, depth - 1) and _is_plain(x, depth - 1) for k, x in v.items())
+
 def _key_text(k):
-    # A dict key's text as Python writes it, so 1 and '1' (and '') are told
-    # apart (#57): the key of the property, which the UI tells changes by.
-    return _safe_repr(k)
+    # What tells a dict's entry, or a set's element, from the others, and the
+    # same one from step to step: a value's text as Python writes it, so 1 and
+    # '1' (and '') are told apart (#57), an object by its id (two members of
+    # an Enum, two cards, #61).
+    return _safe_repr(k) if _is_plain(k) else '#' + _get_heap_id(k)
 
 def _safe_name(obj):
     # A function's or class's name, read through the data descriptor of its type.
@@ -1213,7 +1240,7 @@ def _find_slot_descriptors(t):
                 stored = '_' + _type_name(cls).lstrip('_') + name
             descr = cls_dict.get(stored)
             if type(descr) is _MemberDescriptor:
-                found.append((name, descr, cls))
+                found.append((stored, descr, cls))   # by the name it has on the object
     return found
 
 def _slot_descriptors(t):
@@ -1231,19 +1258,25 @@ def _slot_values(obj):
             continue
     return out
 
+def _wrapper(t):
+    # The decorator a method's wrapper type is: (its name, where it keeps the function).
+    for w, attr in _METHOD_WRAPPERS.items():
+        if issubclass(t, w):
+            return w, attr
+    return None
+
 def _wrapped_function(v):
     # The function a method's value runs: itself, a staticmethod's or
     # classmethod's __func__, a property's getter. None for anything else.
     t = type(v)
     if t is _types.FunctionType:
         return v
-    if issubclass(t, staticmethod):
-        return staticmethod.__dict__['__func__'].__get__(v)
-    if issubclass(t, classmethod):
-        return classmethod.__dict__['__func__'].__get__(v)
-    if issubclass(t, property):
-        return property.__dict__['fget'].__get__(v)
-    return None
+    found = _wrapper(t)
+    if found is None:
+        return None
+    w, attr = found
+    descr = _type_dict(w).get(attr)
+    return descr.__get__(v) if descr is not None else (_object_dict(v) or {}).get(attr)
 
 def _is_program_function(f):
     return type(f) is _types.FunctionType and _function_code(f).co_filename == _USER_FILE
@@ -1253,26 +1286,24 @@ def _is_program_class(cls):
     module = _type_dict(cls).get('__module__')
     return type(module) is str and module == '__main__'
 
-def _is_library_descriptor(v):
-    # A library's descriptor stored in a class: a __slots__ member, a named
-    # tuple's field getter. The program reads values through it.
-    t = type(v)
-    if _is_program_class(t):
-        return False
-    return any('__get__' in _type_dict(c) for c in _type_mro(t))
+# The descriptors a class holds for its objects' slots and a named tuple's
+# fields: the program reads values through them.
+_FIELD_DESCRIPTORS = (_MemberDescriptor, _types.GetSetDescriptorType, _collections._tuplegetter)
 
 def _class_attribute_shown(name, v):
     # What a class drawing shows: the methods the program wrote and the
-    # attributes it named, not what Python or a library added (a dataclass's
-    # generated __init__, an Enum's _member_map_, an ABC's _abc_impl).
+    # attributes it named (roll = random.randint, a method under a library's
+    # decorator, #61), not what Python or a library added (a dataclass's
+    # generated __init__, a named tuple's _replace, an Enum's _member_map_, an
+    # ABC's _abc_impl).
     if name in _CLASS_BOOKKEEPING:
         return False
     f = _wrapped_function(v)
-    if f is not None:
-        return _is_program_function(f)
-    if _is_library_descriptor(v):
+    if f is not None and _is_program_function(f):
+        return True
+    if not _is_source_word(name) or type(v) in _FIELD_DESCRIPTORS:
         return False
-    return _is_source_word(name)
+    return not (type(f) is _types.FunctionType and name.startswith('_'))
 
 def _instance_attribute_shown(name):
     # An object's attributes, but a library's private ones (an Enum
@@ -1284,6 +1315,7 @@ _INDEX_KEYS = [str(i) for i in range(max(_MAX_SEQ_PROPS, _MAX_DICT_PROPS))]
 
 # Library types drawn by what they hold (#81).
 _deque = _collections.deque
+_deque_maxlen = _deque.__dict__['maxlen'].__get__
 _OrderedDict = _collections.OrderedDict
 _defaultdict = _collections.defaultdict
 _GENERATOR_TYPES = (_types.GeneratorType, _types.CoroutineType, _types.AsyncGeneratorType)
@@ -1309,6 +1341,7 @@ _SEQUENCE_ITERATORS = frozenset(type(i) for i in (
     iter([]), iter(()), iter(range(1)), iter(range(2 ** 70)), iter('a'), iter('\u00e9'), reversed([]), reversed(range(1)),
 ))
 _exception_args = BaseException.__dict__['args'].__get__
+_wrapper_self = _types.MethodWrapperType.__dict__['__self__'].__get__
 _method_function = _types.MethodType.__dict__['__func__'].__get__
 _method_self = _types.MethodType.__dict__['__self__'].__get__
 _builtin_self = _types.BuiltinMethodType.__dict__['__self__'].__get__
@@ -1320,17 +1353,40 @@ _function_qualname = _types.FunctionType.__dict__['__qualname__'].__get__
 # repr reads).
 _VALUE_TYPES = frozenset({
     ('builtins', 'range'), ('builtins', 'bytes'), ('builtins', 'bytearray'),
-    ('fractions', 'Fraction'), ('decimal', 'Decimal'),
+    ('builtins', 'ellipsis'), ('builtins', 'NotImplementedType'), ('builtins', 'code'),
+    ('builtins', 'memoryview'), ('builtins', 'getset_descriptor'), ('builtins', 'member_descriptor'),
+    ('fractions', 'Fraction'), ('decimal', 'Decimal'), ('decimal', 'Context'), ('statistics', 'NormalDist'),
     ('datetime', 'date'), ('datetime', 'datetime'), ('datetime', 'time'), ('datetime', 'timedelta'), ('datetime', 'timezone'),
+    ('zoneinfo', 'ZoneInfo'), ('uuid', 'UUID'),
+    ('pathlib', 'PosixPath'), ('pathlib', 'PurePosixPath'), ('pathlib', 'PureWindowsPath'),
     ('re', 'Pattern'), ('re', 'Match'),
     ('_io', 'TextIOWrapper'), ('_io', 'BufferedReader'), ('_io', 'BufferedWriter'), ('_io', 'FileIO'),
+    ('_thread', 'lock'), ('_thread', 'RLock'),
+    ('types', 'GenericAlias'), ('types', 'UnionType'), ('typing', 'TypeVar'), ('typing', 'ParamSpec'),
+    ('typing', '_GenericAlias'), ('typing', '_UnionGenericAlias'), ('typing', '_CallableGenericAlias'), ('typing', '_LiteralGenericAlias'),
+    ('typing', '_SpecialGenericAlias'), ('typing', '_SpecialForm'), ('typing', 'NewType'),
 })
+# Those that hold what the program gave them: by their repr only while that is
+# plain (slice(1, 5, None), itemgetter(1), count(5)).
+_HOLDING_TYPES = frozenset({
+    ('builtins', 'slice'), ('operator', 'itemgetter'), ('operator', 'attrgetter'), ('operator', 'methodcaller'),
+    ('itertools', 'count'), ('itertools', 'repeat'),
+})
+# Library objects drawn with these attributes, under these names, where the
+# object has no __dict__ to read or keeps much else in it (#61).
+_LIBRARY_FIELDS = {
+    ('builtins', 'slice'): ('start', 'stop', 'step'), ('builtins', 'cell'): ('cell_contents',),
+    ('functools', 'partial'): ('func', 'args', 'keywords'),
+    ('queue', 'Queue'): ('maxsize', 'queue'), ('asyncio.queues', 'Queue'): ('_maxsize', '_queue'),
+    ('asyncio.locks', 'Lock'): ('_locked',), ('asyncio.locks', 'Event'): ('_value',), ('asyncio.locks', 'Semaphore'): ('_value',),
+    ('_asyncio', 'Future'): ('_state', '_result', '_exception'), ('_asyncio', 'Task'): ('_state', '_coro', '_result', '_exception'),
+}
 _CONTAINER_TYPES = (list, tuple, dict, set, frozenset, _deque)
 
 # How each type's objects are drawn, in the order they are tried.
 _KIND_TYPES = (
     ("list", list), ("deque", _deque), ("tuple", tuple), ("dict", dict), ("set", (set, frozenset)),
-    ("function", _FUNCTION_TYPES), ("method", _METHOD_WRAPPERS), ("class", type),
+    ("function", _FUNCTION_TYPES), ("method", tuple(_METHOD_WRAPPERS)), ("class", type),
     ("module", _types.ModuleType), ("enum", _Enum), ("exception", BaseException),
     ("generator", _GENERATOR_TYPES),
     ("primitive", (int, float, str, complex)),
@@ -1346,10 +1402,23 @@ def _find_kind(t):
         return "dictview"
     if t in _SEQUENCE_ITERATORS:
         return "seqiter"
-    if (_type_module(t), _type_qualname(t)) in _VALUE_TYPES:
+    name = (_type_module(t), _type_qualname(t))
+    if name in _VALUE_TYPES:
         return "value"
-    if _type_module(t) == 'functools' and _type_qualname(t) == '_lru_cache_wrapper':
+    if name in _HOLDING_TYPES:
+        return "holding"
+    if name == ('functools', '_lru_cache_wrapper'):
         return "cached"
+    if name == ('builtins', 'mappingproxy'):
+        return "proxy"
+    if name == ('array', 'array'):
+        return "array"
+    if t is _weakref.ref:
+        return "weakref"
+    if not _is_program_class(t) and _library_fields(t) is not None:
+        return "fields"
+    if issubclass(t, (_io.StringIO, _io.BytesIO)):
+        return "memory file"
     for kind, types in _KIND_TYPES:
         if issubclass(t, types):
             return kind
@@ -1357,6 +1426,29 @@ def _find_kind(t):
         # A library's iterator (zip, map, enumerate, ...): it can't be read without moving it.
         return "iterator"
     return "instance"
+
+def _library_fields(t):
+    # The attributes a library's type is drawn with (_LIBRARY_FIELDS), its own or those of the type it extends.
+    for c in _type_mro(t):
+        fields = _LIBRARY_FIELDS.get((_type_module(c), _type_qualname(c)))
+        if fields is not None:
+            return fields
+    return None
+
+def _steady(obj, t, seq):
+    # Values an object doesn't keep as objects (an array's numbers, a
+    # StringIO's text) are made anew each time they are read: those equal to
+    # the last step's are the last step's.
+    entry = _heap_cache.get(id(obj))
+    if entry is None or entry[0] != id(t) or entry[2] is not None:
+        return seq
+    held = entry[4]
+    for i in range(min(len(held), len(seq))):
+        a = held[i]
+        b = seq[i]
+        if type(a) is type(b) and a == b and (a != 0 or repr(a) == repr(b)):
+            seq[i] = a
+    return seq
 
 def _kind(t):
     # How a type's objects are drawn, found once per type.
@@ -1387,8 +1479,8 @@ def _function_label(f, skip=0):
     # (its qualified name, without the functions it was defined in), and its
     # parameters, as pythontutor.com shows them (#82): fee(self, amount=…)
     # as fee(self, amount). A bound method's first (self) is left out (skip).
-    if f is _sleep:
-        return 'sleep'   # as time's own, a built-in function, is drawn
+    if _function_code(f).co_filename == _TRACER_FILE:
+        return _safe_name(f)   # one of the tracer's in a built-in's place (time.sleep, sys.stdin.readline), as the built-in is drawn
     try:
         name = _function_qualname(f)
     except Exception:
@@ -1519,15 +1611,21 @@ def _heap_read(obj, t, kind):
             f = _method_function(obj)
             return [_function_label(f, 1) if type(f) is _types.FunctionType else _safe_name(f), _method_self(obj)], "bound"
         if t is _types.BuiltinMethodType:
-            return [_safe_name(obj), _builtin_self(obj)], "bound"
+            bound = _builtin_self(obj)
+            return [object.__getattribute__(obj, '__qualname__') if type(bound) is type else _safe_name(obj), bound], "bound"
+        if t is _types.MethodWrapperType:
+            return [_safe_name(obj), _wrapper_self(obj)], "bound"
+        if t in _TYPE_METHODS:
+            return [object.__getattribute__(obj, '__qualname__')], None
         if t is _types.FunctionType:
             seq = [_function_label(obj)]
             return seq, tuple(_function_state(obj, seq))
         return [_safe_name(obj)], None
     if kind == "method":
         f = _wrapped_function(obj)
-        signature = _signature(_function_code(f)) if type(f) is _types.FunctionType and not issubclass(t, property) else ''
-        return [f, (_safe_name(f) if f is not None else '') + signature], None
+        w, attr = _wrapper(t)
+        signature = _signature(_function_code(f)) if type(f) is _types.FunctionType and w is not property and w is not _functools.cached_property else ''
+        return [f, '@' + _type_name(w) + ' ' + (_safe_name(f) if f is not None else '') + signature], None
     if kind == "generator":
         # A generator (coroutine, async generator): its function, and while it
         # is suspended, its variables (a program's; a library's aren't shown).
@@ -1551,14 +1649,54 @@ def _heap_read(obj, t, kind):
             return [kv[0] for kv in items] + [kv[1] for kv in items], (which, n, len(items))
         return items, (which, n, len(items))
     if kind == "seqiter":
-        # What a list (tuple, range, str) iterator iterates over, and the next index.
+        # What a list (tuple, str) iterator iterates over, and the next index;
+        # a range's, which keeps no range: the next number, and how many are left.
         reduced = t.__reduce__(obj)
-        if type(reduced) is tuple and len(reduced) == 3 and type(reduced[1]) is tuple and len(reduced[1]) == 1:
-            return [_type_name(t), reduced[1][0], reduced[2]], True
-        return [_type_name(t)], False
-    if kind == "value":
+        rest = reduced[1][0]
+        if type(rest) is range:
+            if rest:
+                return _steady(obj, t, [_type_name(t), rest[0], t.__length_hint__(obj)]), ("next value", "left")
+        elif len(reduced) == 3:
+            return [_type_name(t), rest, reduced[2]], ("over", "next index")
+        return [_type_name(t)], ()
+    if kind == "value" or kind == "holding" and all(x is t or _is_plain(x) for x in _referents(obj)):
         text = next(_type_dict(c)['__repr__'] for c in _type_mro(t) if '__repr__' in _type_dict(c))(obj)
-        return [text if type(text) is str else _type_name(t)], None
+        return [_without_addresses('', text) if type(text) is str else _type_name(t)], "value"
+    if kind == "fields" or kind == "holding":
+        # A library object with these attributes, those that are set and hold something.
+        keys = []
+        seq = []
+        for name in _library_fields(t) or ():
+            try:
+                v = object.__getattribute__(obj, name)
+            except (AttributeError, ValueError):
+                continue   # a cell with nothing in it yet
+            if (name == 'args' or name == 'keywords' or name == '_result' or name == '_exception') and (v is None or v == () or type(v) is dict and not v):
+                continue
+            keys.append(name.lstrip('_'))
+            seq.append(v)
+        return seq, tuple(keys)
+    if kind == "array":
+        # An array.array: its items, C values made into Python's as they are read.
+        return _steady(obj, t, list(obj[:_MAX_SEQ_PROPS])), (t.__len__(obj), object.__getattribute__(obj, 'typecode'))
+    if kind == "memory file":
+        # A StringIO or BytesIO, with what was written to it.
+        base = _io.StringIO if issubclass(t, _io.StringIO) else _io.BytesIO
+        try:
+            text = base.getvalue(obj)
+        except ValueError:
+            return [], 'closed'
+        return (_steady(obj, t, [text]), None) if base is _io.StringIO else ([], len(text))
+    if kind == "weakref":
+        to = _weakref.ref.__call__(obj)
+        return ['<weakref; dead>' if to is None else "<weakref; to '" + _type_name(type(to)) + "'>"], "value"
+    if kind == "proxy":
+        # A read-only view of a dict (vars(SomeClass)).
+        under = _referents(obj)[0]
+        if type(under) is not dict:
+            return [], None
+        items = list(_islice(under.items(), _MAX_DICT_PROPS))
+        return [kv[0] for kv in items] + [kv[1] for kv in items], (len(under), len(items))
     if kind == "cached":
         # An @lru_cache (@cache) function: the function it caches, and how many results it holds.
         d = _object_dict(obj) or {}
@@ -1582,19 +1720,15 @@ def _subclass_label(t, base):
     # A subclass of a container drawn as its base, by its own name (#81).
     return '' if t is base else _type_name(t)
 
-def _attribute_spec(seq, start, n, spec, prefix=''):
-    for i in range(start, start + n):
-        if len(spec) >= _MAX_DICT_PROPS:
-            break
-        k = seq[i]
-        if type(k) is str and _instance_attribute_shown(k):
-            spec.append((prefix + k, n + i, None))
+def _attribute_spec(found, spec):
+    # An object's attributes, (name, index of the value) each: the first 50, then how many more (#61).
+    spec += [(name, i, None) for name, i in found[:_MAX_DICT_PROPS]]
+    if len(found) > _MAX_DICT_PROPS:
+        spec.append(_more('\u2026', len(found) - _MAX_DICT_PROPS, len(found)))
 
-def _element_key(v):
-    # A set element's key: what tells it from the others, not a position (#81).
-    if _is_primitive(v):
-        return _safe_repr(v)
-    return '#' + _get_heap_id(v)
+def _stored_attributes(seq, start, n, prefix=''):
+    # Those of the n names at start in seq (their values n further on) that are shown.
+    return [(prefix + seq[i], n + i) for i in range(start, start + n) if type(seq[i]) is str and _instance_attribute_shown(seq[i])]
 
 def _heap_build(obj, t, kind, seq, meta):
     # How a heap object is drawn, from what _heap_read read: its object type,
@@ -1605,7 +1739,8 @@ def _heap_build(obj, t, kind, seq, meta):
         n, shown, attrs = meta
         spec = []
         label = _subclass_label(t, list if kind == "list" else tuple if kind == "tuple" else _deque)
-        fields = next((_type_dict(c)['_fields'] for c in _type_mro(t) if '_fields' in _type_dict(c)), None) if kind == "tuple" and t is not tuple else None
+        # A named tuple's fields, and those of a library's (time.localtime()'s).
+        fields = next((_type_dict(c)[k] for c in _type_mro(t) for k in ('_fields', '__match_args__') if k in _type_dict(c)), None) if kind == "tuple" and t is not tuple else None
         if type(fields) is tuple and len(fields) == n and all(type(f) is str for f in fields):
             # A named tuple: its fields' names.
             spec = [(fields[i], i, None) for i in range(shown)]
@@ -1614,8 +1749,13 @@ def _heap_build(obj, t, kind, seq, meta):
         if n > shown:
             spec.append(_more('\u2026', n - shown, n))
         # A subclass's own attributes, after its items, as .name.
-        _attribute_spec(seq, shown, attrs, spec, '.')
-        return ("list" if kind == "list" else kind), _length_label(label, n, shown), spec
+        _attribute_spec(_stored_attributes(seq, shown, attrs, '.'), spec)
+        label = _length_label(label, n, shown)
+        if kind == "deque":
+            most = _deque_maxlen(obj)
+            if most is not None:
+                label = (label + ', ' if label else '') + 'maxlen %d' % most
+        return kind, label, spec
     if kind == "dict":
         n, shown, attrs = meta
         spec = []
@@ -1629,14 +1769,14 @@ def _heap_build(obj, t, kind, seq, meta):
         factory = seq[2 * shown]
         if issubclass(t, _defaultdict):
             label += '(' + (_safe_name(factory) or _type_name(type(factory))) + ')' if factory is not None else '(None)'
-        _attribute_spec(seq, 2 * shown + 1, attrs, spec, '.')
+        _attribute_spec(_stored_attributes(seq, 2 * shown + 1, attrs, '.'), spec)
         return "dict", _length_label(label, n, shown), spec
     if kind == "set":
         n, shown, attrs = meta
-        spec = [(_element_key(seq[i]), i, None) for i in range(shown)]
+        spec = [(_key_text(seq[i]), i, None) for i in range(shown)]
         if n > shown:
             spec.append(_more('\u2026', n - shown, n))
-        _attribute_spec(seq, shown, attrs, spec, '.')
+        _attribute_spec(_stored_attributes(seq, shown, attrs, '.'), spec)
         return "set", _length_label(_subclass_label(t, set), n, shown), spec
     if kind == "instance" or kind == "primitive" or kind == "exception":
         # An instance: its __dict__ and its __slots__, as stored; a subclass of
@@ -1644,12 +1784,8 @@ def _heap_build(obj, t, kind, seq, meta):
         start = 0 if kind == "instance" else 1
         spec = [] if kind == "instance" else [("value" if kind == "primitive" else "args", 0, None)]
         n = meta
-        _attribute_spec(seq, start, n, spec)
-        for j in range(start + 2 * n, len(seq), 2):
-            if len(spec) >= _MAX_DICT_PROPS:
-                break
-            if _instance_attribute_shown(seq[j]):
-                spec.append((seq[j], j + 1, None))
+        slots = [(seq[j], j + 1) for j in range(start + 2 * n, len(seq), 2) if _instance_attribute_shown(seq[j])]
+        _attribute_spec(_stored_attributes(seq, start, n) + slots, spec)
         return "object", _type_name(t), spec
     if kind == "class":
         # A class (#38): one the program defined with its bases, the methods it
@@ -1661,28 +1797,23 @@ def _heap_build(obj, t, kind, seq, meta):
             bases = [b for b in seq[2 * nk:2 * nk + nb] if b is not object]
             if bases:
                 label += '(' + ', '.join(_type_name(b) for b in bases) + ')'
-            for i in range(nk):
-                if len(spec) >= _MAX_DICT_PROPS:
-                    break
-                k = seq[i]
-                if type(k) is str and _class_attribute_shown(k, seq[nk + i]):
-                    spec.append((k, nk + i, None))
+            _attribute_spec([(seq[i], nk + i) for i in range(nk) if type(seq[i]) is str and _class_attribute_shown(seq[i], seq[nk + i])], spec)
         return "class", label, spec
     if kind == "function":
         if meta == "bound":
             # A bound method, named through its function, and the object it is
-            # bound to when that is the program's (#81): not a module, nor a
-            # library's hidden instance (random.randint's).
+            # bound to when that is the program's (#81), its text or number
+            # too (word.upper): not a module, nor a library's hidden instance
+            # (random.randint's).
             bound = seq[1]
             bt = type(bound)
-            shown = bound is not None and not issubclass(bt, _types.ModuleType) and (_is_program_class(bt) or bt in _CONTAINER_TYPES)
+            shown = bound is not None and (bt in _PRIMITIVE_TYPES or bt in _CONTAINER_TYPES or _is_program_class(bt))
             return "function", seq[0], [("__self__", 1, None)] if shown else []
         # A program's function with its defaults and closure variables (#82).
         return "function", seq[0], [(meta[i], 1 + i, None) for i in range(len(meta))] if meta else []
     if kind == "method":
-        # A staticmethod, classmethod or property in a class: drawn as its function.
-        decorator = 'staticmethod' if issubclass(t, staticmethod) else 'classmethod' if issubclass(t, classmethod) else 'property'
-        return "function", '@' + decorator + ' ' + seq[1], []
+        # A staticmethod, classmethod, property, ... in a class: drawn as its function.
+        return "function", seq[1], []
     if kind == "module":
         # A module is one object, by its name, never drawn in full (#38).
         return "module", seq[0], []
@@ -1704,16 +1835,35 @@ def _heap_build(obj, t, kind, seq, meta):
             spec.append(_more('\u2026', n - shown, n))
         return object_type, 'dict_' + which, spec
     if kind == "seqiter":
-        if meta:
-            return "iterator", seq[0], [("over", 1, None), ("next index", 2, None)]
-        return "iterator", seq[0] + ' (exhausted)', []
+        return "iterator", seq[0] + ('' if meta else ' (exhausted)'), [(name, 1 + i, None) for i, name in enumerate(meta)]
+    if meta == "value":
+        return "iterator" if _type_module(t) == 'itertools' else "value", seq[0][:_LABEL_LIMIT], []
+    if kind == "fields" or kind == "holding":
+        return "iterator" if _type_module(t) == 'itertools' else "object", _type_name(t), [(name, i, None) for i, name in enumerate(meta)]
+    if kind == "array":
+        n, code = meta
+        spec = [(_INDEX_KEYS[i], i, None) for i in range(len(seq))]
+        if n > len(seq):
+            spec.append(_more('\u2026', n - len(seq), n))
+        return "list", _length_label("array('" + code + "')", n, len(seq)), spec
+    if kind == "memory file":
+        label = _type_name(t)
+        if meta is not None:
+            label += ' (closed)' if meta == 'closed' else ', %d bytes' % meta
+        return "object", label, [("getvalue()", 0, None)] if seq else []
+    if kind == "proxy":
+        if meta is None:
+            return "object", _type_name(t), []
+        n, shown = meta
+        spec = [(_key_text(seq[i]), shown + i, i) for i in range(shown)]
+        if n > shown:
+            spec.append(_more('\u2026', n - shown, n))
+        return "dict", _length_label(_type_name(t), n, shown), spec
     if kind == "iterator":
         return "iterator", seq[0], []
-    if kind == "value":
-        return "value", seq[0][:_LABEL_LIMIT], []
     if kind == "cached":
         return "function", ('@cache ' if seq[2] is None else '@lru_cache ') + seq[0], [("cached results", 1, None)]
-    # An Enum member, as Python names it, with its value.
+    # An Enum member, as Python names it, with its value and what its class's __init__ gave it (#61).
     n = meta
     label = _type_name(t)
     spec = []
@@ -1723,7 +1873,10 @@ def _heap_build(obj, t, kind, seq, meta):
             label += '.' + seq[n + i]
         elif type(k) is str and k == '_value_':
             spec.append(("value", n + i, None))
+    _attribute_spec([(k, i) for k, i in _stored_attributes(seq, 0, n) if k not in _ENUM_BOOKKEEPING], spec)
     return "object", label, spec
+
+_ENUM_BOOKKEEPING = frozenset({'_name_', '_value_', '_sort_order_', '__objclass__'})
 
 # ── Recording steps (#39, #78) ──
 #

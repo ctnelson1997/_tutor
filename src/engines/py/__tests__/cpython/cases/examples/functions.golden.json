@@ -14,13 +14,13 @@
  "events": [
   {"event":"call","line":0,"stack":["<module>"],"locals":{}},
   {"event":"line","line":1,"stack":["<module>"],"locals":{}},
-  {"event":"line","line":5,"stack":["<module>"],"locals":{"greet":"<function>"}},
+  {"event":"line","line":5,"stack":["<module>"],"locals":{"greet":"<function #1>"},"objects":{"1":{"type":"function","name":"greet(name)"}}},
   {"event":"call","line":1,"stack":["<module>","greet"],"locals":{"name":"'Alice'"}},
   {"event":"line","line":2,"stack":["<module>","greet"],"locals":{"name":"'Alice'"}},
   {"event":"line","line":3,"stack":["<module>","greet"],"locals":{"name":"'Alice'","message":"'Hello, Alice'"}},
   {"event":"return","line":3,"stack":["<module>","greet"],"locals":{"name":"'Alice'","message":"'Hello, Alice'"},"value":"'Hello, Alice'"},
-  {"event":"line","line":6,"stack":["<module>"],"locals":{"greet":"<function>","result":"'Hello, Alice'"}},
-  {"event":"return","line":6,"stack":["<module>"],"locals":{"greet":"<function>","result":"'Hello, Alice'"},"value":"None"}
+  {"event":"line","line":6,"stack":["<module>"],"locals":{"greet":"<function #1>","result":"'Hello, Alice'"}},
+  {"event":"return","line":6,"stack":["<module>"],"locals":{"greet":"<function #1>","result":"'Hello, Alice'"},"value":"None"}
  ],
  "truncated": false,
  "stepEvents": 9,

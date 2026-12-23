@@ -14,10 +14,10 @@
  "events": [
   {"event":"call","line":0,"stack":["<module>"],"locals":{}},
   {"event":"line","line":2,"stack":["<module>"],"locals":{}},
-  {"event":"line","line":3,"stack":["<module>"],"locals":{"data":"<list>"}},
-  {"event":"line","line":4,"stack":["<module>"],"locals":{"data":"<list>","n":"4"}},
-  {"event":"line","line":5,"stack":["<module>"],"locals":{"data":"<list>","n":"4","numbers":"<list>"}},
-  {"event":"return","line":5,"stack":["<module>"],"locals":{"data":"<list>","n":"4","numbers":"<list>"},"value":"None"}
+  {"event":"line","line":3,"stack":["<module>"],"locals":{"data":"<list #1>"},"objects":{"1":{"type":"list","items":["'4'","'3'","'1'","'4'","'1'"]}}},
+  {"event":"line","line":4,"stack":["<module>"],"locals":{"data":"<list #1>","n":"4"}},
+  {"event":"line","line":5,"stack":["<module>"],"locals":{"data":"<list #1>","n":"4","numbers":"<list #2>"},"objects":{"2":{"type":"list","items":["3","1","4","1"]}}},
+  {"event":"return","line":5,"stack":["<module>"],"locals":{"data":"<list #1>","n":"4","numbers":"<list #2>"},"value":"None"}
  ],
  "truncated": false,
  "stepEvents": 6,

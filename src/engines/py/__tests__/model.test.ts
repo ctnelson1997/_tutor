@@ -7,6 +7,8 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { ExecutionSnapshot, HeapObject, StackFrame } from '../../../types/snapshot';
+import { getChangedKeys } from '../../../utils/diffSnapshots';
+import { primitiveText } from '../../../utils/valueDisplay';
 import { loadTracer, runProgram } from '../run';
 import { getTracerCode } from '../tracer';
 import { loadNodePyodide, type PyodideInterface } from './cpython/pyodideNode';
@@ -558,5 +560,117 @@ describe('heap objects drawn as what they hold (#81, extra/heap-objects)', () =>
     expect(s.stdout).toEqual([]);
     expect([at(s, 't').label, text(at(s, 't'))]).toEqual(['Celsius', ['value=21.5']]);
     expect(text(at(s, 'l'))).toEqual(['0=1']);
+  });
+});
+
+// What the CPython suite's heap check (#61) found drawn empty, cut short or left out.
+describe('library objects, class members and large objects (#61)', () => {
+  const at = (s: ExecutionSnapshot, name: string) => {
+    const v = s.callStack[0].variables.find(x => x.name === name)!.value;
+    if (v.type !== 'ref') throw new Error(`${name} is no object`);
+    return s.heap.find(h => h.id === v.heapId)!;
+  };
+  const shown = (h: HeapObject) => [h.objectType, h.label ?? '', ...h.properties.map(p => `${p.key}=${p.value.type === 'ref' ? 'ref' : primitiveText(p.value)}`)];
+
+  it('draws the built-in types\' methods as functions, and a bound one with the text it is bound to', () => {
+    const s = last(['up = str.upper', 'low = "Hi".lower', 'make = dict.fromkeys', 'add = (3).__add__', 'import sys, time', 'read = sys.stdin.readline', 'nap = time.sleep'].join('\n'));
+    expect(shown(at(s, 'up'))).toEqual(['function', 'str.upper']);
+    expect(shown(at(s, 'low'))).toEqual(['function', 'lower', '__self__="Hi"']);
+    expect(shown(at(s, 'make'))).toEqual(['function', 'dict.fromkeys']);
+    expect(shown(at(s, 'add'))).toEqual(['function', '__add__', '__self__=3']);
+    // PyTutor's own in a built-in's place, by the built-in's name.
+    expect(shown(at(s, 'read'))).toEqual(['function', 'readline']);
+    expect(shown(at(s, 'nap'))).toEqual(['function', 'sleep']);
+  });
+
+  it('draws library objects by what they hold', () => {
+    const s = last([
+      'import functools, operator, array, io, itertools, collections, threading, weakref, typing',
+      'def f(a, b): return a',
+      'p = functools.partial(f, 1, b=2)', 'q = functools.partial(f)',
+      'sl = slice(1, 5)', 'ig = operator.itemgetter(1, 0)', 'n = itertools.count(5, 2)',
+      'ar = array.array("d", [1.5, 2])', 'sio = io.StringIO()', 'sio.write("hi\\n")', 'bio = io.BytesIO(b"abc")',
+      'dq = collections.deque([1], maxlen=3)', 'lock = threading.Lock()', 'w = weakref.ref(f)', 'T = typing.TypeVar("T")', 'V = list[int]',
+      'it = iter(range(3, 9))', 'next(it)', 'done = iter([])', 'list(done)',
+      'def outer():', '    n = 7', '    return lambda: n', 'cell = outer().__closure__[0]',
+    ].join('\n'));
+    expect(shown(at(s, 'p'))).toEqual(['object', 'partial', 'func=ref', 'args=ref', 'keywords=ref']);
+    expect(shown(at(s, 'q'))).toEqual(['object', 'partial', 'func=ref']);
+    expect(shown(at(s, 'sl'))).toEqual(['value', 'slice(1, 5, None)']);
+    expect(shown(at(s, 'ig'))).toEqual(['value', 'operator.itemgetter(1, 0)']);
+    expect(shown(at(s, 'n'))).toEqual(['iterator', 'count(5, 2)']);
+    expect(shown(at(s, 'ar'))).toEqual(['list', "array('d')", '0=1.5', '1=2.0']);
+    expect(shown(at(s, 'sio'))).toEqual(['object', 'StringIO', 'getvalue()="hi\\n"']);
+    expect(shown(at(s, 'bio'))).toEqual(['object', 'BytesIO, 3 bytes']);
+    expect(shown(at(s, 'dq'))).toEqual(['deque', 'maxlen 3', '0=1']);
+    expect(shown(at(s, 'lock'))).toEqual(['value', '<unlocked _thread.lock object>']);
+    expect(shown(at(s, 'w'))).toEqual(['value', "<weakref; to 'function'>"]);
+    expect(shown(at(s, 'T'))).toEqual(['value', '~T']);
+    expect(shown(at(s, 'V'))).toEqual(['value', 'list[int]']);
+    expect(shown(at(s, 'it'))).toEqual(['iterator', 'range_iterator', 'next value=4', 'left=5']);
+    expect(shown(at(s, 'done'))).toEqual(['iterator', 'list_iterator (exhausted)']);
+    expect(shown(at(s, 'cell'))).toEqual(['object', 'cell', 'cell_contents=7']);
+  });
+
+  it("shows no repr that would run the program's code", () => {
+    const reply = runProgram(py, [
+      'import operator, itertools, functools',
+      'class Loud:', '    def __repr__(self):', '        print("repr ran")', '        return "L"', '    def __getattr__(self, name):', '        print("getattr ran")', '        raise AttributeError(name)',
+      'x = Loud()', 'a = slice(x, 1)', 'b = operator.itemgetter(x)', 'c = itertools.repeat(x, 2)', 'd = functools.partial(max, x)',
+    ].join('\n'));
+    if (reply.type !== 'result') throw new Error(reply.message);
+    const s = reply.snapshots.at(-1)!;
+    expect(s.stdout).toEqual([]);
+    expect(shown(at(s, 'a'))).toEqual(['object', 'slice', 'start=ref', 'stop=1', 'step=None']);
+    expect(shown(at(s, 'b'))).toEqual(['object', 'itemgetter']);
+    expect(shown(at(s, 'c'))).toEqual(['iterator', 'repeat']);
+    expect(shown(at(s, 'd'))).toEqual(['object', 'partial', 'func=ref', 'args=ref']);
+  });
+
+  it("keeps an array's numbers and a StringIO's text the same values from step to step", () => {
+    const all = steps('import array, io\na = array.array("d", [0.5, 1.5])\ns = io.StringIO("text")\nx = 1\ny = 2\na.append(2.5)\nz = 3');
+    const [before, after] = [all.at(-4)!, all.at(-3)!];
+    expect(at(before, 'a')).toBe(at(after, 'a'));
+    expect(at(before, 's')).toBe(at(after, 's'));
+    // An item added leaves the others what they were.
+    expect(at(all.at(-1)!, 'a').properties.slice(0, 2)).toEqual(at(after, 'a').properties);
+  });
+
+  it("shows what a class gets from a library's decorator or function, and an Enum member's own attributes", () => {
+    const s = last([
+      'import random, functools, contextlib, enum, typing',
+      'class Dice:', '    roll = random.randint', '    shout = str.upper',
+      '    @functools.cached_property', '    def big(self): return 1',
+      '    @functools.lru_cache', '    def fib(self, n): return n',
+      '    @contextlib.contextmanager', '    def use(self): yield 1',
+      'class Planet(enum.Enum):', '    EARTH = (5, 6)', '    def __init__(self, mass, radius):', '        self.mass = mass', '        self.radius = radius',
+      'class P(typing.NamedTuple):', '    x: int',
+      'p = P(1)._replace(x=2)', 'e = Planet.EARTH',
+    ].join('\n'));
+    expect(keys(drawn(s, 'Dice', 'class'))).toEqual(['roll', 'shout', 'big', 'fib', 'use']);
+    expect(s.heap.some(h => h.label === '@cached_property big')).toBe(true);
+    expect(shown(at(s, 'e'))).toEqual(['object', 'Planet.EARTH', 'value=ref', 'mass=5', 'radius=6']);
+    // A named tuple's _replace is the library's, though the program names it.
+    expect(keys(drawn(s, 'P(tuple)', 'class'))).toEqual([]);
+  });
+
+  it('says how much more a large object or class holds', () => {
+    const s = last('class Wide: pass\nw = Wide()\nfor i in range(53):\n    setattr(w, f"a{i}", i)\n    setattr(Wide, f"i{i}", i) if i < 0 else None');
+    const wide = drawn(s, 'Wide', 'object');
+    expect(wide.properties).toHaveLength(51);
+    expect(wide.properties.at(-1)).toEqual({ key: '…', value: { type: 'empty', value: null, display: '… 3 more (53 in all)' } });
+  });
+
+  it('names a private slot as the object has it', () => {
+    const s = last('class S:\n    __slots__ = ("a", "__b")\n    def __init__(self):\n        self.a = 1\n        self.__b = 2\ns = S()');
+    expect(keys(drawn(s, 'S', 'object'))).toEqual(['a', '_S__b']);
+  });
+
+  it("tells apart the entries of a dict whose keys are objects, so only the changed one is marked", () => {
+    const all = steps('from enum import Enum\nclass C(Enum):\n    RED = 1\n    BLUE = 2\nd = {C.RED: 0, C.BLUE: 0}\nd[C.BLUE] = 5\nd[C.BLUE] = 6');
+    const d = at(all.at(-1)!, 'd');
+    expect(new Set(keys(d)).size).toBe(2);
+    const changed = [...getChangedKeys(all.at(-2), all.at(-1))].filter(k => k.startsWith(`heap:${d.id}:`));
+    expect(changed).toEqual([`heap:${d.id}:${d.properties[1].key}`]);
   });
 });

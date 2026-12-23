@@ -6,6 +6,7 @@
  *   npx tsx scripts/py-viz.ts realistic/group-students --steps=0-40
  *   npx tsx scripts/py-viz.ts my.py --stdin=input.txt      # a file has no golden: CPython runs now
  *   npx tsx scripts/py-viz.ts realistic/bst --final        # the last step's frames and heap in full
+ *   npx tsx scripts/py-viz.ts realistic/bst --state        # and what each event changed of the waiting frames and the objects (#61)
  *
  * A step's line: its number, line, frames (innermost last), and the innermost
  * frame's variables as Python reprs (`#id` for a heap reference). An event's
@@ -21,10 +22,11 @@ import { record } from '../src/engines/py/__tests__/cpython/record';
 const args = process.argv.slice(2);
 const target = args.find(a => !a.startsWith('--'));
 const final = args.includes('--final');
+const wholeState = args.includes('--state');
 const range = args.find(a => a.startsWith('--steps='))?.slice('--steps='.length);
 const stdinArg = args.find(a => a.startsWith('--stdin='))?.slice('--stdin='.length);
 if (!target) {
-  console.error('usage: npx tsx scripts/py-viz.ts <case id | file.py | example:slug> [--steps=a-b] [--final] [--stdin=file]');
+  console.error('usage: npx tsx scripts/py-viz.ts <case id | file.py | example:slug> [--steps=a-b] [--final] [--state] [--stdin=file]');
   process.exit(1);
 }
 
@@ -91,6 +93,9 @@ async function main(): Promise<void> {
       if (i < from || i > to) return;
       const locals = Object.entries(e.locals).map(([k, v]) => `${k}=${v}`).join(' ');
       console.log(`${String(i).padStart(4)} ${e.event.padEnd(9)} ${String(e.line).padStart(3)} ${e.stack.join(' > ')}  ${locals}${e.value !== undefined ? '  -> ' + e.value : ''}${e.exc ? '  !' + e.exc : ''}`);
+      if (!wholeState) return;
+      for (const [depth, vars] of Object.entries(e.outer ?? {})) console.log(`       frame ${depth}: ${Object.entries(vars).map(([k, v]) => `${k}=${v}`).join(' ')}`);
+      for (const [n, o] of Object.entries(e.objects ?? {})) console.log(`       #${n} ${JSON.stringify(o)}`);
     });
   }
 

@@ -18,6 +18,9 @@
  *                in its order (the module's in the order they first appeared).
  *   values       and with CPython's values (and `return ↵` with the return value).
  *   final-state  the last step's module frame holds the final globals.
+ *   frames, heap, identity   the frames below the innermost, every object the
+ *                frames reach, and which object each value is, at each step
+ *                (#61, state.ts).
  *   refs, lines, names, reachable   snapshot invariants.
  *
  * PyTutor's deliberate rules are part of the comparison, not exceptions per
@@ -31,9 +34,10 @@ import { availableParallelism } from 'node:os';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { TIMEOUT_REPLY, WORKER_TIMEOUT } from '../../run';
-import type { ConsoleLine, ExecutionSnapshot, RuntimeValue, WorkerMessage } from '../../../../types/snapshot';
-import { KNOWN_FAILURES_PATH, SYNTAX_ERRORS_CATEGORY, consoleLines, expandStack, type ConsoleChunk, type GoldenEvent, type GoldenLine, type PyCase, type PyGolden } from './corpus';
+import type { ConsoleLine, ExecutionSnapshot, RuntimeValue, StackFrame, WorkerMessage } from '../../../../types/snapshot';
+import { KNOWN_FAILURES_PATH, SYNTAX_ERRORS_CATEGORY, consoleLines, expandStack, readsClock, type ConsoleChunk, type GoldenEvent, type GoldenLine, type PyCase, type PyGolden } from './corpus';
 import type { RunnerMessage, RunRequest } from './runner';
+import { ReferenceState, StateComparer, withoutMark } from './state';
 
 /** The step cap every engine stops at. */
 export const MAX_STEPS = 5000;
@@ -176,8 +180,9 @@ export function runCase(pool: RunnerPool, c: PyCase): Promise<RunOutcome> {
 
 export const OUTPUT_CHECKS = ['output', 'ending', 'traceback'] as const;
 export const STEP_CHECKS = ['steps', 'variables', 'values', 'final-state'] as const;
+export const STATE_CHECKS = ['frames', 'heap', 'identity'] as const;
 export const INVARIANTS = ['refs', 'lines', 'names', 'reachable'] as const;
-export const CHECKS = [...OUTPUT_CHECKS, ...STEP_CHECKS, ...INVARIANTS] as const;
+export const CHECKS = [...OUTPUT_CHECKS, ...STEP_CHECKS, ...STATE_CHECKS, ...INVARIANTS] as const;
 export type CheckName = typeof CHECKS[number];
 
 /** How a case compares with CPython, as #28's table counts it. */
@@ -222,7 +227,8 @@ export function shownValue(v: RuntimeValue): Shown {
 }
 
 /** null when the shown value is CPython's (a reference repr), else what differs. */
-export function compareValue(refRepr: string, shown: RuntimeValue): string | null {
+export function compareValue(reference: string, shown: RuntimeValue): string | null {
+  const refRepr = withoutMark(reference);
   if (refRepr.endsWith('…')) return null;
   const s = shownValue(shown);
   const showsAs = `${refRepr} shown as ${typeof s === 'string' ? s : JSON.stringify(shown)}`;
@@ -428,20 +434,27 @@ interface StepComparison {
   steps: string[];
   variables: string[];
   values: string[];
+  frames: string[];
+  heap: string[];
+  identity: string[];
 }
 
 /** The reference events steps are matched against: all but the module's `call` event at line 0, their stacks written out. */
 export function referenceEvents(golden: PyGolden): GoldenEvent[] {
-  return golden.events.filter(e => !(e.event === 'call' && e.line === 0)).map(e => ({ ...e, stack: expandStack(e.stack) }));
+  return golden.events.filter(isStepEvent).map(e => ({ ...e, stack: expandStack(e.stack) }));
 }
 
+const isStepEvent = (e: GoldenEvent) => !(e.event === 'call' && e.line === 0);
+
 function compareSteps(c: PyCase, golden: PyGolden, reply: WorkerMessage): StepComparison {
-  const out: StepComparison = { steps: [], variables: [], values: [] };
+  const out: StepComparison = { steps: [], variables: [], values: [], frames: [], heap: [], identity: [] };
   if (golden.compileError || reply.type !== 'result' || golden.endless) return out;
   const snaps = reply.snapshots;
   const limited = reply.error?.kind === 'limit';
   const importedNames = new Set([...c.source.matchAll(/^\s*import\s+([\w., ]+)$/gm)].flatMap(m => m[1].split(',').map(x => x.trim().split(/\s+as\s+/).pop()!.split('.')[0])));
   const events = referenceEvents(golden);
+  // Each one's place among all the events.
+  const places = golden.events.flatMap((e, k) => (isStepEvent(e) ? [k] : []));
   const matched = new Array<boolean>(events.length).fill(false);
   const words = sourceWords(c.source);
   // The names each event's frame started with (its call event's): a class
@@ -486,6 +499,34 @@ function compareSteps(c: PyCase, golden: PyGolden, reply: WorkerMessage): StepCo
       lastLine[depth] = e.line;
     });
   }
+  // The whole state at each step's event (#61).
+  const state = new ReferenceState();
+  let applied = 0;
+  const comparer = new StateComparer(compareValue, readsClock(c.source));
+  const compareState = (i: number, s: ExecutionSnapshot, found: number) => {
+    const e = events[found];
+    for (; applied <= places[found]; applied++) state.apply(golden.events[applied]);
+    const frames: { frame: StackFrame; shown: Map<string, RuntimeValue>; extra: (name: string) => boolean }[] = [];
+    for (const f of s.callStack) {
+      const vars = [...f.variables, ...(f.closureVars ?? [])].filter(v => !RETURN_NAMES.has(v.name));
+      if (INLINED_COMPREHENSION.test(f.name)) {
+        // Its variables are CPython's in the frame around it (a function's; a module's hides them).
+        const around = frames[frames.length - 1];
+        if (around && !isGlobalFrame(around.frame.name)) for (const v of vars) around.shown.set(v.name, v.value);
+        continue;
+      }
+      frames.push({
+        frame: f,
+        shown: new Map(vars.map(v => [v.name, v.value])),
+        extra: name => !(isGlobalFrame(f.name) && /^__\w+__$/.test(name)) && !importedNames.has(name),
+      });
+    }
+    const top = s.callStack[s.callStack.length - 1];
+    const value = handsBackValue(e) ? top.variables.find(v => RETURN_NAMES.has(v.name)) : undefined;
+    comparer.step(i, s.heap, frames, state, (name, ref, depth) =>
+      !name.startsWith('.') && !ref.startsWith('<module') && !HIDDEN_CLASS_NAMES.has(name) && !(state.startNames[depth]?.has(name) && !words.has(name)),
+    value && e.value !== undefined ? { ref: e.value, shown: value.value } : null);
+  };
   let j = 0;
   let misaligned = 0;
   const firstMisaligned: string[] = [];
@@ -534,6 +575,7 @@ function compareSteps(c: PyCase, golden: PyGolden, reply: WorkerMessage): StepCo
     matched[found] = true;
     j = found + 1;
     const e = events[found];
+    compareState(i, s, found);
     // A closure's variables from the function around it are its closureVars (#82): CPython's frame has them among its locals.
     const shown = new Map([...(top.variables ?? []), ...(top.closureVars ?? [])].map(v => [v.name, v.value]));
     // The recorder couldn't read this frame's variables (see `!unreadable` in record.ts): nothing to compare.
@@ -552,7 +594,7 @@ function compareSteps(c: PyCase, golden: PyGolden, reply: WorkerMessage): StepCo
     }
     for (const [name, rep] of Object.entries(e.locals ?? {})) {
       // CPython's own (a generator expression's `.0`), a class body's bookkeeping, modules.
-      if (name.startsWith('.') || rep === '<module>' || HIDDEN_CLASS_NAMES.has(name)) continue;
+      if (name.startsWith('.') || rep.startsWith('<module') || HIDDEN_CLASS_NAMES.has(name)) continue;
       if (startNames[found].has(name) && !words.has(name)) continue;
       const v = shown.get(name);
       if (!v) { missing.add(`${top.name}.${name}`); continue; }
@@ -618,7 +660,7 @@ function compareSteps(c: PyCase, golden: PyGolden, reply: WorkerMessage): StepCo
   if (misordered.length) out.variables.push(`shown in another order: ${misordered.join(' ; ')}`);
   if (valueDiffs.length) out.values.push(`${valueDiffs.length} value(s), first: ${valueDiffs.slice(0, 3).join(' ; ')}`);
   if (returnDiffs.length) out.values.push(...returnDiffs.slice(0, 3));
-  return out;
+  return { ...out, ...comparer.problems };
 }
 
 function checkFinalState(golden: PyGolden, reply: WorkerMessage): string[] {
@@ -771,6 +813,9 @@ export function checkCase(c: PyCase, golden: PyGolden, outcome: RunOutcome): Cas
     variables: steps.variables,
     values: steps.values,
     'final-state': checkFinalState(golden, reply),
+    frames: steps.frames,
+    heap: steps.heap,
+    identity: steps.identity,
     refs: checkRefs(snapshots),
     lines: checkLines(snapshots, c.source.split('\n').length),
     names: names.problems,
