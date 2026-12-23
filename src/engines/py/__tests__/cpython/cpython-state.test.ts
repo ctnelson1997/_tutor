@@ -47,6 +47,16 @@ describe('the recorder: every frame and every object (#61)', () => {
     expect(r.events[r.events.length - 1].locals).toMatchObject({ x: '1000', y: '1000~2' });
   });
 
+  it("numbers anew what only a frame that left held, since another object may have its address, and not what it hands back", async () => {
+    const r = await record('def f(xs):\n    ys = [xs]\n    return xs\nkeep = f([1])\nfor m in range(3): f([m])\n', null);
+    const returns = r.events.filter(e => e.event === 'return' && e.stack.length === 2);
+    const number = (ref: string) => Number(objectNumber(ref));
+    const all = returns.flatMap(e => [number(e.locals.xs), number(e.locals.ys)]);
+    expect(new Set(all).size).toBe(8);
+    // The list the first call returned keeps its number in the caller's variable.
+    expect(r.events[r.events.length - 1].locals.keep).toBe(returns[0].value);
+  });
+
   it("gives a frame below the top where its variables aren't what it last showed", async () => {
     const r = await record('def f():\n    n = 0\n    def g():\n        nonlocal n\n        n += 1\n        return n\n    x = 1; g()\nf()\n', null);
     const inG = r.events.filter(e => e.stack.join() === '<module>,f,g');

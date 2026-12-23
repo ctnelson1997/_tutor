@@ -161,8 +161,11 @@ def _r(v):
 # event before showed, by address and type (holding them would keep them
 # alive, #78). An object is numbered when it is first reached and keeps its
 # number while each event reaches it; a value refers to it as '<list #3>'.
-# Two values with the same text that are two objects (a 1000 computed twice)
-# are told apart as '1000' and '1000~2'. The golden gives an object where it is
+# What only a frame that leaves held may be gone by the next event, and
+# another object at its address: it doesn't keep its number (which it is would
+# depend on the machine's memory). Two values with the same text that are two
+# objects (a 1000 computed twice) are told apart as '1000' and '1000~2', in
+# the order the event reaches them. The golden gives an object where it is
 # new or changed, and a frame below the top where its variables changed since
 # the trace last showed them. Everything is read through the built-in types'
 # own methods, never the program's.
@@ -171,8 +174,7 @@ _ENTRIES = 50
 _numbers = {}    # id of an object the last event reached -> (its number, its type's id)
 _next_number = 0
 _described = {}  # its number -> its description at the last event
-_texts = {}      # a primitive's text -> {id of an object with that text: which one it is}
-_frames = []     # what the last event read of each user frame, outermost first (_read_frames)
+_frames = []     # what the last event read of each user frame, outermost first
 _words = frozenset(re.findall(r'[^\W\d]\w*', __src))
 _tname = type.__dict__['__name__'].__get__
 _tdict = type.__dict__['__dict__'].__get__
@@ -459,36 +461,16 @@ _Enum = _enum_module.Enum
 _VIEWS = {type(getattr(x, k)()): k for x in ({}, _OrderedDict()) for k in ('keys', 'values', 'items')}
 _ITERATORS = {type(iter(x)) for x in ([], (), 'a', '\u00e9', range(1))} | {type(reversed([]))}
 
-def _read_frames(frames, event):
-    # Each frame's variables, outermost first. One that can't have changed since
-    # the last event, and shows no object, isn't read again (hundreds, deep in a
-    # recursion): a frame runs only while it is on top, so only the innermost
-    # frame of the last event still there, and those above it, can have run
-    # since; a closure can change a variable with a cell at any time.
-    if event == 'call':
-        del _frames[len(frames) - 1:]
-    same = 0
-    while same < len(frames) and same < len(_frames) and _frames[same]['id'] == id(frames[same]):
-        same += 1
-    out = []
-    for i, f in enumerate(frames):
-        if i < same - 1 and _frames[i]['still']:
-            out.append(_frames[i])
-        else:
-            code = f.f_code
-            local = _readable_locals(f)
-            out.append({'id': id(f), 'locals': local or {}, 'readable': local is not None,
-                        'cells': bool(code.co_cellvars or code.co_freevars) or code.co_name == '<module>'})
-    return out
-
-def _state(frames, extra):
-    # The references of each frame's variables and of the values in extra, and
-    # the objects that are new or changed since the last event.
-    global _next_number, _numbers, _described, _texts
+def _state(stack, event, extra):
+    # What each frame of the stack shows (outermost first), the references of
+    # the values in extra, and the objects that are new or changed since the
+    # last event.
+    global _next_number, _numbers, _described
     numbers = {}
-    texts = {}
+    texts = {}       # a primitive's text -> {id of an object with that text: which one it is}
     queue = []
-    marks = []
+    marks = []       # the primitives and the objects reached from what is being read
+    reached = []
     def ref(v):
         global _next_number
         t = type(v)
@@ -497,13 +479,9 @@ def _state(frames, extra):
             known = texts.setdefault(text, {})
             n = known.get(id(v))
             if n is None:
-                before = _texts.get(text)
-                n = before.get(id(v)) if before else None
-                if n is None:
-                    taken = {*known.values(), *(before.values() if before else ())}
-                    n = 1
-                    while n in taken:
-                        n += 1
+                n = 1
+                while n in known.values():
+                    n += 1
                 known[id(v)] = n
             marks.append((text, id(v), n))
             return text if n == 1 else '%s~%d' % (text, n)
@@ -515,33 +493,70 @@ def _state(frames, extra):
                 found = (_next_number, id(t))
             numbers[id(v)] = found
             queue.append(v)
+        reached.append(found[0])
         return '<%s #%d>' % (_tname(t), found[0])
-    for f in frames:
-        local = f.pop('locals', None)
-        if local is None:
-            for text, i, n in f['marks']:
-                texts.setdefault(text, {})[i] = n
-        else:
-            marks = f['marks'] = []
-            f['shown'] = {k: ref(v) for k, v in local.items()}
-            f['still'] = not f['cells'] and len(marks) == len(local)
+
+    # A frame that can't have changed since the last event, and shows no
+    # object, isn't read again (hundreds, deep in a recursion): a frame runs
+    # only while it is on top, so only the innermost frame of the last event
+    # still there, and those above it, can have run since; a closure can change
+    # a variable with a cell at any time. (Nor can its marks have, while the
+    # frames around it show what they did.)
+    if event == 'call':
+        del _frames[len(stack) - 1:]
+    same = 0
+    while same < len(stack) and same < len(_frames) and _frames[same]['id'] == id(stack[same]):
+        same += 1
+    frames = []
+    as_before = True
+    for i, frame in enumerate(stack):
+        before = _frames[i] if i < same else None
+        if i < same - 1 and before['still'] and as_before:
+            for text, k, n in before['marks']:
+                texts.setdefault(text, {})[k] = n
+            frames.append(before)
+            continue
+        code = frame.f_code
+        local = _readable_locals(frame)
+        marks = []
+        reached = []
+        shown = {k: ref(v) for k, v in (local or {}).items()}
+        cells = bool(code.co_cellvars or code.co_freevars) or code.co_name == '<module>'
+        as_before = as_before and before is not None and before['marks'] == marks
+        frames.append({'id': id(frame), 'shown': shown, 'readable': local is not None, 'marks': marks, 'reached': reached,
+                       'still': not cells and len(marks) == len(shown)})
     marks = []
+    reached = []
     values = [ref(v) for v in extra]
+    kept = reached     # what the frames that stay hold, and what is handed back
     described = {}
+    holds = {}
     changed = {}
     i = 0
     while i < len(queue):
         v = queue[i]
         n = numbers[id(v)][0]
+        reached = []
         d = _describe(v, ref)
+        holds[n] = reached
         described[n] = text = repr(d)   # (which tells a changed order too)
         if _described.get(n) != text:
             changed[n] = d
         i += 1
+    if event == 'return':
+        for f in frames[:-1]:
+            kept = kept + f['reached']
+        alive = set()
+        while kept:
+            n = kept.pop()
+            if n not in alive:
+                alive.add(n)
+                kept += holds[n]
+        numbers = {k: found for k, found in numbers.items() if found[0] in alive}
+        described = {n: text for n, text in described.items() if n in alive}
     _numbers = numbers
     _described = described
-    _texts = texts
-    return values, changed
+    return frames, values, changed
 
 def _user_frames(frame):
     out = []
@@ -632,8 +647,7 @@ def _record(frame, event, arg):
         _truncated = True
         return _trace
     ev = {'event': event, 'line': frame.f_lineno, 'stack': _user_stack(frame)}
-    frames = _read_frames(_user_frames(frame), event)
-    values, objects = _state(frames, [arg] if event == 'return' else [])
+    frames, values, objects = _state(_user_frames(frame), event, [arg] if event == 'return' else [])
     top = frames[-1]
     ev['locals'] = top['shown'] if top['readable'] else {'!unreadable': 'class body with an inlined comprehension'}
     outer = {str(i): f['shown'] for i, f in enumerate(frames[:-1]) if i >= len(_frames) or f is not _frames[i] and _frames[i]['shown'] != f['shown']}
