@@ -45,20 +45,22 @@ describe('instrument', () => {
     expect(out).not.toContain('__popThrowingFrame__');
   });
 
-  it('leaves a loop frame in a finally, so break and continue pop it', () => {
+  it('leaves a loop\'s block in a finally, so break and continue end it', () => {
     const forOf = instrument(`for (const x of [1, 2]) {
   if (x) continue;
   break;
 }`);
-    expect(forOf).toContain('const __bf__ = __pushFrame__("for...of"');
-    expect(forOf).toMatch(/finally \{\s*__leave__\(__bf__\);\s*\}/);
+    expect(forOf).toMatch(/try \{\s*const __s1__ = __scope__\(null, "for\.\.\.of", "x", __v__ =>/);
+    expect(forOf).toMatch(/finally \{\s*__at__\(\);\s*\}/);
     const whileLet = instrument(`let n = 0;
 while (n < 3) {
   let m = n;
   n++;
 }`);
-    expect(whileLet).toMatch(/const __bf__ = __pushFrame__\("while"[^]*try \{\s*while/);
-    expect(whileLet).not.toMatch(/__popFrame__\(\);/);
+    // Its body's variable is in a block of the body's own; the test is outside it.
+    expect(whileLet).toMatch(/while \(__condition__\(n < 3, 2, "n < 3", null, "while"\)\)/);
+    expect(whileLet).toMatch(/const __s1__ = __scope__\(null, "while", "m", __v__ =>/);
+    expect(whileLet).not.toMatch(/__popFrame__/);
   });
 
   it("suspends a generator's or async function's frame at yield and await, and resumes it in catch and finally", () => {
@@ -82,7 +84,7 @@ function* h() {
     expect(out).toMatch(/finally \{\s*__resume__\(__fr__\);\s*__capture__/);
     expect(out).toContain('__resume__(__fr__, yield __suspend__(__fr__, 1))');
     expect(out).toContain('__resume__(__fr__, yield __suspend__(__fr__, void 0))');
-    expect(out).toContain('__resume__(__fr__, yield* __suspend__(__fr__, [v]))');
+    expect(out).toContain('__resume__(__fr__, yield* __delegate__(__fr__, [v]))');
   });
 
   it('leaves plain functions without suspension calls, and nested functions to themselves', () => {
@@ -129,8 +131,8 @@ async function outer() {
 }`);
     expect(frameOf(out, 'handle')).toBe(true);
     expect(frameOf(out, '<static_initializer>')).toBe(true);
-    expect(out).toMatch(/__capture__\(4,/);
-    expect(out).toMatch(/__capture__\(8,/);
+    expect(out).toMatch(/__capture__\(4\b/);
+    expect(out).toMatch(/__capture__\(8\b/);
   });
 
   it('reaches functions behind !, void, new, await, member chains, sequences, tagged templates and default values', () => {
@@ -354,16 +356,22 @@ const Named = class {
     const out = instrument('function foo() { return 1; }\nfunction bar() { return 2; }\nlet x = 1;');
     // The capture before `let x = 1;` (line 3) is the first one the program body runs.
     const top = out.slice(out.lastIndexOf('function bar'));
-    expect(top).toMatch(/__capture__\(3, \{[\s\S]*?\}\);\s*let x = 1;/);
-    expect(out).not.toMatch(/__capture__\([12],[\s\S]*?\);\s*function/);
+    expect(top).toMatch(/__capture__\(3\);\s*let x = 1;/);
+    expect(out).not.toMatch(/__capture__\([12]\);\s*function/);
   });
 
   // ── Block scope ──
 
-  it('creates block scope frame for for-loop with let', () => {
+  it('gives a for loop with let a block of its own, and its test the loop\'s variable', () => {
     const out = instrument('for (let i = 0; i < 3; i++) { let x = i; }');
-    expect(out).toContain('__pushFrame__');
-    expect(out).toContain('__leave__');
+    expect(out).toMatch(/__scope__\(null, "for", "i x", __v__ =>[^]*__v__\[0\] = i;/);
+    expect(out).toMatch(/__condition__\(i < 3, \[1, 16, 21\], "i < 3", null, "for", "i", \[i\]\)/);
+  });
+
+  it('names a block only where it hides a variable the frame shows', () => {
+    const out = instrument('let n = 1;\n{ let n = 2; f(n); }\n{ let m = 3; f(m); }\nfunction f(x) {}');
+    expect(out).toMatch(/__scope__\(null, "inner", "n", __v__ =>[^]*?\}, true\)/);
+    expect(out).toMatch(/__scope__\(null, null, "m", __v__ =>/);
   });
 
   // ── Destructuring ──
@@ -465,13 +473,13 @@ const Named = class {
 
   it('instruments for-in loops', () => {
     const out = instrument('let obj = {a:1}; for (let k in obj) { let v = obj[k]; }');
-    expect(out).toContain('__pushFrame__');
+    expect(out).toContain('__scope__(null, "for...in"');
     expect(out).toContain('__loop__()');
   });
 
   it('instruments for-of loops', () => {
     const out = instrument('let arr = [1,2]; for (let v of arr) { let x = v; }');
-    expect(out).toContain('__pushFrame__');
+    expect(out).toContain('__scope__(null, "for...of"');
     expect(out).toContain('__loop__()');
   });
 

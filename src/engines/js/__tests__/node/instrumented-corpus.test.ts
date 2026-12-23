@@ -7,7 +7,7 @@
  */
 import * as acorn from 'acorn';
 import { describe, expect, it } from 'vitest';
-import { instrument } from '../../instrumenter';
+import { instrument, READER_CALLS } from '../../instrumenter';
 import { SYNTAX_ERRORS_CATEGORY, loadCases } from './corpus';
 import { stepStatements } from './record';
 
@@ -17,9 +17,6 @@ type AnyNode = any;
 const STEP_CALLS = new Set(['__capture__', '__condition__', '__popFrame__', '__endScript__']);
 const FUNCTIONS = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);
 const LOOPS = new Set(['ForStatement', 'ForInStatement', 'ForOfStatement', 'WhileStatement', 'DoWhileStatement']);
-
-/** The runtime calls whose arguments are readers the instrumenter made (#87, #90, #93), not the program's functions. */
-const READER_CALLS = new Set(['__pushFrame__', '__setGlobals__', '__privateNames__']);
 
 function walk(node: AnyNode, visit: (n: AnyNode) => void): void {
   if (!node || typeof node.type !== 'string') return;

@@ -108,7 +108,7 @@ describe('runCode', () => {
     expect(useStore.getState().snapshots).toHaveLength(1);
   });
 
-  it.fails('never starts a run left behind while the engine was loading, whichever load ends first (#162)', async () => {
+  it('never starts a run left behind while the engine was loading, whichever load ends first (#162)', async () => {
     reply = { type: 'result', snapshots: [step(1)] };
     loading = [];
     const old = runCode('old');

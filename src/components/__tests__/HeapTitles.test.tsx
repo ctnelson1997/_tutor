@@ -40,7 +40,7 @@ public class Main {
     expect(titles(javaEngine, reply.type === 'result' ? reply.snapshots : [])).toEqual(['Object: Dog', 'Array: int[]', 'List: ArrayList']);
   });
 
-  it.fails('tell a JavaScript class from an object made with it (#161)', async () => {
+  it('tell a JavaScript class from an object made with it (#161)', async () => {
     const reply = await runJsTutor("class Dog { constructor(n) { this.name = n; } }\nconst rex = new Dog('Rex');\nfunction bark() {}");
     const shown = titles(jsEngine, reply.type === 'result' ? reply.snapshots : []);
     expect(shown).toHaveLength(3);

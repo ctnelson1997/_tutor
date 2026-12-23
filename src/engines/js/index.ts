@@ -13,4 +13,9 @@ export const jsEngine: LanguageEngine = {
   sandboxCode: `// Write your code below!\nlet x = 1;`,
   analyzeCode,
   conditionBadges: true,
+  // An object made by a class has the type 'class' (as in files exported before #161), the class itself 'classDefinition'.
+  heapTypeConfig: {
+    class: { label: 'Object', variant: 'warning' },
+    classDefinition: { label: 'Class', variant: 'dark', empty: null },
+  },
 };
