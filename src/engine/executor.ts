@@ -16,7 +16,8 @@ let latestRun = 0;
  * While a run is in progress, another request does nothing (Shift+Enter held
  * down, #58); and a reply lands only if its run is still the one the store
  * shows, so a slow earlier run can't replace a newer run's steps, nor the
- * steps of an example loaded meanwhile.
+ * steps of an example loaded meanwhile. One left behind while the engine was
+ * still loading is never started (#162).
  */
 export async function runCode(source: string): Promise<void> {
   const store = useStore.getState();
@@ -31,6 +32,7 @@ export async function runCode(source: string): Promise<void> {
 
   try {
     const engine = await getEngine(language);
+    if (superseded()) return; // left behind while the engine loaded: never started (#162)
     const result = await engine.execute(source, { stdin });
     if (superseded()) return;
 
