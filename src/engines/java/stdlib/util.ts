@@ -22,9 +22,11 @@ import {
   javaValueToBoolean,
   javaValueToString,
   javaString,
+  BOXES,
   classCastMessage,
   qualifiedLibraryName,
 } from '../types';
+import { compareFloating } from '../numeric';
 import { type StdlibContext, StdlibError } from './context';
 import { definedClass, objectOfClass } from './registry';
 import { applyFunction } from './functional';
@@ -73,12 +75,16 @@ export function elementsOf(value: JavaValue | undefined, ctx: Pick<StdlibContext
 
 /**
  * Java-ordering comparison for primitives and strings (numeric by value,
- * strings by UTF-16 code units, which is what JS `<` does for the BMP).
+ * strings by UTF-16 code units, which is what JS `<` does for the BMP;
+ * doubles as Double.compare, -0.0 below 0.0 and NaN above everything).
  * Used by TreeSet/TreeMap/PriorityQueue and Collections.sort / Arrays.sort.
  */
 export function compareJava(a: JavaValue, b: JavaValue): number {
   if (a.kind === 'string' && b.kind === 'string') {
     return a.value < b.value ? -1 : a.value > b.value ? 1 : 0;
+  }
+  if (a.kind === 'primitive' && b.kind === 'primitive' && [a, b].some(v => v.javaType === 'double' || v.javaType === 'float')) {
+    return compareFloating(javaValueToNumber(a), javaValueToNumber(b));
   }
   if (a.kind === 'primitive' && b.kind === 'primitive' && typeof a.value !== 'boolean' && typeof b.value !== 'boolean') {
     return a.value < b.value ? -1 : a.value > b.value ? 1 : 0; // exact for longs, and for a long against an int
@@ -209,6 +215,22 @@ function collectionEquals(obj: JavaObject, other: JavaValue, ctx: StdlibContext)
   return b.every(e => a.some(x => valuesEqual(e, x, ctx))); // AbstractSet.equals: containsAll
 }
 
+/** The class of a string or a boxed value. */
+const boxClass = (v: JavaValue): string | undefined => (v.kind === 'string' ? 'java.lang.String' : v.kind === 'primitive' ? `java.lang.${BOXES[v.javaType]}` : undefined);
+
+/**
+ * The cast a String's or a box's compareTo(Object) begins with: a list that
+ * holds an Integer and a String can't be sorted, nor an Integer and a Long
+ * compared.
+ */
+export function checkComparable(a: JavaValue, b: JavaValue | undefined, ctx: Pick<StdlibContext, 'heap' | 'className'>): void {
+  if (!b || b.kind === 'null') throw new StdlibError('NullPointerException');
+  const cls = boxClass(a)!;
+  if (boxClass(b) === cls) return;
+  const fromProgram = b.kind === 'objectRef' && !isBuiltinObject(ctx.heap.get(b.heapId));
+  throw new StdlibError(`ClassCastException: ${classCastMessage(boxClass(b) ?? ctx.className?.(b) ?? 'java.lang.Object', fromProgram, cls)}`);
+}
+
 /**
  * Natural ordering: a user-defined `compareTo()` for objects (so student
  * `Comparable` classes sort correctly), else `compareJava` for strings and
@@ -232,6 +254,9 @@ export function compareValues(a: JavaValue, b: JavaValue, ctx: StdlibContext): n
     const name = library ? ctx.className?.(a) ?? qualifiedLibraryName(a.className) : ctx.binaryName?.(a.className) ?? a.className;
     throw new StdlibError(`ClassCastException: ${classCastMessage(name, !library, 'java.lang.Comparable')}`);
   }
+  if (a.kind === 'null') throw new StdlibError('NullPointerException');
+  if (a.kind === 'arrayRef') throw new StdlibError(`ClassCastException: ${classCastMessage(ctx.className?.(a) ?? '[Ljava.lang.Object;', false, 'java.lang.Comparable')}`);
+  checkComparable(a, b, ctx);
   return compareJava(a, b);
 }
 

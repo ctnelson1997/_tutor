@@ -100,12 +100,12 @@ export function typeName(t: JType): string {
   }
 }
 
-/** The runtime type name the interpreter uses for a variable of this type (`int`, `String`, `Main$Point` as `Point`, `int[]`). */
+/** The runtime type name the interpreter uses for a variable of this type (`int`, `String`, `int[]`, a class by its `runtimeName`: `Point` for `Main$Point`). */
 export function runtimeTypeName(t: JType): string {
   const e = erasure(t);
   switch (e.tag) {
     case 'primitive': return e.name;
-    case 'class': return e.symbol.name;
+    case 'class': return e.symbol.runtimeName;
     case 'array': return `${runtimeTypeName(e.component)}[]`;
     default: return 'Object';
   }

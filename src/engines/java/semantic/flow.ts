@@ -28,7 +28,7 @@ import type * as A from '../ast/ast';
 import type * as B from './bound';
 import type { ClassSymbol, FieldSymbol, LocalSymbol, MethodSymbol } from './symbols';
 import type { JType } from './types';
-import { typeText } from './messages';
+import { classText, typeText } from './messages';
 import type { Diagnostic } from './binder';
 
 /** What is definitely assigned here (locals, and blank final fields in a constructor); 'dead' where code can't run. */
@@ -116,6 +116,8 @@ class Flow {
   private declared: JType[] = [];
   /** Is an uncaught checked exception reported here (false in an instance initializer, whose exceptions the constructors declare). */
   private reportUncaught = true;
+  /** Where the method or lambda being analyzed ends: javac reports there what it leaves unhandled. */
+  private bodyEnd?: number;
   /** While instance initializers are analyzed: what each constructor that runs them declares. */
   private constructorThrows: JType[][] | undefined;
   /** The loop nesting where each blank final local was declared ("might be assigned in loop"). */
@@ -138,11 +140,11 @@ class Flow {
     this.source = source;
   }
 
-  private error(message: string, range: A.Range, attribution = false): void {
+  private error(message: string, range: A.Range, more: Pick<Diagnostic, 'attribution' | 'order'> = {}): void {
     const key = `${range.start}:${message}`;
     if (this.reported.has(key)) return;
     this.reported.add(key);
-    this.diagnostics.push({ kind: 'error', message, range, ...(attribution ? { attribution } : {}) });
+    this.diagnostics.push({ kind: 'error', message, range, ...more });
   }
 
   completes(block: B.BBlock): boolean {
@@ -218,6 +220,7 @@ class Flow {
     if (!m.body) return dead();
     const sym = m.symbol;
     this.declared = sym.throws;
+    this.bodyEnd = m.body.range.end;
     this.jumps = [];
     this.handlers = [];
     this.loopDepth = 0;
@@ -238,6 +241,7 @@ class Flow {
     if (end.da !== 'dead' && !end.recovery && !sym.isConstructor && sym.returnType.tag !== 'void' && !isLoose(sym.returnType)) {
       this.error('missing return statement', endOf(m.body.range));
     }
+    this.bodyEnd = undefined;
     this.initializing = undefined;
     this.compact = false;
     this.ownLocals = outerLocals;
@@ -326,23 +330,23 @@ class Flow {
       case 'SwitchStmt': return this.switch_(st.switch, s, false).state;
       case 'Break': {
         const { target, crosses } = this.target(st.label, false);
-        if (crosses) this.error('attempt to break out of a switch expression', st.range, true);
-        else if (!target) this.error(st.label ? `undefined label: ${st.label}` : 'break outside switch or loop', st.range, true);
+        if (crosses) this.error('attempt to break out of a switch expression', st.range, { attribution: true });
+        else if (!target) this.error(st.label ? `undefined label: ${st.label}` : 'break outside switch or loop', st.range, { attribution: true });
         target?.breaks.push(copy(s));
         return dead();
       }
       case 'Continue': {
         const { target, crosses } = this.target(st.label, true);
-        if (crosses) this.error('attempt to continue out of a switch expression', st.range, true);
+        if (crosses) this.error('attempt to continue out of a switch expression', st.range, { attribution: true });
         else if (!target) {
           const other = st.label !== undefined && this.jumps.some(j => j.label === st.label);
-          this.error(other ? `not a loop label: ${st.label}` : st.label ? `undefined label: ${st.label}` : 'continue outside of loop', st.range, true);
+          this.error(other ? `not a loop label: ${st.label}` : st.label ? `undefined label: ${st.label}` : 'continue outside of loop', st.range, { attribution: true });
         }
         target?.continues.push(copy(s));
         return dead();
       }
       case 'Return': {
-        if (this.jumps.some(j => j.kind === 'switchExpression')) this.error('attempt to return out of a switch expression', st.range, true);
+        if (this.jumps.some(j => j.kind === 'switchExpression')) this.error('attempt to return out of a switch expression', st.range, { attribution: true });
         if (st.value) this.expr(st.value, s);
         return dead();
       }
@@ -354,7 +358,7 @@ class Flow {
       case 'Yield': {
         const after = this.expr(st.value, s);
         const target = [...this.jumps].reverse().find(j => j.kind === 'switchExpression');
-        if (!target) this.error('yield outside of switch expression', st.range, true);
+        if (!target) this.error('yield outside of switch expression', st.range, { attribution: true });
         target?.breaks.push(copy(after));
         return dead();
       }
@@ -473,9 +477,9 @@ class Flow {
     const seen: ClassSymbol[] = [];
     for (const c of st.catches) {
       for (const t of c.types) {
-        if (seen.some(p => isSubclass(t, p))) this.error(`exception ${t.name} has already been caught`, c.range);
+        if (seen.some(p => isSubclass(t, p))) this.error(`exception ${classText(t)} has already been caught`, c.range);
         if (this.isChecked(t) && t !== this.lib.exception && t !== this.lib.throwable && !handler.mayThrowAnything && !handler.thrown.some(x => isSubclass(x, t) || isSubclass(t, x))) {
-          this.error(`exception ${t.name} is never thrown in body of corresponding try statement`, c.range);
+          this.error(`exception ${classText(t)} is never thrown in body of corresponding try statement`, c.range);
         }
       }
       seen.push(...c.types);
@@ -678,10 +682,11 @@ class Flow {
       if (e.body.kind !== 'Block') this.expr(e.body as B.BExpr, { da: 'dead', pa: new Set() });
       return cur;
     }
-    const saved = { jumps: this.jumps, handlers: this.handlers, declared: this.declared, loopDepth: this.loopDepth, initializing: this.initializing, reportUncaught: this.reportUncaught };
+    const saved = { jumps: this.jumps, handlers: this.handlers, declared: this.declared, loopDepth: this.loopDepth, initializing: this.initializing, reportUncaught: this.reportUncaught, bodyEnd: this.bodyEnd };
     this.jumps = [];
     this.handlers = [];
     this.declared = e.sam.throws;
+    this.bodyEnd = e.range.end;
     this.loopDepth = 0;
     this.initializing = undefined;
     this.reportUncaught = true;
@@ -781,7 +786,7 @@ class Flow {
       }
       if (caught) continue;
       if ((this.constructorThrows ?? [this.declared]).every(list => list.some(d => d.tag === 'class' && isSubclass(x, d.symbol)))) continue;
-      if (this.reportUncaught) this.error(`unreported exception ${typeText({ tag: 'class', symbol: x, args: [] })}; must be caught or declared to be thrown${detail}`, range);
+      if (this.reportUncaught) this.error(`unreported exception ${typeText({ tag: 'class', symbol: x, args: [] })}; must be caught or declared to be thrown${detail}`, range, { order: this.bodyEnd });
     }
   }
 }

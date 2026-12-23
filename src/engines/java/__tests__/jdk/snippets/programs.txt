@@ -922,3 +922,106 @@ Object s = new TreeSet<>((String a, String b) -> a.length() - b.length()); Syste
 Object s = new TreeSet<>((a, b) -> 1); System.out.println(s); ## ## import java.util.*;
 System.out.println(new TreeSet<>(Comparator.reverseOrder())); ## ## import java.util.*;
 Object s = new HashMap<>(Map.of(1, List.of(2))); System.out.println(s); ## ## import java.util.*;
+throw new L.Bad(); ## static class L { static class Bad extends Exception {} } static class T { static class Bad extends Exception {} }
+class A { } new Object() { void f() { class A { } } };
+class A { } class B { void f() { class A { } } }
+class A { } class B { class A { } }
+{ class A { } } { class A { } } class A { } System.out.println(new A().getClass().getName());
+class A { } class B { } System.out.println(new A().getClass().getName() + new B().getClass().getName());
+g(); class A { } System.out.println(new A().getClass().getName()); ## static void g() { class A { } class B { } record C() {} System.out.println(new A().getClass().getName() + new B().getClass().getName() + new C().getClass().getName()); }
+class A { void g() { class B { } class C { } System.out.println(new B().getClass().getName() + new C().getClass().getName()); } } new A().g();
+Object o = new T.Node(); if (o instanceof L.Node n) System.out.println("L"); else if (o instanceof T.Node n) System.out.println("T"); ## static class L { static class Node { } } static class T { static class Node { } }
+System.out.println(f(L.Color.RED) + f(T.Color.RED) + f(T.Color.BLUE)); ## sealed interface S permits L.Color, T.Color { } static class L { enum Color implements S { RED } } static class T { enum Color implements S { RED, BLUE } } static int f(S s) { return switch (s) { case L.Color.RED -> 1; case T.Color.RED -> 20; case T.Color.BLUE -> 300; }; }
+System.out.println(new B().f()); ## static class A { static class N { int v = 1; } } static class B extends A { static class N { int v = 2; } int f() { return new N().v; } }
+System.out.println(new B().f()); ## static class A { static class N { int v = 1; } } static class B extends A { int f() { return new N().v; } } static class N { int v = 2; }
+class N { int v = 3; } System.out.println(new B().f() + new N().v); ## static class A { static class N { int v = 1; } } static class B extends A { int f() { return new N().v; } } static class N { int v = 2; }
+class N { int v = 3; } class C { class N { int v = 4; } int f() { return new N().v; } int g(N n) { return n.v; } } System.out.println(new C().f() + new N().v); 
+class N { int v = 3; } class C { int f() { class N { int v = 5; } return new N().v; } int g() { return new N().v; } } System.out.println(new C().f() + " " + new C().g()); 
+class N { int v = 3; } class C { int f() { return new N().v; } class N { int v = 6; } } System.out.println(new C().f() + " " + new N().v); 
+class N<T> { T v; } class C<T> { class N { T w; } N n = new N(); } C<String> c = new C<>(); c.n.w = "s"; String s = c.n.w; System.out.println(s + new N<Integer>().v); 
+Runnable r = () -> { class N { int v = 1; } System.out.println(new N().v); }; Runnable q = () -> { class N { int v = 2; } System.out.println(new N().v); }; r.run(); q.run();
+Runnable r = () -> { class N { int v = 1; } System.out.println(new N().getClass().getName()); }; Runnable q = () -> { class N { int v = 2; } System.out.println(new N().getClass().getName()); }; r.run(); q.run();
+int k = 0; while (k < 2) { class N { static int made; N() { made++; } } new N(); k = N.made; System.out.println(N.made); }
+System.out.println(new Main().f(1) + new Main().f("s")); ## int f(int x) { class N { int v = x; } return new N().v; } int f(String s) { class N { int v = s.length() + 10; } return new N().v; }
+System.out.println(E.A.v() + F.A.v()); ## enum E { A { int v() { return 1; } }; abstract int v(); } enum F { A { int v() { return 2; } }; abstract int v(); }
+Object[] o = { E.A, X.E.A }; for (Object x : o) System.out.println(x.getClass() + " " + x + " " + ((Enum<?>) x).getDeclaringClass()); ## enum E { A { int v() { return 1; } }; abstract int v(); } static class X { enum E { A { } } }
+switch (X.E.valueOf("B")) { case A -> System.out.println("a"); case B -> System.out.println("b"); } ## enum E { A, C } static class X { enum E { A, B } }
+System.out.println(f(new X.C(2)) + f(new Y.C(3))); ## static class X { sealed interface S { } record C(int v) implements S { } } static class Y { sealed interface S { } record C(int v) implements S { } } static int f(X.S s) { return switch (s) { case X.C c -> c.v(); }; } static int f(Y.S s) { return switch (s) { case Y.C c -> 10 * c.v(); }; }
+Object p = new X.P(new Y.P(3)); if (p instanceof X.P(Y.P(int z))) System.out.println(z); System.out.println(p); ## static class X { record P(Object o) { } } static class Y { record P(int o) { } }
+X.I i = () -> 4; Y.I j = () -> "s"; System.out.println(i.get() + j.get()); Object o = i; System.out.println((o instanceof X.I) + " " + (o instanceof Y.I)); ## static class X { interface I { int get(); } } static class Y { interface I { String get(); } }
+X.T<Integer> a = new X.T<>(1); Y.T<String> b = new Y.T<>("k"); System.out.println(a.v + b.w); Map<X.T<Integer>, Y.T<String>> m = new HashMap<>(); m.put(a, b); System.out.println(m.get(a).w); ## static class X { static class T<V> { V v; T(V v) { this.v = v; } } } static class Y { static class T<W> { W w; T(W w) { this.w = w; } } }
+System.out.println(X.C.K + Y.C.K); ## static class X { static class C { static final int K = 1; } } static class Y { static class C { static final int K = 2; } }
+System.out.println(X.C.f() + Y.C.f()); ## static class X { static class C { static { System.out.println("X"); } static int f() { return 1; } } } static class Y { static class C { static { System.out.println("Y"); } static int f() { return 2; } } }
+new X.C(); ## static class X { static class C { C() { this(1); } C(int x) { throw new IllegalStateException("x" + x); } } } static class Y { static class C { } }
+throw new Y.E("why"); ## static class X { static class E extends Exception { } } static class Y { static class E extends RuntimeException { E(String m) { super(m); } } }
+try { throw new Y.E("why"); } catch (X.E e) { System.out.println("x"); } ## static class X { static class E extends RuntimeException { } } static class Y { static class E extends RuntimeException { E(String m) { super(m); } } }
+try { try { throw new X.E(); } finally { System.out.println("f"); } } catch (Y.E | X.E e) { System.out.println("x" + e); } ## static class X { static class E extends RuntimeException { } } static class Y { static class E extends RuntimeException { E(String m) { super(m); } } }
+System.out.println(new X.H().n + new Y.H().n); ## static class X { static class H extends Y.H { String n = "x" + super.n; } } static class Y { static class H { String n = "y"; } }
+X.H h = new X.H(); System.out.println(h.n + ((Y.H) h).n + h.m()); ## static class X { static class H extends Y.H { String n = "x"; String m() { return n + super.m(); } } } static class Y { static class H { String n = "y"; String m() { return "m" + n; } } }
+List<X.R> l = new ArrayList<>(List.of(new X.R(2), new X.R(1))); l.sort(Comparator.comparing(X.R::v)); System.out.println(l + " " + l.stream().map(r -> new Y.R(r.v())).collect(Collectors.groupingBy(Y.R::v)).keySet()); ## static class X { record R(int v) { } } static class Y { record R(int v) { } }
+System.out.println(Main.Node.x + Outer.Node.x + new Outer().g()); ## static class Node { static int x = 1; } ## class Outer { static class Node { static int x = 20; } int g() { return Node.x + Main.Node.x; } }
+Node n = new Node(5); System.out.println(n.v); ## ## class Node { int v; Node(int v) { this.v = v; } } class Tree { class Node { } Node root = new Node(); }
+Integer i = new Integer(); System.out.println(i.k + java.lang.Integer.parseInt("4")); ## static class Integer { int k = 1; }
+System.out.println(new Box.Item<>(1).get() + new Bag.Item().get()); ## static class Box { static class Item<T> { T t; Item(T t) { this.t = t; } T get() { return t; } } } static class Bag { static class Item { String get() { return "g"; } } }
+Object a = new X.L(), b = new ArrayList<Integer>(); System.out.println((a instanceof List) + " " + (b instanceof X.ArrayList) + (a instanceof X.ArrayList)); ## static class X { static class ArrayList { } static class L extends ArrayList { } }
+X.LinkedList l = new X.LinkedList(); l.add(1); java.util.LinkedList<Integer> m = new java.util.LinkedList<>(); m.add(2); System.out.println(l.size() + " " + m + l.getClass().getName() + m.getClass().getName()); ## static class X { static class LinkedList { int n; void add(int v) { n += 5; } int size() { return n; } } }
+System.out.println(new X.LRU<String, Integer>(1) + " " + new Y.LRU()); ## static class X { static class LRU<K, V> extends LinkedHashMap<K, V> { LRU(int n) { super(n); } } } static class Y { static class LRU { public String toString() { return "mine"; } } }
+Thread t = new Y.Worker(); t.start(); t.join(); new X.Worker().run(); System.out.println(t.getClass().getName()); ## static class X { static class Worker { void run() { System.out.println("xw"); } } } static class Y { static class Worker extends Thread { public void run() { System.out.println("yw"); } } }
+TreeSet<Object> s = new TreeSet<>(); s.add(1); try { s.add("a"); } catch (ClassCastException e) { System.out.println(e.getMessage()); }
+TreeSet<Object> s = new TreeSet<>(); s.add("a"); try { s.add(1); } catch (ClassCastException e) { System.out.println(e.getMessage()); }
+TreeSet<Object> s = new TreeSet<>(); s.add(1); try { s.add(1L); } catch (ClassCastException e) { System.out.println(e.getMessage()); }
+TreeSet<Object> s = new TreeSet<>(); s.add(1.5); try { s.add(1); } catch (ClassCastException e) { System.out.println(e.getMessage()); }
+TreeSet<Object> s = new TreeSet<>(); s.add('c'); try { s.add(true); } catch (ClassCastException e) { System.out.println(e.getMessage()); }
+TreeSet<Object> s = new TreeSet<>(); s.add(1); try { s.add(C.RED); } catch (ClassCastException e) { System.out.println(e.getMessage()); } ## enum C { RED }
+TreeSet<Object> s = new TreeSet<>(); s.add(C.RED); try { s.add(D.RED); } catch (ClassCastException e) { System.out.println(e.getMessage()); } ## enum C { RED } enum D { RED }
+TreeSet<Object> s = new TreeSet<>(); s.add(C.RED); try { s.add(new Object()); } catch (ClassCastException e) { System.out.println(e.getMessage()); } ## enum C { RED } enum D { RED }
+TreeSet<Object> s = new TreeSet<>(); s.add("a"); try { s.add(C.RED); } catch (ClassCastException e) { System.out.println(e.getMessage()); } ## enum C { RED } enum D { RED }
+TreeSet<C> s = new TreeSet<>(); s.add(C.RED); try { s.add(null); } catch (NullPointerException e) { System.out.println("npe"); } ## enum C { RED }
+try { C.RED.compareTo(null); } catch (NullPointerException e) { System.out.println("npe"); } ## enum C { RED }
+Object[] a = { 1, "b", 2 }; try { Arrays.sort(a); } catch (ClassCastException e) { System.out.println(e.getMessage()); }
+Object[] a = { "b", 2 }; try { Arrays.sort(a); } catch (ClassCastException e) { System.out.println(e.getMessage()); }
+List l = new ArrayList(List.of(1, "b")); try { Collections.sort(l); } catch (ClassCastException e) { System.out.println(e.getMessage()); }
+PriorityQueue<Object> q = new PriorityQueue<>(); q.add(1); try { q.add("x"); } catch (ClassCastException e) { System.out.println(e.getMessage()); }
+Comparable c = 1; try { c.compareTo("a"); } catch (ClassCastException e) { System.out.println(e.getMessage()); }
+Comparable c = "a"; try { c.compareTo(1); } catch (ClassCastException e) { System.out.println(e.getMessage()); }
+TreeMap<Object, Integer> m = new TreeMap<>(); m.put("a", 1); try { m.get(3); } catch (ClassCastException e) { System.out.println(e.getMessage()); }
+TreeMap<Object, Integer> m = new TreeMap<>(); m.put(1, 1); try { m.containsKey("s"); } catch (ClassCastException e) { System.out.println(e.getMessage()); }
+Object o = new Object[1]; try { Integer[] a = (Integer[]) o; } catch (ClassCastException e) { System.out.println(e.getMessage()); }
+Object o = new int[1]; try { Object[] a = (Object[]) o; } catch (ClassCastException e) { System.out.println(e.getMessage()); }
+Object o = "s"; try { int[][] a = (int[][]) o; } catch (ClassCastException e) { System.out.println(e.getMessage()); }
+Object[] a = { "b", null }; try { Arrays.sort(a); } catch (NullPointerException e) { System.out.println("npe"); }
+Object[] a = { 1, null }; try { Arrays.sort(a); } catch (NullPointerException e) { System.out.println("npe"); }
+Object[] a = { null, "b" }; try { Arrays.sort(a); } catch (NullPointerException e) { System.out.println("npe"); }
+Object[] a = { new int[1], new int[2] }; try { Arrays.sort(a); } catch (ClassCastException e) { System.out.println(e.getMessage()); }
+TreeSet<Object> s = new TreeSet<>(); try { s.add(new int[2]); } catch (ClassCastException e) { System.out.println(e.getMessage()); }
+Comparable c = 1.5; try { c.compareTo(2); } catch (ClassCastException e) { System.out.println(e.getMessage()); }
+Comparable c = 'c'; try { c.compareTo(null); } catch (NullPointerException e) { System.out.println("npe"); }
+Comparable c = true; System.out.println(c.compareTo(false)); try { c.compareTo("x"); } catch (ClassCastException e) { System.out.println(e.getMessage()); }
+List l = new ArrayList(List.of("b", 1, "a")); try { System.out.println(Collections.max(l)); } catch (ClassCastException e) { System.out.println(e.getMessage()); }
+List l = new ArrayList(List.of("b", 1)); try { l.sort(null); } catch (ClassCastException e) { System.out.println(e.getMessage()); }
+List l = new ArrayList(List.of("b", 1)); try { l.sort(Comparator.reverseOrder()); } catch (ClassCastException e) { System.out.println(e.getMessage()); }
+try { System.out.println(Stream.of("b", 1).sorted().toList()); } catch (ClassCastException e) { System.out.println(e.getMessage()); }
+List l = List.of(new P(1), "x"); try { for (Object o : l) ((Comparable) o).compareTo("y"); } catch (ClassCastException e) { System.out.println("cce"); } ## record P(int v) implements Comparable<P> { public int compareTo(P o) { return v - o.v; } }
+Comparator c = new ByLen(); try { c.compare("a", 1); } catch (ClassCastException e) { System.out.println(e.getMessage()); } ## static class ByLen implements Comparator<String> { public int compare(String a, String b) { return a.length() - b.length(); } }
+List l = new ArrayList(List.of("a", 1)); try { l.sort(new ByLen()); } catch (ClassCastException e) { System.out.println(e.getMessage()); } ## static class ByLen implements Comparator<String> { public int compare(String a, String b) { return a.length() - b.length(); } }
+List l = new ArrayList(List.of(new A.N(1), new B.N(2))); try { Collections.sort(l); } catch (ClassCastException e) { System.out.println(e.getMessage().replaceAll(" \\(.*", "")); } ## static class A { record N(int v) implements Comparable<N> { public int compareTo(N o) { return v - o.v; } } } static class B { record N(int v) implements Comparable<N> { public int compareTo(N o) { return v - o.v; } } }
+System.out.println(new TreeSet<>(List.of(3L, 1L)) + " " + new TreeSet<>(List.of(2.5, 1.0)) + Collections.max(List.of('a', 'b')) + new TreeMap<>(Map.of((short) 1, 2)));
+Map<Double, Integer> m = new TreeMap<>(); m.put(1.0, 1); m.put(-0.0, 2); m.put(0.0, 3); m.put(Double.NaN, 4); System.out.println(m);
+Map<Boolean, Integer> m = new TreeMap<>(); m.put(true, 1); m.put(false, 2); System.out.println(m);
+Double[] d = { 0.0, -0.0, Double.NaN, 1.0 }; Arrays.sort(d); System.out.println(Arrays.toString(d)); List<Float> f = new ArrayList<>(List.of(0f, -0f, Float.NaN, -1f)); Collections.sort(f); System.out.println(f);
+double[] d = { 0.0, -0.0, Double.NaN, 1.0, -1.0 }; Arrays.sort(d); System.out.println(Arrays.toString(d)); float[] f = { 0f, Float.NaN, -0f }; Arrays.sort(f); System.out.println(Arrays.toString(f));
+System.out.println(DoubleStream.of(0.0, Double.NaN, -0.0, 2).sorted().boxed().toList() + " " + DoubleStream.of(1, Double.NaN).max() + DoubleStream.of(0.0, -0.0).min());
+System.out.println(Stream.of(0.0, Double.NaN, -0.0, 2.0).sorted().toList() + " " + Stream.of(1.0, Double.NaN).max(Comparator.naturalOrder()) + Collections.min(List.of(0.0, -0.0)));
+PriorityQueue<Double> q = new PriorityQueue<>(List.of(Double.NaN, 0.0, -0.0, -5.0)); StringBuilder sb = new StringBuilder(); while (!q.isEmpty()) sb.append(q.poll()).append(' '); System.out.println(sb);
+TreeSet<Double> s = new TreeSet<>(List.of(0.0, -0.0, Double.NaN)); System.out.println(s + " " + s.contains(Double.NaN) + s.contains(-0.0) + s.floor(0.0) + s.lower(0.0) + s.higher(1.0));
+List<P> l = new ArrayList<>(List.of(new P("a", Double.NaN), new P("b", -0.0), new P("c", 0.0), new P("d", 1))); l.sort(Comparator.comparingDouble(P::v).reversed()); System.out.println(l); l.sort(Comparator.comparing(P::v)); System.out.println(l); ## record P(String n, double v) { }
+System.out.println(Arrays.binarySearch(new double[] { -1, -0.0, 0.0, 2 }, 0.0) + " " + Arrays.binarySearch(new Double[] { -1.0, -0.0, 0.0, 2.0 }, 0.0) + " " + Collections.binarySearch(List.of("a", "c"), "b"));
+Object[] a = { "a", "c" }; try { System.out.println(Arrays.binarySearch(a, 3)); } catch (ClassCastException e) { System.out.println("cce"); }
+Object[] a = { 3, 1, 2 }; Arrays.sort(a); System.out.println(Arrays.toString(a)); Comparable[] c = { "b", "a" }; Arrays.sort(c); System.out.println(Arrays.toString(c));
+Object[] a = { 3, 1L, 2 }; try { Arrays.sort(a); } catch (ClassCastException e) { System.out.println(e.getMessage()); } Object[] b = { 1 }; Arrays.sort(b); System.out.println(b[0]);
+List<Object> l = new ArrayList<>(List.of(1)); l.add("x"); System.out.println(l.contains("x") + " " + l.indexOf(1) + new HashSet<>(l).size()); l.sort((a, b) -> a.toString().compareTo(b.toString())); System.out.println(l);
+Map<Object, Integer> m = new HashMap<>(); m.put(1, 1); m.put("1", 2); m.put(1L, 3); m.put('1', 4); System.out.println(m.size() + " " + m.get(1L)); try { new TreeMap<>(m); } catch (ClassCastException e) { System.out.println("cce"); }
+char a = 'b'; Character b = 'a'; System.out.println(b.compareTo(a) + " " + Character.valueOf('z').compareTo('a') + Integer.valueOf(3).compareTo(5) + Double.valueOf(0.0).compareTo(-0.0) + Boolean.TRUE.compareTo(false) + "b".compareTo("abc"));
+Student[] s = { new Student("b", 2), new Student("a", 9) }; Arrays.sort(s); System.out.println(s[0].n + Collections.max(Arrays.asList(s)).n); ## static class Student implements Comparable<Student> { String n; int g; Student(String n, int g) { this.n = n; this.g = g; } public int compareTo(Student o) { return n.compareTo(o.n); } }
+Shape[] s = { new Sq(3), new Ci(1), new Sq(2) }; Arrays.sort(s); for (Shape x : s) System.out.print(x.area() + " "); ## static abstract class Shape implements Comparable<Shape> { abstract double area(); public int compareTo(Shape o) { return Double.compare(area(), o.area()); } } static class Sq extends Shape { double s; Sq(double s) { this.s = s; } double area() { return s * s; } } static class Ci extends Shape { double r; Ci(double r) { this.r = r; } double area() { return 3 * r * r; } }
+Box<String>[] b = new Box[] { new Box<>("z"), new Box<>("y") }; Arrays.sort(b); System.out.println(b[0].v); ## static class Box<T extends Comparable<T>> implements Comparable<Box<T>> { T v; Box(T v) { this.v = v; } public int compareTo(Box<T> o) { return v.compareTo(o.v); } }

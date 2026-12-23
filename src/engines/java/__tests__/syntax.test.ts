@@ -49,7 +49,6 @@ describe('unsupported constructs stop the program with a clear message', () => {
     ['extending a library class', program('', '  static class Worker extends java.util.TimerTask { public void run() {} }'), "Line 5: Inheritance (class Worker extends TimerTask) isn't supported in JavaTutor yet"],
     ['an annotation type', program('') + '\n@interface Tag {}', "Line 7: Annotation types (@interface) aren't supported in JavaTutor yet"],
     ['a library class JavaTutor lacks', program('java.util.Timer t = new java.util.Timer();'), "Line 3: The Timer class isn't supported in JavaTutor yet"],
-    ['two nested classes with one name', 'public class Main {\n  static class A { static class Node {} }\n  static class B { static class Node {} }\n  public static void main(String[] args) {}\n}', "Line 3: Two classes named Node aren't supported in JavaTutor yet"],
   ])('rejects %s', (_name, source, message) => {
     expect(execute(source).error).toBe(message);
   });

@@ -9,6 +9,7 @@
 
 import type * as A from '../ast/ast';
 import type { ClassKind, ClassSymbol, MethodSymbol } from './symbols';
+import { classText } from './messages';
 import { erasure, sameType } from './types';
 
 /** Something javac refuses: its message, and where it points. */
@@ -131,12 +132,12 @@ export function sealedProblems(cls: ClassSymbol, at: A.Range): Problem[] {
   if (isSealed(cls)) {
     cls.permitted.forEach((p, i) => {
       const extendsIt = [p.superclass?.symbol, ...p.interfaces.map(x => x.symbol)].includes(cls);
-      if (!extendsIt && permits[i]) out.push({ message: `invalid permits clause\n  (subclass ${p.name} must extend sealed class)`, range: permits[i].range });
+      if (!extendsIt && permits[i]) out.push({ message: `invalid permits clause\n  (subclass ${classText(p)} must extend sealed class)`, range: permits[i].range });
     });
   }
   const sealedSupers = supers.filter(isSealed);
   if (sealedSupers.length === 0) {
-    if (cls.modifiers.has('non-sealed')) out.push({ message: `non-sealed modifier not allowed here\n  (class ${cls.name} does not have any sealed supertypes)`, range: at });
+    if (cls.modifiers.has('non-sealed')) out.push({ message: `non-sealed modifier not allowed here\n  (class ${classText(cls)} does not have any sealed supertypes)`, range: at });
     return out;
   }
   if (cls.isLocal || cls.isAnonymous) {
@@ -145,7 +146,7 @@ export function sealedProblems(cls: ClassSymbol, at: A.Range): Problem[] {
     return out;
   }
   for (const s of sealedSupers) {
-    if (!s.permitted.includes(cls)) out.push({ message: `class is not allowed to extend sealed class: ${s.name} (as it is not listed in its 'permits' clause)`, range: at });
+    if (!s.permitted.includes(cls)) out.push({ message: `class is not allowed to extend sealed class: ${classText(s)} (as it is not listed in its 'permits' clause)`, range: at });
   }
   if (!cls.isFinal && !isSealed(cls) && !cls.modifiers.has('non-sealed')) {
     out.push({ message: cls.isInterface ? 'sealed or non-sealed modifiers expected' : 'sealed, non-sealed or final modifiers expected', range: at });
@@ -172,7 +173,7 @@ export function recordMemberProblems(m: MethodSymbol): Problem[] {
   if (decl.kind === 'MethodDecl') {
     const component = m.arity === 0 ? components.find(f => f.name === m.name) : undefined;
     if (!component) return [];
-    const invalid = (why: string): Problem => ({ message: `invalid accessor method in record ${cls.name}\n  (${why})`, range: at });
+    const invalid = (why: string): Problem => ({ message: `invalid accessor method in record ${classText(cls)}\n  (${why})`, range: at });
     return [
       ...(m.modifiers.has('public') ? [] : [invalid('accessor method must be public')]),
       ...(sameType(m.returnType, component.type) ? [] : [invalid(`return type of accessor method ${m.name}() must match the type of record component ${component.name}`)]),
@@ -184,10 +185,10 @@ export function recordMemberProblems(m: MethodSymbol): Problem[] {
   const canonical = decl.compact || (m.arity === components.length && m.params.every((p, i) => sameType(erasure(p.type), erasure(components[i].type))));
   if (!canonical) {
     if (decl.explicitCall?.target === 'this') return [];
-    return [{ message: `constructor is not canonical, so its first statement must invoke another constructor of class ${cls.name}`, range: at }];
+    return [{ message: `constructor is not canonical, so its first statement must invoke another constructor of class ${classText(cls)}`, range: at }];
   }
   const kind = decl.compact ? 'compact' : 'canonical';
-  const invalid = (why: string, what = 'canonical'): Problem => ({ message: `invalid ${what} constructor in record ${cls.name}\n  (${why})`, range: at });
+  const invalid = (why: string, what = 'canonical'): Problem => ({ message: `invalid ${what} constructor in record ${classText(cls)}\n  (${why})`, range: at });
   const out: Problem[] = [];
   if (strictness(m.modifiers) > strictness(cls.modifiers)) {
     out.push(invalid(`attempting to assign stronger access privileges; was ${ACCESS_NAMES[strictness(cls.modifiers)]}`));

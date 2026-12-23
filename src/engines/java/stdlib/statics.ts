@@ -10,6 +10,7 @@
  */
 
 import {
+  BOXES,
   type JavaValue,
   isJavaArray,
   defaultValue,
@@ -59,7 +60,7 @@ import {
   allocCollection,
   builtinObject,
 } from './util';
-import { BOXES, javaFormat } from './format';
+import { javaFormat } from './format';
 import { boxedHashCode, charRange, compareStrings } from './strings';
 import { CHARACTER_TESTS, toUpperCaseChar, toLowerCaseChar, numericValue as characterValue, digitValue } from './characters';
 import { hashCodeOf, formatHooks, identityHashOf } from './hashing';

@@ -1076,3 +1076,170 @@ f(() -> { int c = 1; System.out.println(c); return c; }); ## static void f(Runna
 f(() -> { if (true) { return 1; } else { return "a"; } }); ## static void f(Runnable s) { } static void f(boolean t) { } ##
 Object s = new Box<>("a", 5); ## ## class Box<T> { T v; Box(T v) { this.v = v; } }
 Box<? extends Number> s = new Box<>("a"); ## ## class Box<T> { T v; Box(T v) { this.v = v; } }
+L.Node a = new T.Node(); ## static class L { static class Node {} } static class T { static class Node {} }
+L.Node a = new T().root; ## static class L { static class Node {} } static class T { static class Node {} Node root; }
+L.Node a = "s"; ## static class L { static class Node {} } static class T { static class Node {} }
+L.Node a = null; a.foo(); ## static class L { static class Node {} } static class T { static class Node {} }
+L.Node a = null; f(a); ## static class L { static class Node {} } static class T { static class Node {} } static void f(T.Node n) {}
+L.Node a = null; f(a, 1); ## static class L { static class Node {} } static class T { static class Node {} } static void f(T.Node n) {}
+L.Node a = null; f(a); ## static class L { static class Node {} } static class T { static class Node {} } static void f(T.Node n) {} static void f(String s) {}
+L.Node a = null; T.Node b = (T.Node) a; ## static class L { static class Node {} } static class T { static class Node {} }
+L.Node a = null; boolean b = a instanceof T.Node; ## static class L { static class Node {} } static class T { static class Node {} }
+L.Node a = null; boolean b = a == new T.Node(); ## static class L { static class Node {} } static class T { static class Node {} }
+L.Node a = null; int b = a + new T.Node(); ## static class L { static class Node {} } static class T { static class Node {} }
+List<L.Node> a = new ArrayList<T.Node>(); ## static class L { static class Node {} } static class T { static class Node {} }
+List<L.Node> a = new ArrayList<>(); a.add(new T.Node()); ## static class L { static class Node {} } static class T { static class Node {} }
+L.Node[] a = new T.Node[2]; ## static class L { static class Node {} } static class T { static class Node {} }
+new T.Node(1); ## static class L { static class Node {} } static class T { static class Node {} }
+new T.Node(new L.Node()); ## static class L { static class Node {} } static class T { static class Node { Node(Node next) {} } }
+T.Node n = new T.Node(3); n.next = new L.Node(); ## static class L { static class Node {} } static class T { static class Node { Node next; Node(int x) {} } }
+L.Node<String> a = new T.Node<String>(); ## static class L { static class Node<E> {} } static class T { static class Node<E> {} }
+L.Node<String> a = new L.Node<>(1); ## static class L { static class Node<E> { E v; Node(E v) { this.v = v; } } } static class T { static class Node<E> {} }
+System.out.println(1); ## static class L { static class Node<E> { E v; void f(T.Node<E> n) { v = n.v; Node<E> x = n; } } } static class T { static class Node<E> { E v; } }
+L<String> l = null; T<String> t = null; l.head = t.root; ## static class L<E> { class Node { E v; } Node head; } static class T<E> { class Node { E v; } Node root; }
+L l = null; T t = null; l.head = t.root; ## static class L { class Node { } Node head; } static class T { class Node { } Node root; }
+L l = null; l.head = "s"; ## static class L { class Node { } Node head; } 
+L l = null; l.head.foo(); ## static class L { class Node { } Node head; } 
+Main m = null; Node n = m; ## class Node { } 
+Main m = null; Node n = m.f(1); ## class Node { } static Node f(Node n) { return n; }
+Stack s = new java.util.Stack<Integer>(); ## static class Stack {}
+Stack s = new java.util.Stack<Integer>(); ## ## class Stack {}
+java.util.Stack<Integer> s = new Stack(); ## ## class Stack {}
+Entry e = null; for (Map.Entry<String, Integer> x : new HashMap<String, Integer>().entrySet()) e = x; ## static class Entry {}
+Map.Entry<String, Integer> e = new Entry(); ## static class Entry {}
+Node a = new T.Node(); ## static class T { static class Node {} } ## class Node {}
+T.Node a = new Node(); ## static class T { static class Node {} } ## class Node {}
+int x = 1; ## static class L { static class Node { void f() { int x = y; } } } static class T { static class Node {} }
+int x = 1; ## static class L { static class Node { final int f; } } static class T { static class Node {} }
+int x = 1; ## static class L { static class Node extends T.Node { } } static class T { static class Node { Node(int x) {} } }
+int x = 1; ## static class L { static class Node implements Comparable<Node> { } } static class T { static class Node { } }
+int x = 1; ## interface S { void a(); } static class L { static class Node implements S { } } static class T { static class Node { } }
+int x = 1; ## static class L { static class Node { int g(T.Node n) { return 1; } } } static class T { static class Node extends L.Node { long g(T.Node n) { return 1; } } }
+int x = 1; ## static class L { static class Node { Object g(T.Node n) { return 1; } } } static class T { static class Node { L.Node g() { return this; } } }
+int x = 1; ## static class L { static class Node { void g(T.Node n) { } void g(T.Node n) {} } } static class T { static class Node { } }
+int x = 1; ## static class L { static class Node { } static class Node {} } static class T { static class Node { } }
+int x = 1; ## static class L { enum Color { RED } } static class T { enum Color { BLUE } } static void f(L.Color c) { switch (c) { case BLUE: } }
+L.Color c = T.Color.BLUE; ## static class L { enum Color { RED } } static class T { enum Color { BLUE } }
+var x = true ? new L.Node() : new T.Node(); String s = x; ## static class L { static class Node {} } static class T { static class Node {} }
+var x = List.of(new L.Node(), new T.Node()); String s = x; ## static class L { static class Node {} } static class T { static class Node {} }
+L.Node n = Stream.of(new T.Node()).findFirst().get(); ## static class L { static class Node {} } static class T { static class Node {} }
+java.util.function.Function<L.Node, T.Node> f = n -> n; ## static class L { static class Node {} } static class T { static class Node {} }
+try { throw new L.Bad(); } catch (T.Bad e) { } ## static class L { static class Bad extends Exception {} } static class T { static class Bad extends Exception {} }
+int x = 1; ## class Node { void f() { int x = y; } }
+int x = 1; ## class Node { void f() { g(); } }
+int x = 1; ## class Node { void f() { this.g(); } }
+int x = 1; ## class Node { void f() { Foo g; } }
+int x = 1; ## class Node<E> { void f() { int x = y; } }
+int x = 1; ## class Node { class In { void f() { int x = y; } } }
+int x = 1; ## class Node { static class In { void f() { int x = y; } } }
+int x = 1; ## static class Node { class In { void f() { int x = y; } } }
+Main m = new Main(); m.new Node(1); ## class Node { }
+Main m = new Main(); m.new Node(1); ## class Node { Node(String s) {} }
+Main m = new Main(); m.new Node(1); ## class Node { Node(String s) {} Node(boolean b) {} }
+Main m = new Main(); m.new Node(1, 2); ## class Node<E> { Node(String s) {} }
+Main m = new Main(); m.new Node<>(1, 2); ## class Node<E> { Node(String s) {} }
+Main m = new Main(); Main.Node<String> n = m.new Node<>(1); ## class Node<E> { Node(E s) {} }
+Main m = new Main(); Main.Node<String> n = m.new Node<Integer>(1); ## class Node<E> { Node(E s) {} }
+Main m = new Main(); m.new Node().g(1); ## class Node { void g(String s) {} void g(boolean b) {} }
+Main m = new Main(); m.new Node().g(1, 2); ## class Node { void g(String s) {} }
+Main m = new Main(); m.new Node().f = 1; ## class Node { }
+Main m = new Main(); m.new Node().f = 1; ## class Node { final int f = 2; }
+Main m = new Main(); Node n = m.new Node(); n.f(); ## class Node { }
+int x = 1; ## class Node implements Comparable<Node> { }
+int x = 1; ## interface S { void a(); } class Node implements S { }
+int x = 1; ## abstract class S { abstract void a(); } class Node extends S { }
+int x = 1; ## abstract class S { abstract void a(Node n); } class Node extends S { void f() { super.a(this); } void a(Node n) {} }
+int x = 1; ## class A { int f(Node n) { return 1; } } class Node extends A { long f(Node n) { return 1; } }
+int x = 1; ## class A { public int f(Node n) { return 1; } } class Node extends A { int f(Node n) { return 1; } }
+int x = 1; ## class A { final int f(Node n) { return 1; } } class Node extends A { int f(Node n) { return 1; } }
+int x = 1; ## class A { void f(Node n) { } } class Node extends A { void f(Node n) throws Exception { } }
+int x = 1; ## class A { void f(List<Node> n) { } } class Node extends A { void f(List<A> n) { } }
+int x = 1; ## interface I { default void a() {} } interface J { default void a() {} } class Node implements I, J { }
+int x = 1; ## class Node { void g(Node n) {} void g(Node m) {} }
+int x = 1; ## class Node { int g; int g; }
+int x = 1; ## class Node { Node(int a) {} Node(int b) {} }
+int x = 1; ## class Node { class In {} class In {} }
+int x = 1; ## class Node { void f(int a) { int a = 1; } Node(int b) { int b = 2; } }
+int x = 1; ## class Node extends Node { }
+int x = 1; ## final class A {} class Node extends A { }
+int x = 1; ## class A<T extends Number> {} class Node { A<String> a; A<Node, Node> b; Node<String> c; }
+int x = 1; ## abstract class Node { void f() { new Node(); } }
+int x = 1; ## class Node { void f() { new Node<>(); } }
+int x = 1; ## class A { A(int x) {} } class Node extends A { }
+int x = 1; ## class A { A(int x) {} } class Node extends A { Node() { } }
+int x = 1; ## class Node { static void s() { this.hashCode(); f(); } void f() {} int v; static int w = v; }
+int x = 1; ## class Node { Node next; void f() { next = next.next.val; } }
+int x = 1; ## class Node { void f() { Node.g(); Node.h = 1; } }
+int x = 1; ## class Node { void f() { String s = (String) this; if (this instanceof String) {} if (this == "s") {} } }
+int x = 1; ## class Node { void f() { int i = this; int j = this + 1; boolean b = !this; for (Node n : this) {} } }
+int x = 1; ## class Node { void f() { throw this; } void g() { switch (this) { case 1: } } }
+int x = 1; ## class Node { Runnable r = () -> 5; Node n = () -> 5; Supplier<Node> s = () -> 1; }
+int x = 1; ## class Node { Supplier<Node> s = Node::new; Function<Node, Node> f = Node::g; Function<Node, String> h = Node::k; Node k() { return this; } }
+int x = 1; ## class Node { List<Node> l = List.of(1); List<Node> m = new ArrayList<String>(); }
+int x = 1; ## class Bad extends Exception {} void f() { throw new Bad(); } void g() { try { } catch (Bad b) {} } void h() { try { throw new Bad(); } catch (Bad b) {} catch (Bad c) {} }
+int x = 1; ## class Bad extends Exception {} class Bad2 extends Bad {} void h() { try { throw new Bad(); } catch (Bad | Bad2 b) {} }
+int x = 1; ## class R implements AutoCloseable { public void close() throws Exception {} } void f() { try (R r = new R()) { } try (Main m = new Main()) {} }
+A.B b = new A().new B(); b.f = 1; b.g(); ## ## class A { class B { private int f; private void g() {} } } class C { void h(A.B b) { b.f = 1; b.g(); } }
+int x = 1; ## sealed class S permits Node, A {} final class Node {} class A extends S {}
+int x = 1; ## sealed class S permits A {} final class A extends S {} final class Node extends S {}
+int x = 1; ## class Node { @Override public void foo() {} }
+int x = 1; ## class Node { int g() { } void h() { return 1; } int k() { return; } }
+int x = 1; ## class Node { @FunctionalInterface interface F { void a(); void b(); } @Foo int x; }
+Object o = new Main().new Node(); String s = switch (o) { case Node n -> n; default -> 1; }; ## class Node { }
+int x = 1; ## class Node<E> { E v; void f() { String s = v; Node<String> n = this; Node<E>.In i = 1; } class In { E w; void g() { String s = w; In i = 1; } } }
+int x = 1; ## interface Vis { void a(Node n); void a(In n); } class Node { void f(Vis v) { v.a(null); v.a(1); } } class In {}
+int x = 1; ## static class A { static class A { } }
+int x = 1; ## static class A { static class B { static class A { } } }
+int x = 1; ## static class A { class B { interface A { } } }
+int x = 1; ## static class Main { }
+int x = 1; ## static class A { void f() { class A { } } }
+int x = 1; ## static class A { void f() { class B { class A {} } } }
+int x = 1; ## void f() { class Main { } }
+class A { } class A { }
+class A { } { class A { } }
+class A { } Runnable r = () -> { class A { } };
+class A { void f() { class A { } } }
+class Node { Node next; } Node n = new Node(); n.next = 1; g(); ## static void g() { class Node { int v; } Node n = new Node(); n.v = "s"; }
+class Node { } g(new Node()); ## static void g(Node n) { } static class Node { }
+class Node { } g(new Node()); ## void g(Node n) { } class Node { }
+class Node { } class Two { class Node { } void f(Node n) { } } new Two().f(new Node());
+Object o = new Main().new Node(); L.Node n = o; T.Node m = n; ## class Node { } class L { class Node { } } static class T { static class Node { } }
+L.Node n = new T.Node(); ## static class L { class Node { } } static class T { static class Node { } }
+T.Node n = new Main().new L().new Node(); ## class L { class Node { } } static class T { static class Node { } }
+T<String>.Node n = new Main().new L<Integer>().new Node(); ## class L<E> { class Node { } } static class T<E> { class Node { } }
+f(1); ## static class L { static class Node { } } static class T { static class Node { } } static L.Node f(T.Node n) { return null; }
+f(1, 2); ## static class L { static class Node { } } static class T { static class Node { } } static L.Node f(T.Node n) { return null; }
+f(1); ## static class L { static class Node { } } static class T { static class Node { } } static L.Node f(T.Node n) { return null; } static int f(String s) { return 1; }
+new T.Node(1, 2); ## static class L { static class Node { } } static class T { static class Node { Node(L.Node n) { } } }
+new T.Node(1); ## static class L { static class Node { } } static class T { static class Node { Node(L.Node n) { } Node(String s) { } } }
+new T.Node(null); ## static class L { static class Node { } } static class T { static class Node { Node(L.Node n) { } Node(String s) { } } }
+new T.Node<>(1, 2); ## static class L { static class Node { } } static class T { static class Node<E> { Node(L.Node n) { } } }
+new Main().new Node(null); ## class Node { Node(Integer n) { } Node(String s) { } }
+T.Node n = null; n.x = 1; ## static class L { static class Node { } } static class T { static class Node { } }
+T.Node n = null; n.f(new L.Node()); ## static class L { static class Node { } } static class T { static class Node { } }
+T.Node.f(new L.Node()); ## static class L { static class Node { } } static class T { static class Node { } }
+T.Foo n = null; T.Node.Foo m = null; ## static class T { class Node { } }
+b.In x = null; A.In y = null; ## ## class A { private class In { } private static class S { } } class B { A.In x; A.S y; }
+Object o = new Object() { }; String s = new Object() { }; ## 
+Runnable r = null; String s = new Runnable() { public void run() { } }; ## 
+String s = new Node() { }; ## static class Node { }
+String s = new Main().new Node() { }; ## class Node { }
+new Node() { void f() { x = 1; } }; ## static class Node { }
+new Node() { }; ## static abstract class Node { abstract void f(Node n); }
+new S() { }; ## interface S { void f(Node n); } class Node { }
+new Node() { int f() { return 1; } }; ## static class Node { void f() { } }
+int x = 1; ## sealed interface S permits L.Color, T.Color { } static class L { enum Color implements S { RED } } static class T { enum Color implements S { RED, BLUE } } static int f(S s) { return switch (s) { case L.Color.RED -> 1; case T.Color.RED -> 2; }; }
+int x = 1; ## record P(int x) { int y; } record Q(P p, P p) { } static class A { record P(Main.P p) { P { return; } } }
+int x = 1; ## static class A { record P(Main.P p) { P(int p) { } public Main.P p() throws Exception { return null; } } } record P(int x) { }
+int x = 1; ## class A<T> { class B<U> { T t; U u; void f() { int x = t; int y = u; int z = this; String s = A.this; g(); } } }
+int x = 1; ## class A { int v; } class B { void f(A a) { a.v.x = 1; a.v(); A.v = 2; A.f(); int q = a.v + a; } } class C extends A { C() { super(1); } }
+System.out.println(f(new X.S.C(2)) + f(new Y.S.C(3))); ## static class X { sealed interface S { } record C(int v) implements S { } } static class Y { sealed interface S { } record C(int v) implements S { } } static int f(X.S s) { return switch (s) { case X.C c -> c.v(); }; } static int f(Y.S s) { return switch (s) { case Y.C c -> 10 * c.v(); }; }
+int x = 1; ## void f() { throw new Exception(); } void g() { try { } catch (java.io.IOException e) { } }
+int x = 1; ## void f() { if (x()) throw new Exception(); try { } catch (java.io.IOException e) { } h(); } void h() throws Exception { } boolean x() { return true; }
+int x = 1; ## void f() { Runnable r = () -> { h(); }; try { } catch (java.io.IOException e) { } h(); } void h() throws Exception { }
+int x = 1; ## void f() { h(); Runnable r = () -> { h(); }; try { } catch (java.io.IOException e) { } } void h() throws Exception { }
+int x = 1; ## void f() { h(); Object r = new Object() { void g() { h(); try { } catch (java.io.IOException e) { } } }; try { } catch (java.io.IOException e) { } } void h() throws Exception { }
+int x = 1; ## void f() { h(); class R { void g() { h(); } } try { } catch (java.io.IOException e) { } } void h() throws Exception { }
+int x = 1; ## void f() { h(); try { h(); } catch (Exception e) { } catch (RuntimeException q) { } } void h() throws Exception { }
+int x = 1; ## { h(); } Main() { try { } catch (java.io.IOException e) { } h(); } void h() throws Exception { }
+int x = 1; ## static class L { static class Bad extends Exception { } } static class T { static class Bad extends Exception { } } void f() { throw new L.Bad(); } void g() { try { throw new L.Bad(); } catch (T.Bad b) { } }

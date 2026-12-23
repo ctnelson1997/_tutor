@@ -32,6 +32,16 @@ export class ClassSymbol {
   decl?: A.TypeDecl;
   /** Declared in a block (a local class). */
   isLocal = false;
+  /** For a local class: the method it is declared in, as javac names it in "already defined in …". */
+  declaredIn?: string;
+  /**
+   * What the running program knows the class by: its simple name, or where
+   * another class of the program has that too, one that tells them apart
+   * (`MyList.Node`, `MyTree.Node`, #140). Objects, arrays and exceptions
+   * carry it, and cards and frames show it. The binder decides once it has
+   * seen every class (`nameClasses`).
+   */
+  runtimeName: string;
   /** An anonymous class (#16), named `Main$1` as javac numbers them. */
   isAnonymous = false;
   /** The binary name of a local or anonymous class (`Main$1Helper`, `Main$1`), which isn't its outer's name plus its own. */
@@ -61,10 +71,12 @@ export class ClassSymbol {
   /** For naming the lambdas and anonymous classes declared in this class. */
   lambdaCount = 0;
   anonymousCount = 0;
-  localCount = 0;
+  /** How many local classes of each name: `Main$1A`, `Main$1B`, then another method's `Main$2A`. */
+  readonly localCounts = new Map<string, number>();
 
   constructor(name: string, kind: ClassKind, packageName: string, isLibrary: boolean, outer?: ClassSymbol) {
     this.name = name;
+    this.runtimeName = name;
     this.kind = kind;
     this.packageName = packageName;
     this.isLibrary = isLibrary;
@@ -86,9 +98,10 @@ export class ClassSymbol {
     return this.packageName ? `${this.packageName}.${this.name}` : this.name;
   }
 
-  /** The name as written in source: `Main.Point`, `Map.Entry`. */
-  get qualifiedSourceName(): string {
-    return this.outer ? `${this.outer.qualifiedSourceName}.${this.name}` : this.name;
+  /** Its canonical name: `Main.Point`, `java.util.Map.Entry`; a local class has only its own. */
+  get qualifiedName(): string {
+    if (this.outer && !this.isLocal) return `${this.outer.qualifiedName}.${this.name}`;
+    return this.packageName ? `${this.packageName}.${this.name}` : this.name;
   }
 
   addMethod(m: MethodSymbol): void {
@@ -215,11 +228,6 @@ export class LocalSymbol {
     this.isFinal = isFinal;
     this.range = range;
   }
-}
-
-/** A class's name in javac's messages: `<anonymous Main$1>` for one that has none. */
-export function className(sym: ClassSymbol): string {
-  return sym.isAnonymous ? `<anonymous ${sym.binaryName}>` : sym.name;
 }
 
 /** How javac names a class's kind in messages: `class Main`, `enum Color`, `interface Shape`. */

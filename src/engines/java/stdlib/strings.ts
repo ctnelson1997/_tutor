@@ -30,7 +30,7 @@ import {
 import { convertNumber, isNumericType, numericValue, compareFloating, type NumericType } from '../numeric';
 import { charsetName, decodeBytes, encodeText } from './charsets';
 import { type StdlibContext, StdlibError } from './context';
-import { charArrayText } from './util';
+import { charArrayText, checkComparable } from './util';
 import { javaReplace, javaMatches, javaSplit } from './regex';
 import { javaFormat } from './format';
 import { formatHooks } from './hashing';
@@ -226,7 +226,9 @@ export function stringMethod(s: JavaString, method: string, args: JavaValue[], c
     case 'equals': return javaBool(args[0]?.kind === 'string' && args[0].value === str);
     case 'equalsIgnoreCase': return javaBool(args[0]?.kind === 'string' && args[0].value.length === str.length && compareIgnoringCase(str, args[0].value) === 0);
     case 'contentEquals': return javaBool(textOf(args[0], ctx) === str);
-    case 'compareTo': return javaInt(compareStrings(str, textOf(args[0], ctx)));
+    case 'compareTo':
+      if (args[0]?.kind !== 'null') checkComparable(javaString(str), args[0], ctx);
+      return javaInt(compareStrings(str, textOf(args[0], ctx)));
     case 'compareToIgnoreCase': return javaInt(compareIgnoringCase(str, textOf(args[0], ctx)));
     case 'toUpperCase': return result(str.toUpperCase());
     case 'toLowerCase': return result(str.toLowerCase());
@@ -522,7 +524,8 @@ export function boxedMethod(value: JavaPrimitive, method: string, args: JavaValu
       return javaBool(type === 'double' || type === 'float' ? Object.is(value.value, other.value) || (value.value !== value.value && other.value !== other.value) : value.value === other.value);
     }
     case 'compareTo': {
-      if (other?.kind !== 'primitive') return undefined;
+      checkComparable(value, other, ctx);
+      if (other.kind !== 'primitive') return undefined;
       if (type === 'boolean') return javaInt(value.value === other.value ? 0 : value.value ? 1 : -1);
       if (type === 'double' || type === 'float') return javaInt(compareFloating(value.value as number, javaValueToNumber(other)));
       // Character, Short and Byte return the difference; Integer and Long -1, 0 or 1.

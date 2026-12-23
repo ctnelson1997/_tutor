@@ -1,0 +1,11 @@
+{
+  "stdout": "L5 3cx\n2 103\nlist node 5 Main$MyList$Node Node\ntree node m Main$MyTree$Node Node\nlist red Main$MyList$Color Color\ntree color BLACK Main$MyTree$Color Color\nlist color GREEN Main$MyList$Color Color\nlist pair 1L5 Main$MyList$Pair Pair\ntree pair 2m Main$MyTree$Pair Pair\nA box Main$A$Box Box\nB box Main$B$Box Box\n?Cursor Main$Cursor Cursor\n?Cursor Main$MyTree$Cursor Cursor\nf list\nf tree\ng list 2\ng tree 3\n11\ntrue\nPair[a=1, b=null] Pair[a=1, b=null] falsetrue\n[LMain$MyTree$Node; Node[][]\nclass Main$MyList$Node cannot be cast to class Main$MyTree$Node\nMain$MyList$Node\nclass [LMain$MyList$Node; cannot be cast to class [LMain$MyTree$Node;\ntree Main$MyTree$EmptyException\nlist Main$MyList$EmptyException: list\n[RED, GREEN][RED, BLACK]1\nNo enum constant Main.MyList.Color.BLACK\n{RED=2, BLACK=1}\n[RED, GREEN] [BLACK]\nclass Main$MyTree$Color 2Color\nfalse false\n[L1, L4]\nclass Main$MyTree$Node cannot be cast to class java.lang.Comparable\nnull\nn1Main$1NodetrueMain$1Extra\nMain$2Node2false[LMain$2Node;\nq\nL9\n5\nCannot invoke \"Main$MyTree$Node.insert(String)\" because \"root\" is null\n",
+  "stderr": "Exception in thread \"main\" Main$MyList$EmptyException: list\n\tat Main$MyList.pop(Main.java:20)\n\tat Main.main(Main.java:101)\n",
+  "exitCode": 1,
+  "exception": {
+    "class": "Main$MyList$EmptyException",
+    "message": "list"
+  },
+  "compileError": null,
+  "sourceSha256": "a657465283d897e42b8fab64453b5a533a72bbac3fdb297e3bf205ba2877654c"
+}

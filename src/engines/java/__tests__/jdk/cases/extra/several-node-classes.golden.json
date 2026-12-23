@@ -1,0 +1,11 @@
+{
+  "stdout": "ba12cat1mat1on1sat1the27\n3;cat;mat;on;sat;the;\n5zLinkedStack$NodeLinkedQueue$Node\nstack empty stackclass LinkedStack$Empty\nqueue empty queue\nchild base node;base node;other node;Base$Node\nmemberlocalholdermembertop77\norder;Main$1Rec2Main$1InMain$2In0anon;anon;Main$1$1Rec\nbk\n[LLinkedQueue$Node; Node[]falsetrue\n[[LBST$Node; Node[][]falsefalse\nfalse 3257 32572\nItem[name=c!, n=1]\n",
+  "stderr": "Exception in thread \"main\" LinkedStack$Empty: empty stack\n\tat LinkedStack.pop(Main.java:43)\n\tat Main.main(Main.java:27)\n",
+  "exitCode": 1,
+  "exception": {
+    "class": "LinkedStack$Empty",
+    "message": "empty stack"
+  },
+  "compileError": null,
+  "sourceSha256": "b68414a0474e387312ff797f328793bf6cc5c3bde9307a2bb1cdc0e051832bdf"
+}
