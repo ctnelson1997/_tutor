@@ -198,6 +198,21 @@ function copyForView(value: JavaValue, view: string, ctx: StdlibContext): JavaVa
   return value;
 }
 
+/**
+ * Asking one of List.of's, Set.of's or Map.of's collections (or a view of
+ * one) about null is a NullPointerException (`List.of(1).contains(null)`),
+ * in the words of the class each is.
+ */
+function checkNullQuery(c: Coll, method: string): void {
+  const of = rootOf(c.obj, c.ctx), { restriction, madeBy } = of.state ?? {};
+  if (restriction !== 'immutable' || madeBy || of.fields.has('__unmodifiable__') || c.obj.fields.has('__unmodifiable__')) return;
+  const cls = libraryClass(of);
+  if (!MAP_LIKE.has(cls)) throw nullPointer(SET_LIKE.has(cls) && [1, 2].includes(sizeOf(c)) ? 'Cannot invoke "Object.equals(Object)" because "o" is null' : undefined);
+  const n = mapContents(of, c.ctx.heap)!.keys.length;
+  throw nullPointer(n === 1 ? 'Cannot invoke "Object.equals(Object)" because "o" is null' : n && method.startsWith('get') ? 'Cannot invoke "Object.hashCode()" because "pk" is null' : undefined);
+}
+const NULL_QUERIES = new Set(['contains', 'indexOf', 'lastIndexOf', 'get', 'getOrDefault', 'containsKey', 'containsValue']);
+
 // ── Construction ──
 
 export function newBuiltin(className: string, args: JavaValue[], ctx: StdlibContext): JavaValue | undefined {
@@ -381,6 +396,7 @@ export function callInstanceMethod(
     if (state?.restriction === 'immutable') throw unsupported();
     if (state?.snapshotOf) throw new StdlibError(`Changing the result of ${state.snapshotOf} isn't supported in JavaTutor yet, since it is a copy here, not a view`);
   }
+  if (args[0]?.kind === 'null' && NULL_QUERIES.has(method)) checkNullQuery(c, method);
   if (c.obj.fields.has('__reversed__')) return reversedMethod(c, method, args);
   if (method === 'clone' && args.length === 0 && CLONEABLE.has(cls) && c.obj.fields.size > 0 && !state?.restriction && !state?.view) return cloneOf(c);
   if (cls === 'MapEntry') return entryMethod(c, method, args);
@@ -462,6 +478,7 @@ function comparatorMethod(ref: JavaValue, method: string, args: JavaValue[], ctx
 
 /** Whether a collection contains a value, as its contains() decides: a hash or tree lookup for sets (and a map's keys), equals() for the rest. */
 function containsValue(c: Coll, v: JavaValue): boolean {
+  if (v.kind === 'null') checkNullQuery(c, 'contains');
   if (c.obj.fields.has('__unmodifiable__')) return containsValue(collOf(c.obj.fields.get('__unmodifiable__'), c.ctx)!, v);
   if (c.obj.fields.has('__reversed__')) return containsValue(collOf(c.obj.fields.get('__reversed__'), c.ctx)!, v);
   if (SET_LIKE.has(c.cls)) return setFind(c, v) >= 0;

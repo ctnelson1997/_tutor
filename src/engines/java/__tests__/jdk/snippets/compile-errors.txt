@@ -1074,3 +1074,5 @@ f(1 > 2 ? 1 : "a"); ## static void f(int s) { } static void f(boolean t) { } ##
 f((a, b) -> { int c = a; return c + b; }); ## static void f(Runnable s) { } static void f(boolean t) { } ##
 f(() -> { int c = 1; System.out.println(c); return c; }); ## static void f(Runnable s) { } static void f(boolean t) { } ##
 f(() -> { if (true) { return 1; } else { return "a"; } }); ## static void f(Runnable s) { } static void f(boolean t) { } ##
+Object s = new Box<>("a", 5); ## ## class Box<T> { T v; Box(T v) { this.v = v; } }
+Box<? extends Number> s = new Box<>("a"); ## ## class Box<T> { T v; Box(T v) { this.v = v; } }

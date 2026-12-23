@@ -25,7 +25,8 @@ import type { ConsoleLine, ExecutionSnapshot, StackFrame, Variable, RunError } f
 import { SnapshotSharer } from '../../../utils/snapshotSharing';
 import type * as B from '../semantic/bound';
 import type { ClassSymbol, MethodSymbol, FieldSymbol, LocalSymbol, ConstValue } from '../semantic/symbols';
-import { type JType, runtimeTypeName, unboxedType, UNBOX_OF, erasure, asSuper, classType, substitute, typeArgMap, extendsInterface } from '../semantic/types';
+import { type JType, runtimeTypeName, unboxedType, UNBOX_OF, erasure, asSuper, classType, substitute, typeArgMap, extendsInterface, erasedSimpleName } from '../semantic/types';
+import { nullArgument } from '../stdlib/nullArguments';
 import { library } from '../semantic/binder';
 import { milliseconds } from '../stdlib/concurrent';
 import { CONCURRENT, type JavaThread, MONITOR_METHODS, Threads, type Wait, isConcurrent } from './threads';
@@ -2876,6 +2877,7 @@ export class Evaluator {
   private callLibraryNow(e: B.BCall, target: JavaValue | undefined, args: JavaValue[]): JavaValue {
     const line = this.line(e);
     const m = e.method;
+    this.checkNulls(m, target, args, line);
     if (m.isStatic ? this.staticMayChange(m.owner.name, m.name, args) : !target || this.mayChange(target, m.name)) this.heapVersion++;
     if (m.isStatic) return this.toStatic(this.callStatic(m.owner.name, m.name, args, line), e.type);
     if (!target || target.kind === 'null') {
@@ -2886,6 +2888,17 @@ export class Evaluator {
     const code = this.programCode(target, m.name, args, line, m);
     if (code) return 'frame' in code ? this.runNow(code.frame, false) : code.value;
     return this.toStatic(this.instanceCall(target, m.name, args, line), e.type);
+  }
+
+  /** The NullPointerException a library method or constructor throws for a null argument it can't take (nullArguments.ts). */
+  private checkNulls(m: MethodSymbol, target: JavaValue | undefined, args: JavaValue[], line: number): void {
+    if (!args.some(a => a.kind === 'null') || target?.kind === 'null') return;
+    const obj = target?.kind === 'objectRef' ? this.heap.get(target.heapId) as JavaObject : undefined;
+    // An immutable collection refuses a change before it looks at what it is given.
+    if ((obj?.state?.restriction === 'immutable' || obj?.fields.has('__unmodifiable__')) && m.name !== 'toArray' && m.name !== 'containsAll') return;
+    const params = m.params.map(p => erasedSimpleName(p.type).replace(/^[A-Z][\w.]*(?:\[\])+$|^\w+(?:\[\]){2,}$/, 'Object[]'));
+    const why = nullArgument(obj ? libraryClass(obj) : m.owner.name, m.isConstructor ? 'new' : m.name, params, i => args[i]?.kind === 'null', () => !collectionElements(obj!, this.heap)?.length);
+    if (why) this.stdlib(line, () => { throw new StdlibError(why); }, false);
   }
 
   /** A library class's own implementation of an instance method on a program's object: Object's and Throwable's. */
@@ -3316,6 +3329,9 @@ export class Evaluator {
     const line = this.line(e);
     const name = e.cls.name;
     if (name === 'Object') return { kind: 'objectRef', heapId: this.allocObject('Object', new Map(), true), className: 'Object' };
+    if (e.ctor) this.checkNulls(e.ctor, undefined, args, line);
+    // No comparator is the elements' own order.
+    args = args.filter((a, i) => a.kind !== 'null' || !e.ctor?.params[i] || erasedSimpleName(e.ctor.params[i].type) !== 'Comparator');
     // A new object changes nothing a step draws, unless it is made from another (whose entries may be refreshed, #98).
     const changes = args.some(isReference);
     if (name === 'String') return this.stdlib(line, () => newString(args, this.ctx), changes);

@@ -888,3 +888,37 @@ var a = new CopyOnWriteArrayList<>(List.of(1, 2, 3)); var v = a.subList(0, 2); a
 var a = new CopyOnWriteArrayList<>(List.of(1, 2, 3)); System.out.println(a.subList(2, 1)); ## ## import java.util.*; import java.util.concurrent.*;
 var q = new ArrayBlockingQueue<Integer>(5); q.add(1); q.add(2); for (int x : q) { System.out.print(x + " "); if (q.size() < 5) q.add(x + 1); } System.out.println(q); ## ## import java.util.*; import java.util.concurrent.*;
 var q = new LinkedBlockingQueue<Integer>(5); q.add(1); q.add(2); for (int x : q) { System.out.print(x + " "); if (q.size() < 5) q.add(x + 1); } System.out.println(q); ## ## import java.util.*; import java.util.concurrent.*;
+Arrays.sort((int[]) null); ## ## import java.util.*;
+System.out.println((char[]) null); ## ##
+System.out.println(String.valueOf((char[]) null)); ## ##
+System.out.println(List.of(1, 2).contains(null)); ## ## import java.util.*;
+System.out.println(Map.of(1, 2).get(null)); ## ## import java.util.*;
+Comparator<Integer> k = null; var s = new TreeSet<>(k); s.add(2); s.add(1); System.out.println(s); ## ## import java.util.*;
+Comparator<Integer> k = null; var s = new PriorityQueue<>(5, k); s.add(2); s.add(1); System.out.println(s); ## ## import java.util.*;
+List<Integer> l = new ArrayList<>(null); ## ## import java.util.*;
+List<Integer> l = List.of(1); l.addAll(null); ## ## import java.util.*;
+Comparator<Integer> k = null; Object o = new TreeSet<>(k); System.out.println(o); ## ## import java.util.*;
+Comparator<Integer> k = Comparator.reverseOrder(); System.out.println(new TreeSet<>(k)); ## ## import java.util.*;
+Comparator<Integer> k = Comparator.reverseOrder(); Supplier<Object> s = () -> new TreeSet<>(k); System.out.println(s.get()); ## ## import java.util.*; import java.util.function.*;
+Comparator<Integer> k = Comparator.reverseOrder(); Callable<Object> s = () -> new PriorityQueue<>(k); System.out.println(s.call()); ## ## import java.util.*; import java.util.concurrent.*;
+Comparator<Integer> k = Comparator.reverseOrder(); var s = new PriorityQueue<>(k); s.add(1); System.out.println(s); ## ## import java.util.*;
+Comparator<Integer> k = Comparator.reverseOrder(); Object s = new PriorityQueue<>(k); System.out.println(s); ## ## import java.util.*;
+Comparator<Integer> k = Comparator.reverseOrder(); Object s = new PriorityQueue<>(3, k); System.out.println(s); ## ## import java.util.*;
+Comparator<Integer> k = Comparator.reverseOrder(); Object s = new TreeMap<>(k); System.out.println(s); ## ## import java.util.*;
+Object s = new ArrayList<>(List.of(1)); System.out.println(s); ## ## import java.util.*;
+Comparator<String> k = Comparator.reverseOrder(); Object s = g(k); System.out.println(s); ## static <E> List<E> g(Comparator<? super E> c) { return new ArrayList<>(); } ## import java.util.*;
+Comparator<String> k = Comparator.reverseOrder(); Collection<? extends Object> s = g(k); System.out.println(s); ## static <E> List<E> g(Comparator<? super E> c) { return new ArrayList<>(); } ## import java.util.*;
+Comparator<Integer> k = Comparator.reverseOrder(); Collection<?> s = new PriorityQueue<>(k); System.out.println(s); ## ## import java.util.*;
+Comparator<Integer> k = Comparator.reverseOrder(); Collection<? extends Number> s = new PriorityQueue<>(k); System.out.println(s); ## ## import java.util.*;
+Comparator<Object> k = (a, b) -> 0; Collection<? super Integer> s = new PriorityQueue<>(k); System.out.println(s); ## ## import java.util.*;
+Collection<? extends Number> s = new ArrayList<>(List.of(1)); System.out.println(s); ## ## import java.util.*;
+Object s = new Box<>(5); System.out.println(((Box<?>) s).v); ## ## class Box<T> { T v; Box(T v) { this.v = v; } }
+Object s = new Box<>(5).v.intValue(); System.out.println(s); ## ## class Box<T> { T v; Box(T v) { this.v = v; } }
+Box<? extends Number> s = new Box<>(1); System.out.println(s.v.doubleValue()); ## ## class Box<T> { T v; Box(T v) { this.v = v; } }
+Box<?> s = new Box<>(null); System.out.println(s.v); ## ## class Box<T> { T v; Box(T v) { this.v = v; } }
+Object s = new TreeMap<>(Map.of("b", 1, "a", 2)); System.out.println(s); ## ## import java.util.*;
+Object s = new TreeSet<>(Comparator.comparing(String::length)); System.out.println(s); ## ## import java.util.*;
+Object s = new TreeSet<>((String a, String b) -> a.length() - b.length()); System.out.println(s); ## ## import java.util.*;
+Object s = new TreeSet<>((a, b) -> 1); System.out.println(s); ## ## import java.util.*;
+System.out.println(new TreeSet<>(Comparator.reverseOrder())); ## ## import java.util.*;
+Object s = new HashMap<>(Map.of(1, List.of(2))); System.out.println(s); ## ## import java.util.*;

@@ -27,7 +27,7 @@ import { ClassSymbol, FieldSymbol, MethodSymbol, LocalSymbol, kindWord, classNam
 import {
   type JType, type ClassT, type ArrayT, type PrimitiveT, type TypeVarT, type Builtins,
   primitive, classType, arrayOf, INT, LONG, BOOLEAN, CHAR, NULL, VOID, DYNAMIC, ERROR,
-  isPrimitive, isNumeric, isIntegral, isReference, isLoose, unboxedType, primitiveOf,
+  isPrimitive, isNumeric, isIntegral, isReference, isLoose, unboxedType, primitiveOf, erasedSimpleName,
   erasure, sameType, substitute, typeArgMap, asSuper, directSupertypes, readType, isSubtype, invocable, assignable,
   castable, unaryPromote, binaryPromote, widensTo, BOX_OF,
   extendsInterface,
@@ -3845,7 +3845,7 @@ class Binder {
       } else if (t.tag === 'class') {
         if (t.symbol.isAbstract) return invalid(`${t.symbol.name} is abstract; cannot be instantiated`);
         const diamond = t.args.length === 0 && t.symbol.typeParams.length > 0;
-        const type = diamond ? this.diamond(t.symbol, fn.returnType) : t;
+        const type = diamond ? this.diamond(t.symbol, fn.returnType, false) : t;
         const chosen = this.chooseQuietly(t.symbol.constructors, params.map((_, i) => arg(i)), range, `constructor ${t.symbol.name}`, type, undefined, { diamond: diamond && type.args.length === 0 });
         if (!chosen) return unfit(t.symbol.constructors, t.symbol, undefined, type);
         let outer: B.BExpr | undefined;
@@ -4019,7 +4019,7 @@ class Binder {
       if (resolved.tag === 'dynamic') return this.unsupportedExpr(`The ${e.type.parts[e.type.parts.length - 1].name} class`, range, true);
       return this.errorExpr(range); // reported: no such class (#109)
     }
-    const base = e.diamond ? this.diamond(resolved.symbol, expected) : resolved;
+    const base = e.diamond ? this.diamond(resolved.symbol, expected, false) : resolved;
     const baseSym = base.symbol;
     if (baseSym.isFinal) {
       this.error(`cannot inherit from final ${baseSym.name}`, e.type.range);
@@ -4087,7 +4087,7 @@ class Binder {
       return this.errorExpr(range);
     }
     if (e.diamond) {
-      type = this.diamond(cls, expected);
+      type = this.diamond(cls, expected, args.length > 0);
       diamond = type.args.length === 0 && cls.typeParams.length > 0;
     }
     const before = this.diagnostics.length;
@@ -4103,7 +4103,13 @@ class Binder {
       this.diagnostics.length = before;
       return this.unsupportedExpr(`new ${cls.name}${gap.slice(3)}`, range, true);
     }
-    if (diamond && chosen.classArgs) type = classType(cls, chosen.classArgs);
+    if (diamond && chosen.classArgs) {
+      type = classType(cls, chosen.classArgs);
+      if (expected?.tag === 'class' && expected.args.length && isSubtype(erasure(type), erasure(expected), this.b) && !isSubtype(type, expected, this.b)) {
+        this.diamondProblem(e, cls, args, expected);
+        return this.errorExpr(range);
+      }
+    }
     const node: B.BExpr = { kind: 'New', cls, ctor: chosen.method, args: chosen.args, outer, type, range };
     if (diamond && !chosen.classArgs) this.polyNodes.add(node);
     if (diamond) this.genericNodes.add(node);
@@ -4156,9 +4162,10 @@ class Binder {
     return { kind: 'ClassLiteral', name, simpleName: simple(t), type: classType(classSym, [boxed]), range: e.range };
   }
 
-  /** `new ArrayList<>()`: the type arguments the target type implies, else none (raw). */
-  private diamond(cls: ClassSymbol, expected?: JType): ClassT {
+  /** `new ArrayList<>()`: the type arguments the target type implies, else none (raw). An Object, or a `Collection<?>`, leaves them to the constructor's arguments, if it has any. */
+  private diamond(cls: ClassSymbol, expected: JType | undefined, hasArgs: boolean): ClassT {
     if (!expected || expected.tag !== 'class' || !cls.typeParams.length) return classType(cls);
+    if (hasArgs && (!expected.args.length || expected.args.some(a => a.tag === 'wildcard' && a.kind !== 'super'))) return classType(cls);
     const generic = asSuper(classType(cls, cls.typeParams), expected.symbol);
     if (!generic || generic.args.length !== expected.args.length) return classType(cls);
     const args = cls.typeParams.map(tp => {
@@ -4806,15 +4813,6 @@ function isSubsignature(m: MethodSymbol, x: MethodSymbol, seen: (m: MethodSymbol
 /** Whether two methods (or constructors) have the same parameter types: one would be "already defined". */
 function sameParams(a: MethodSymbol, b: MethodSymbol): boolean {
   return a.arity === b.arity && a.params.every((p, i) => sameType(p.type, b.params[i].type));
-}
-
-/** A parameter's erased type by simple name, as reflection names it: `int`, `List`, `Object[]`. */
-function erasedSimpleName(t: JType): string {
-  const e = erasure(t);
-  if (e.tag === 'primitive') return e.name;
-  if (e.tag === 'array') return `${erasedSimpleName(e.component)}[]`;
-  if (e.tag === 'class') return e.symbol.name;
-  return 'Object';
 }
 
 const PRIMITIVE_NAMES = new Set(['int', 'long', 'short', 'byte', 'char', 'float', 'double', 'boolean']);

@@ -325,3 +325,12 @@ export function binaryPromote(a: PrimitiveT, b: PrimitiveT): PrimitiveT {
 export function primitiveOf(t: JType): PrimitiveT | undefined {
   return t.tag === 'primitive' ? t : unboxedType(t);
 }
+
+/** A parameter's erased type by simple name, as reflection names it: `int`, `List`, `Object[]`. */
+export function erasedSimpleName(t: JType): string {
+  const e = erasure(t);
+  if (e.tag === 'primitive') return e.name;
+  if (e.tag === 'array') return `${erasedSimpleName(e.component)}[]`;
+  if (e.tag === 'class') return e.symbol.name;
+  return 'Object';
+}

@@ -3227,6 +3227,12 @@
   },
   "f(() -> { if (true) { return 1; } else { return \"a\"; } }); ## static void f(Runnable s) { } static void f(boolean t) { } ##": {
    "javac": "Main.java:9: error: no suitable method found for f(()->{ if ([...]; } })\n    f(() -> { if (true) { return 1; } else { return \"a\"; } });\n    ^\n    method Main.f(Runnable) is not applicable\n      (argument mismatch; bad return type in lambda expression\n          unexpected return value)\n    method Main.f(boolean) is not applicable\n      (argument mismatch; boolean is not a functional interface)\n1 error"
+  },
+  "Object s = new Box<>(\"a\", 5); ## ## class Box<T> { T v; Box(T v) { this.v = v; } }": {
+   "javac": "Main.java:9: error: cannot infer type arguments for Box<>\n    Object s = new Box<>(\"a\", 5);\n               ^\n  reason: cannot infer type-variable(s) T\n    (actual and formal argument lists differ in length)\n  where T is a type-variable:\n    T extends Object declared in class Box\n1 error"
+  },
+  "Box<? extends Number> s = new Box<>(\"a\"); ## ## class Box<T> { T v; Box(T v) { this.v = v; } }": {
+   "javac": "Main.java:9: error: incompatible types: cannot infer type arguments for Box<>\n    Box<? extends Number> s = new Box<>(\"a\");\n                                     ^\n    reason: inference variable T has incompatible bounds\n      upper bounds: Number,Object\n      lower bounds: String\n  where T is a type-variable:\n    T extends Object declared in class Box\n1 error"
   }
  },
  "programs": {
@@ -5961,6 +5967,115 @@
   },
   "var q = new LinkedBlockingQueue<Integer>(5); q.add(1); q.add(2); for (int x : q) { System.out.print(x + \" \"); if (q.size() < 5) q.add(x + 1); } System.out.println(q); ## ## import java.util.*; import java.util.concurrent.*;": {
    "stdout": "1 2 2 3 3 [1, 2, 2, 3, 3]"
+  },
+  "Arrays.sort((int[]) null); ## ## import java.util.*;": {
+   "stdout": "",
+   "exception": "java.lang.NullPointerException"
+  },
+  "System.out.println((char[]) null); ## ##": {
+   "stdout": "",
+   "exception": "java.lang.NullPointerException"
+  },
+  "System.out.println(String.valueOf((char[]) null)); ## ##": {
+   "stdout": "",
+   "exception": "java.lang.NullPointerException"
+  },
+  "System.out.println(List.of(1, 2).contains(null)); ## ## import java.util.*;": {
+   "stdout": "",
+   "exception": "java.lang.NullPointerException"
+  },
+  "System.out.println(Map.of(1, 2).get(null)); ## ## import java.util.*;": {
+   "stdout": "",
+   "exception": "java.lang.NullPointerException"
+  },
+  "Comparator<Integer> k = null; var s = new TreeSet<>(k); s.add(2); s.add(1); System.out.println(s); ## ## import java.util.*;": {
+   "stdout": "[1, 2]"
+  },
+  "Comparator<Integer> k = null; var s = new PriorityQueue<>(5, k); s.add(2); s.add(1); System.out.println(s); ## ## import java.util.*;": {
+   "stdout": "[1, 2]"
+  },
+  "List<Integer> l = new ArrayList<>(null); ## ## import java.util.*;": {
+   "stdout": "",
+   "exception": "java.lang.NullPointerException"
+  },
+  "List<Integer> l = List.of(1); l.addAll(null); ## ## import java.util.*;": {
+   "stdout": "",
+   "exception": "java.lang.UnsupportedOperationException"
+  },
+  "Comparator<Integer> k = null; Object o = new TreeSet<>(k); System.out.println(o); ## ## import java.util.*;": {
+   "stdout": "[]"
+  },
+  "Comparator<Integer> k = Comparator.reverseOrder(); System.out.println(new TreeSet<>(k)); ## ## import java.util.*;": {
+   "stdout": "[]"
+  },
+  "Comparator<Integer> k = Comparator.reverseOrder(); Supplier<Object> s = () -> new TreeSet<>(k); System.out.println(s.get()); ## ## import java.util.*; import java.util.function.*;": {
+   "stdout": "[]"
+  },
+  "Comparator<Integer> k = Comparator.reverseOrder(); Callable<Object> s = () -> new PriorityQueue<>(k); System.out.println(s.call()); ## ## import java.util.*; import java.util.concurrent.*;": {
+   "stdout": "[]"
+  },
+  "Comparator<Integer> k = Comparator.reverseOrder(); var s = new PriorityQueue<>(k); s.add(1); System.out.println(s); ## ## import java.util.*;": {
+   "stdout": "[1]"
+  },
+  "Comparator<Integer> k = Comparator.reverseOrder(); Object s = new PriorityQueue<>(k); System.out.println(s); ## ## import java.util.*;": {
+   "stdout": "[]"
+  },
+  "Comparator<Integer> k = Comparator.reverseOrder(); Object s = new PriorityQueue<>(3, k); System.out.println(s); ## ## import java.util.*;": {
+   "stdout": "[]"
+  },
+  "Comparator<Integer> k = Comparator.reverseOrder(); Object s = new TreeMap<>(k); System.out.println(s); ## ## import java.util.*;": {
+   "stdout": "{}"
+  },
+  "Object s = new ArrayList<>(List.of(1)); System.out.println(s); ## ## import java.util.*;": {
+   "stdout": "[1]"
+  },
+  "Comparator<String> k = Comparator.reverseOrder(); Object s = g(k); System.out.println(s); ## static <E> List<E> g(Comparator<? super E> c) { return new ArrayList<>(); } ## import java.util.*;": {
+   "stdout": "[]"
+  },
+  "Comparator<String> k = Comparator.reverseOrder(); Collection<? extends Object> s = g(k); System.out.println(s); ## static <E> List<E> g(Comparator<? super E> c) { return new ArrayList<>(); } ## import java.util.*;": {
+   "stdout": "[]"
+  },
+  "Comparator<Integer> k = Comparator.reverseOrder(); Collection<?> s = new PriorityQueue<>(k); System.out.println(s); ## ## import java.util.*;": {
+   "stdout": "[]"
+  },
+  "Comparator<Integer> k = Comparator.reverseOrder(); Collection<? extends Number> s = new PriorityQueue<>(k); System.out.println(s); ## ## import java.util.*;": {
+   "stdout": "[]"
+  },
+  "Comparator<Object> k = (a, b) -> 0; Collection<? super Integer> s = new PriorityQueue<>(k); System.out.println(s); ## ## import java.util.*;": {
+   "stdout": "[]"
+  },
+  "Collection<? extends Number> s = new ArrayList<>(List.of(1)); System.out.println(s); ## ## import java.util.*;": {
+   "stdout": "[1]"
+  },
+  "Object s = new Box<>(5); System.out.println(((Box<?>) s).v); ## ## class Box<T> { T v; Box(T v) { this.v = v; } }": {
+   "stdout": "5"
+  },
+  "Object s = new Box<>(5).v.intValue(); System.out.println(s); ## ## class Box<T> { T v; Box(T v) { this.v = v; } }": {
+   "stdout": "5"
+  },
+  "Box<? extends Number> s = new Box<>(1); System.out.println(s.v.doubleValue()); ## ## class Box<T> { T v; Box(T v) { this.v = v; } }": {
+   "stdout": "1.0"
+  },
+  "Box<?> s = new Box<>(null); System.out.println(s.v); ## ## class Box<T> { T v; Box(T v) { this.v = v; } }": {
+   "stdout": "null"
+  },
+  "Object s = new TreeMap<>(Map.of(\"b\", 1, \"a\", 2)); System.out.println(s); ## ## import java.util.*;": {
+   "stdout": "{a=2, b=1}"
+  },
+  "Object s = new TreeSet<>(Comparator.comparing(String::length)); System.out.println(s); ## ## import java.util.*;": {
+   "stdout": "[]"
+  },
+  "Object s = new TreeSet<>((String a, String b) -> a.length() - b.length()); System.out.println(s); ## ## import java.util.*;": {
+   "stdout": "[]"
+  },
+  "Object s = new TreeSet<>((a, b) -> 1); System.out.println(s); ## ## import java.util.*;": {
+   "stdout": "[]"
+  },
+  "System.out.println(new TreeSet<>(Comparator.reverseOrder())); ## ## import java.util.*;": {
+   "stdout": "[]"
+  },
+  "Object s = new HashMap<>(Map.of(1, List.of(2))); System.out.println(s); ## ## import java.util.*;": {
+   "stdout": "{1=[2]}"
   }
  }
 }
