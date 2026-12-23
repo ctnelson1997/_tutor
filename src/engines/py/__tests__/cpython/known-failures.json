@@ -1,34 +1,3 @@
 {
-  "failures": {
-    "exceptions/except-star-last": {
-      "lines": {
-        "issues": [
-          164
-        ],
-        "reason": "the step after an except* that ends its function has no line, as CPython's event has none"
-      }
-    },
-    "extra/type-alias": {
-      "heap": {
-        "issues": [
-          164
-        ],
-        "reason": "a type alias is drawn empty"
-      },
-      "names": {
-        "issues": [
-          164
-        ],
-        "reason": "a generic class's body shows __classdict__ and __classdictcell__"
-      }
-    },
-    "extra/type-hints": {
-      "heap": {
-        "issues": [
-          164
-        ],
-        "reason": "Callable, Literal and Annotated[…] are drawn empty"
-      }
-    }
-  }
+  "failures": {}
 }

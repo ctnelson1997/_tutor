@@ -113,7 +113,8 @@ export interface GoldenObject {
  */
 export interface GoldenEvent {
   event: 'call' | 'line' | 'return' | 'exception';
-  line: number;
+  /** None for what comes after an except* that ends its function (#164). */
+  line: number | null;
   /**
    * The user's frames, outermost first, by code name (`<module>`, `fib`,
    * `<genexpr>`), a run of n frames of one name written `name*n` (expandStack).
