@@ -278,6 +278,28 @@ describe('generics through the library\'s signatures', () => {
     expect(shown[5]).toBe('t:String = (concat (checkcast:String (. b v)) (call String.length() (checkcast:String (. b v))))');
   });
 
+  it('captures wildcards where a value is used, and not in what `var` makes of one (#149)', () => {
+    const shown = shapes(`List<? extends Number> l = List.of(1, 2.5);
+    Number n = l.get(0);
+    var v = l.get(0);
+    var m = l;
+    l = new ArrayList<Integer>();
+    Map<String, ? extends List<? super Integer>> all = new HashMap<>();
+    var lists = all.values();
+    Class<?> c = "a".getClass();
+    boolean same = c == Integer.class;`);
+    expect(shown[1]).toBe('n:Number = (widen:Number (checkcast:CAP (call List.get(int) l 0:int)))');
+    expect(shown.map(s => s.split(' = ')[0])).toEqual([
+      'l:List<? extends Number>', 'n:Number', 'v:Number', 'm:List<? extends Number>', expect.stringContaining('l'),
+      'all:Map<String,? extends List<? super Integer>>', 'lists:Collection<? extends List<? super Integer>>', 'c:Class<?>', 'same:boolean',
+    ]);
+    const errors = (body: string) => bind(`import java.util.*;\nclass M { static void f(List<? extends Number> l, List<? super Integer> s) { ${body} } }`).diagnostics.map(d => d.message.split('\n')[0]);
+    expect(errors('l.add(null); s.add(1); s.add(null); Object o = s.get(0); Collections.swap(l, 0, 0); l.contains("s"); Collections.reverse(s);')).toEqual([]);
+    expect(errors('l.add(1); s.add(2.5); Integer i = s.get(0);')).toEqual([
+      'incompatible types: int cannot be converted to CAP#1', 'incompatible types: double cannot be converted to CAP#1', 'incompatible types: CAP#1 cannot be converted to Integer',
+    ]);
+  });
+
   it('infers generic methods\' type arguments, and a diamond\'s from its arguments', () => {
     const calls = shapes(`List<Integer> a = Arrays.asList(3, 1, 2);
     int best = Collections.max(a);

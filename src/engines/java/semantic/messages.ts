@@ -24,8 +24,8 @@ import { kindWord } from './symbols';
 const OPEN = '\uE000', CLOSE = '\uE001';
 /** What is around text that isn't shown, but whose types are explained. */
 const UNSEEN = '\uE002';
-/** A type variable, an intersection, or a class: as a type (C), after its enclosing class's type (N), or as a symbol (S). */
-const MARK = /\uE000([TICNS]\d+)\uE001/g;
+/** A type variable (T), a captured wildcard (F, a fresh type variable), an intersection (I), or a class: as a type (C), after its enclosing class's type (N), or as a symbol (S). */
+const MARK = /\uE000([TFICNS]\d+)\uE001/g;
 
 /** What each mark stands for, while a program is bound. */
 const variables = new Map<string, TypeVarT>();
@@ -53,7 +53,7 @@ export function classText(sym: ClassSymbol): string {
 }
 
 /** Text that isn't shown, but whose type variables are explained, in their place among the others. */
-function unseen(text: string): string {
+export function unseen(text: string): string {
   return text.includes(OPEN) ? UNSEEN + text.replaceAll(UNSEEN, '') + UNSEEN : '';
 }
 
@@ -61,7 +61,7 @@ function unseen(text: string): string {
 export function typeText(t: JType): string {
   switch (t.tag) {
     case 'typevar': {
-      const key = `T${t.id}`;
+      const key = `${t.captured ? 'F' : 'T'}${t.id}`;
       variables.set(key, t);
       return `${OPEN}${key}${CLOSE}`;
     }
@@ -90,12 +90,13 @@ export function typeText(t: JType): string {
 /**
  * `<T>f(int,T...)`: a method or constructor in a message; `types` are its
  * parameters' as a receiver has them. javac explains the type variables of
- * its result too, though it doesn't show that.
+ * its result too, though it doesn't show that (unless `types` aren't those it
+ * was declared with).
  */
-export function signatureText(m: MethodSymbol, types: JType[] = m.params.map(p => p.type)): string {
+export function signatureText(m: MethodSymbol, types: JType[] = m.params.map(p => p.type), withResult = true): string {
   const params = types.map((t, i) => (m.varargs && i === types.length - 1 && t.tag === 'array' ? `${typeText(t.component)}...` : typeText(t)));
   const typeParams = m.typeParams.length ? `<${m.typeParams.map(typeText).join(',')}>` : '';
-  return `${typeParams}${m.isConstructor ? classText(m.owner) : m.name}(${params.join(',')})${unseen(typeText(m.returnType))}`;
+  return `${typeParams}${m.isConstructor ? classText(m.owner) : m.name}(${params.join(',')})${withResult ? unseen(typeText(m.returnType)) : ''}`;
 }
 
 /** The parts of a bound or an intersection: `Number,Comparable<T>`. */
@@ -109,19 +110,23 @@ function parts(t: JType, withObject: boolean): string {
 export function finishMessage(message: string): string {
   if (!message.includes(OPEN)) return message;
   // In the order they appear, those their own bounds and declarations mention after them.
-  const vars: string[] = [], ints: string[] = [];
+  const vars: string[] = [], caps: string[] = [], ints: string[] = [];
   const see = (text: string) => {
     for (const [, key] of text.matchAll(MARK)) {
-      if (key[0] !== 'T' && key[0] !== 'I') continue;
-      const list = key[0] === 'T' ? vars : ints;
-      if (!list.includes(key)) list.push(key);
+      const list = { T: vars, F: caps, I: ints }[key[0]];
+      if (list && !list.includes(key)) list.push(key);
     }
     return text;
   };
   see(message);
-  const varLines: string[] = [], intLines: string[] = [];
-  while (varLines.length < vars.length || intLines.length < ints.length) {
-    if (varLines.length < vars.length) {
+  const varLines: string[] = [], capLines: string[] = [], intLines: string[] = [];
+  while (varLines.length < vars.length || capLines.length < caps.length || intLines.length < ints.length) {
+    if (capLines.length < caps.length) {
+      const key = caps[capLines.length];
+      const v = variables.get(key)!, wildcard = v.captured!;
+      const lower = wildcard.kind === 'super' ? ` super: ${typeText(wildcard.bound!)}` : '';
+      capLines.push(see(`    ${OPEN}${key}${CLOSE} extends ${typeText(v.bound)}${lower} from capture of ${typeText(wildcard)}`));
+    } else if (varLines.length < vars.length) {
       const key = vars[varLines.length];
       const v = variables.get(key)!;
       const owner = v.owner;
@@ -139,18 +144,20 @@ export function finishMessage(message: string): string {
     const same = vars.filter(k => variables.get(k)!.name === name);
     names.set(key, same.length > 1 ? `${name}#${same.indexOf(key) + 1}` : name);
   }
+  caps.forEach((key, i) => names.set(key, `CAP#${i + 1}`));
   ints.forEach((key, i) => names.set(key, `INT#${i + 1}`));
   const clause = (keys: string[], lines: string[], one: string, many: string) =>
     (keys.length ? [`  where ${keys.map(k => names.get(k)).join(',')} ${keys.length > 1 ? many : one}:`, ...lines] : []);
   const text = [
     message,
     ...clause(vars, varLines, 'is a type-variable', 'are type-variables'),
+    ...clause(caps, capLines, 'is a fresh type-variable', 'are fresh type-variables'),
     ...clause(ints, intLines, 'is an intersection type', 'are intersection types'),
   ].join('\n');
   // Classes that share a simple name with another in the message.
   const named = new Map<string, Set<ClassSymbol>>();
   for (const [, key] of text.matchAll(MARK)) {
-    if (key[0] === 'T' || key[0] === 'I') continue;
+    if (names.has(key)) continue;
     const sym = classes[Number(key.slice(1))];
     const same = named.get(sym.name);
     if (same) same.add(sym); else named.set(sym.name, new Set([sym]));

@@ -28,8 +28,14 @@ export interface PrimitiveT { tag: 'primitive'; name: PrimitiveName }
  */
 export interface ClassT { tag: 'class'; symbol: ClassSymbol; args: JType[]; outer?: ClassT }
 export interface ArrayT { tag: 'array'; component: JType }
-/** A type parameter; `bound` is the intersection of its bounds if it has several, `owner` what declares it. */
-export interface TypeVarT { tag: 'typevar'; name: string; bound: JType; id: number; owner?: ClassSymbol | MethodSymbol }
+/**
+ * A type parameter; `bound` is the intersection of its bounds if it has
+ * several, `owner` what declares it. One that stands for what a wildcard is
+ * (JLS §5.1.10) has that wildcard as `captured`: a List<? extends Number>'s
+ * elements are of some type `bound`ed by Number, and nothing is known to be
+ * of it but null, or for `? super Integer` what is an Integer.
+ */
+export interface TypeVarT { tag: 'typevar'; name: string; bound: JType; id: number; owner?: ClassSymbol | MethodSymbol; captured?: WildcardT }
 export interface WildcardT { tag: 'wildcard'; kind: 'extends' | 'super' | 'unbounded'; bound?: JType }
 export interface NullT { tag: 'null' }
 export interface VoidT { tag: 'void' }
@@ -153,8 +159,16 @@ export function substitute(t: JType, map: Map<number, JType>): JType {
       const c = classType(t.symbol, t.args.map(a => substitute(a, map)));
       return t.outer ? { ...c, outer: substitute(t.outer, map) as ClassT } : c;
     }
-    case 'array': return arrayOf(substitute(t.component, map));
-    case 'wildcard': return t.bound ? { ...t, bound: substitute(t.bound, map) } : t;
+    case 'array': {
+      const component = substitute(t.component, map);
+      return arrayOf(component.tag === 'wildcard' ? readType(component, t.component.tag === 'typevar' ? t.component.bound : component) : component);
+    }
+    case 'wildcard': {
+      const bound = t.bound && substitute(t.bound, map);
+      // (For a wildcard itself, which only a supertype is given: `? super E` of a `?`.)
+      if (bound?.tag === 'wildcard') return bound.kind === t.kind ? bound : { tag: 'wildcard', kind: 'unbounded' };
+      return bound ? { ...t, bound } : t;
+    }
     default: return t;
   }
 }
@@ -163,6 +177,21 @@ export function substitute(t: JType, map: Map<number, JType>): JType {
 export function readType(t: JType, fallback: JType): JType {
   if (t.tag !== 'wildcard') return t;
   return t.kind === 'extends' && t.bound ? t.bound : fallback;
+}
+
+/** A type without the captures in it (JLS §4.10.5): what `var` makes of one, a List<CAP#1> a List<? extends Number> again. */
+export function upward(t: JType): JType {
+  if (t.tag === 'typevar') return t.captured ? upward(t.bound) : t;
+  if (t.tag === 'array') return arrayOf(upward(t.component));
+  if (t.tag !== 'class' || (!t.args.length && !t.outer)) return t;
+  const args = t.args.map((a): JType => {
+    if (a.tag === 'typevar' && a.captured) return a.captured;
+    if (a.tag === 'wildcard') return a.bound ? { ...a, bound: upward(a.bound) } : a;
+    const up = upward(a);
+    return sameType(up, a) ? a : { tag: 'wildcard', kind: 'extends', bound: up };
+  });
+  const c = classType(t.symbol, args);
+  return t.outer ? { ...c, outer: upward(t.outer) as ClassT } : c;
 }
 
 /** The substitution a parameterized type implies for its class's type parameters (empty for a raw type). */
@@ -183,6 +212,8 @@ export function extendsInterface(sub: ClassSymbol, sup: ClassSymbol): boolean {
 export function directSupertypes(t: ClassT): ClassT[] {
   const map = typeArgMap(t);
   const raw = t.args.length === 0 && t.symbol.typeParams.length > 0;
+  // (With its wildcards: an ArrayList<?> is a List<?>.)
+  if (t.args.length === t.symbol.typeParams.length) t.symbol.typeParams.forEach((p, i) => map.set(p.id, t.args[i]));
   const subst = (s: ClassT) => (raw ? classType(s.symbol) : (substitute(s, map) as ClassT));
   const supers = [...(t.symbol.superclass ? [t.symbol.superclass] : []), ...t.symbol.interfaces];
   return supers.map(subst);
@@ -232,6 +263,7 @@ export function isSubtype(s: JType, t: JType, b: Builtins): boolean {
   if (s.tag === 'primitive' || t.tag === 'primitive') return s.tag === 'primitive' && t.tag === 'primitive' && widensTo(s, t);
   if (s.tag === 'null') return t.tag !== 'void';
   if (t.tag === 'class' && t.symbol === b.object) return s.tag !== 'void';
+  if (t.tag === 'typevar' && t.captured?.kind === 'super' && isSubtype(s, t.captured.bound!, b)) return true;
   if (s.tag === 'typevar') return (t.tag === 'typevar' && s.id === t.id) || isSubtype(s.bound, t, b);
   if (t.tag === 'typevar') return false;
   if (s.tag === 'array') {
@@ -251,7 +283,7 @@ export function isSubtype(s: JType, t: JType, b: Builtins): boolean {
 }
 
 /** Type argument containment (JLS §4.5.1): `? extends Number` contains Integer. */
-function contains(t: JType, s: JType, b: Builtins): boolean {
+export function contains(t: JType, s: JType, b: Builtins): boolean {
   if (t.tag !== 'wildcard') return isLoose(s) || isLoose(t) || sameType(t, s);
   if (t.kind === 'unbounded') return true;
   const sb = s.tag === 'wildcard' ? (s.kind === t.kind ? s.bound : undefined) : s;
@@ -296,12 +328,15 @@ export function assignable(s: JType, t: JType, b: Builtins, constant?: number | 
  * (Object, Number, Comparable) to that box's primitive (#148); related
  * reference types.
  */
-export function castable(s: JType, t: JType, b: Builtins): boolean {
-  if (isLoose(s) || isLoose(t)) return true;
+export function castable(from: JType, to: JType, b: Builtins): boolean {
+  if (isLoose(from) || isLoose(to)) return true;
+  // (What a wildcard stands for may be any type it contains.)
+  const s = upward(from), t = upward(to);
   if (s.tag === 'primitive' && t.tag === 'primitive') return (s.name === 'boolean') === (t.name === 'boolean');
   if (s.tag === 'primitive') return invocable(s, t, true, b);
   if (t.tag === 'primitive') return invocable(s, t, true, b) || isSubtype(classType(b.box(t.name)), s.tag === 'typevar' ? s.bound : s, b);
   if (isSubtype(s, t, b) || isSubtype(t, s, b)) return true;
+  if (s.tag === 'class' && t.tag === 'class' && distinctParameterizations(s, t, b)) return false;
   if (s.tag === 'class' && s.symbol.intersection) return s.symbol.intersection.every(c => castable(c, t, b));
   // An interface can be cast to or from any class that isn't final.
   const iface = (x: JType) => x.tag === 'class' && x.symbol.kind === 'interface';
@@ -309,6 +344,20 @@ export function castable(s: JType, t: JType, b: Builtins): boolean {
   if (iface(s) && t.tag === 'class' && !finalClass(t)) return true;
   if (iface(t) && s.tag === 'class' && !finalClass(s)) return true;
   return s.tag === 'typevar' || t.tag === 'typevar';
+}
+
+/** Whether one of two types is of the other's class with other type arguments (JLS §4.5), so that nothing is of both: a List<Integer> is no ArrayList<String>. */
+function distinctParameterizations(s: ClassT, t: ClassT, b: Builtins): boolean {
+  const [x, y] = [asSuper(s, t.symbol), t], [v, w] = x ? [x, y] : [s, asSuper(t, s.symbol)];
+  if (!v || !w || v.args.length !== w.args.length) return false;
+  const open = (a: JType) => a.tag === 'typevar' || a.tag === 'wildcard';
+  return v.args.some((a, i) => {
+    const c = w.args[i];
+    if (isLoose(a) || isLoose(c)) return false;
+    if (!open(a) && !open(c)) return !sameType(a, c);
+    const [p, q] = [a, c].map(arg => (open(arg) ? (arg as TypeVarT | WildcardT).bound : arg)).map(bound => bound && erasure(bound));
+    return p !== undefined && q !== undefined && !isSubtype(p, q, b) && !isSubtype(q, p, b);
+  });
 }
 
 // ── Numeric promotion ──

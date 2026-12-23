@@ -239,6 +239,13 @@ ${method}
     const snapshots = runClean(program('int d = 2;\n    String s = switch (d) {\n      case 1 -> "Mon";\n      case 2 -> "Tue";\n      default -> "?";\n    };'));
     expect(stepsAt(snapshots, 8)).toHaveLength(1);
   });
+
+  it('asking a case\'s `when`: that case, with its variable, whatever the answer (#166)', () => {
+    const snapshots = runClean(program('Object o = "hi";\n    switch (o) {\n      case Integer i when i > 3 -> System.out.println("big");\n      case String s when s.length() > 5 -> System.out.println("long");\n      case String t -> System.out.println("short");\n      default -> System.out.println("other");\n    }'));
+    expect(snapshots.map(s => s.line).slice(1, 4)).toEqual([6, 8, 9]);
+    expect(variable(stepsAt(snapshots, 8)[0], 's')).toEqual({ type: 'string', value: 'hi', display: '"hi"' });
+    expect(variable(stepsAt(snapshots, 9)[0], 's')).toBeUndefined();
+  });
 });
 
 describe('the return step', () => {

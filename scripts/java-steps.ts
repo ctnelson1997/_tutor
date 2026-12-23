@@ -19,6 +19,7 @@
  *  - a step that enters a method, at its declaration, and one for a local
  *    declared without a value, have no event of their own line: they are
  *    compared with the next event of the same stack;
+ *  - a class's static fields are shown while its superclass is initialized;
  *  - a constructor's parameters aren't shown while its field initializers run;
  *  - a for-each loop's test shows the element before;
  *  - the stream of a hash code, `@1b6d3586`, isn't Java's.
@@ -148,7 +149,7 @@ function compare(step: ExecutionSnapshot, leaving: boolean, frames: Frame[], eve
     for (const v of statics.variables) {
       const jv = event.s.find(([owner, name]) => isNamed(`${owner}.${name}`, v.name));
       if (jv) value(jv[2], v.value, v.name);
-      else problems.push(`extra-static ${v.name}`);
+      else if (!frames.some(f => f.name === '<clinit>')) problems.push(`extra-static ${v.name}`);
     }
     // An interface's constants aren't shown before the interface is used, nor what javac inlines
     for (const [owner, field] of event.s) {
@@ -271,7 +272,7 @@ export function compareRun(source: string, snapshots: readonly ExecutionSnapshot
         const found = compare(step, leaving, frames, e, e.heap, copy(), lines);
         // What the running method has says most about which event this is
         const own = found.filter(p => p.split(' ')[1] === 'return:' || p.split(' ')[1].startsWith(`${frames[frames.length - 1].name}.`)).length;
-        const cost = found.reduce((sum, p) => sum + (/ \(while |^lambda-name /.test(p) ? 1 : 6), 0) + own * 24 + Math.max(0, i - next) * (anyLine ? 3 : 1);
+        const cost = found.reduce((sum, p) => sum + (/ \(while /.test(p) ? 3 : 6), 0) + own * 24 + Math.max(0, i - next) * (anyLine ? 3 : 1);
         if (!best || cost < best.cost) best = { i, found, cost };
         if (!cost || i - next > best.cost || (anyLine && ++tried === 4)) break;
       }

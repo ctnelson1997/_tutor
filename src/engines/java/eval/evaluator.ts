@@ -1712,6 +1712,8 @@ export class Evaluator {
             if (matched) for (const [local, v] of bindings) this.declare(frame, scope, local, v);
           } else matched = this.labelMatches(label, selector, line);
           if (!matched) continue;
+          // Its `when` is asked with the pattern's variables, on the case's own line.
+          if (c.guard && c.guard.range.line !== line) this.stepAt(c.guard.range.line);
           if (c.guard && !javaValueToBoolean(this.isPure(c.guard) ? this.pv(c.guard) : yield* this.gv(c.guard))) {
             // The next label's variables are others.
             for (const [local] of bindings) scope.vars.delete(local.name);
@@ -2636,7 +2638,8 @@ export class Evaluator {
 
   /** A cast to a reference type (or from a value whose type wasn't known), checked as Java checks it. */
   private checkcast(v: JavaValue, e: B.BConvert): JavaValue {
-    const t = e.type;
+    // (A type variable's, T extends Shape, by its bound, as it is erased to.)
+    const t = e.type.tag === 'typevar' ? erasure(e.type) : e.type;
     if (t.tag === 'primitive') {
       // From a dynamic value: a number of whatever type, converted.
       if (v.kind === 'null') throw nullPointer(`Cannot cast null to ${t.name}`, this.line(e));
@@ -2645,7 +2648,7 @@ export class Evaluator {
     }
     if (v.kind === 'null') return v;
     if (t.tag === 'class' && v.kind === 'primitive' && !v.boxed) v = this.box(v);
-    if (t.tag === 'typevar' || (t.tag === 'dynamic' && !t.gap) || t.tag === 'error') return v;
+    if ((t.tag === 'dynamic' && !t.gap) || t.tag === 'error') return v;
     if (!this.instanceOf(v, t)) {
       // HotSpot names each class's module and loader (#75): java.base's for the library's, 'app' for the program's.
       const target = erasure(t);

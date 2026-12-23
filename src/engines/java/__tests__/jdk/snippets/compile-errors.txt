@@ -1278,8 +1278,8 @@ C.m(); ## ## interface I { static void m() { } } class C implements I { }
 new C().m(1); ## ## interface I { static void m(int x) { } } class C implements I { void m(String s) { } void m(char c) { } }
 f("s"); ## static void f(CharSequence c) { } static void f(Comparable<String> c) { }
 f(null); ## static void f(String c) { } static void f(Integer c) { } static void f(Object c) { }
-[#149] int x = 1; ## void f(Comparable<?> c) { int y = c; } void g(java.util.List<?> l) { String s = l.get(0); }
-[#149] int x = 1; ## void g(java.util.List<? extends Number> l) { l.add(1); }
+int x = 1; ## void f(Comparable<?> c) { int y = c; } void g(java.util.List<?> l) { String s = l.get(0); }
+int x = 1; ## void g(java.util.List<? extends Number> l) { l.add(1); }
 int x = 1; ## ## class A { private int h; } class B extends A { int g() { return h; } } class C extends B { int k() { return this.h + super.h; } }
 int x = 1; ## ## class A { private static int h; } class B extends A { static int g() { return h; } static int k() { return super.h; } }
 int x = 1; ## ## abstract class A { abstract int f(); } class B extends A { int f() { return super.f(); } }
@@ -1304,10 +1304,10 @@ Object o = 1; o.length(); int i = o; String s = o; Integer j = (Integer) "a"; in
 List<String> l = new ArrayList<Integer>(); List<Object> m = new ArrayList<String>(); List<int> n; Map<String> p; ArrayList<String> q = List.of();
 try { } catch (Exception e) { int e = 1; } try { int z = 1; } finally { z = 2; }
 this.toString(); super.toString(); foo(); int v = foo; Main.foo(); Main.bar = 1; ## void foo() { } int bar;
-[#149] int x = 1; ## void f(List<? super Integer> l) { l.add(1); Integer n = l.get(0); Object o = l.get(0); l.add("s"); }
-[#149] int x = 1; ## void f(List<?> l) { l.add("s"); l.add(null); l.contains("s"); }
-[#149] int x = 1; ## void f(Map<String, ?> m) { m.put("a", 1); Object o = m.get("a"); }
-[#149] int x = 1; ## static class Box<T> { T v; void set(T t) { v = t; } } void f(Box<? extends Number> b) { b.set(1); b.v = 2; Number n = b.v; }
+int x = 1; ## void f(List<? super Integer> l) { l.add(1); Integer n = l.get(0); Object o = l.get(0); l.add("s"); }
+int x = 1; ## void f(List<?> l) { l.add("s"); l.add(null); l.contains("s"); }
+int x = 1; ## void f(Map<String, ?> m) { m.put("a", 1); Object o = m.get("a"); }
+int x = 1; ## static class Box<T> { T v; void set(T t) { v = t; } } void f(Box<? extends Number> b) { b.set(1); b.v = 2; Number n = b.v; }
 int x = 1; ## static void g(List<Number> l) { } void f() { List<Integer> li = new ArrayList<>(); g(li); }
 int x = 1; ## static double sum(List<? extends Number> l) { return 0; } void f() { List<Object> o = new ArrayList<>(); sum(o); }
 int x = 1; ## static <T extends Comparable<T>> T max(List<T> l) { return l.get(0); } void f() { max(new ArrayList<Object>()); }
@@ -1578,3 +1578,238 @@ int x = 1; ## interface I0 { String m(); } static class C2 implements I0 { priva
 int x = 1; ## interface I0 { String m(); } static class A { private String m() { return ""; } } static class C2 extends A implements I0 { }
 int x = 1; ## interface I0 { String m(int a, int... b); } static class C2 implements I0 { String m(int a, int[] b) { return ""; } }
 int k = 2; Map<String, Integer> m = Map.of("a", 1); System.out.println(switch (k) { case 1 -> m.get("a"); default -> 0; });
+int x = 1; ## void f(List<? extends Number> l) { l.set(0, l.get(1)); }
+int x = 1; ## void f(List<? extends Number> l) { Number n = 1; l.set(0, n); }
+int x = 1; ## static class Box<T> { T v; Box<T> me() { return this; } void set(T t) { } T get() { return v; } } void f(Box<? extends Number> b) { b.set(b.v); b.set(b.get()); b.set((b.get())); b.set(b.me().get()); }
+int x = 1; ## static class Box<T> { T v; void set(T t) { } T get() { return v; } } void h(String s) { } void f(Box<? extends Number> b) { h(b.v); h(b.get()); h(b); h(this.<Number>g()); } <T> T g() { return null; }
+int x = 1; ## static class Box<T> { T v; Box<T> me() { return this; } } void h(String s) { } void f(Box<? extends Number> b) { h(b.me()); String s = b.me(); h(b.me().v); }
+int x = 1; ## static class Box<T> { T v; T[] arr; T get() { return v; } } void h(String s, int k) { } void f(Box<? extends Number> b, Box<? super Integer> c) { h(b.arr[0], 1); h(b.arr, 1); h(b.get(), 1); h(c.get(), 1); String s = b.arr[0]; h("a", c.get()); }
+int x = 1; ## void h(String s) { } void f(List<? super Integer> c, boolean q) { h(q ? c.get(0) : c.get(1)); h((Number) c.get(0)); }
+int x = 1; ## void h(String s) { } void h(int s) { } void f(List<? super Integer> c) { h(c.get(0)); }
+int x = 1; ## static <T extends List<? extends Number>> void f(T l) { l.add(1); String s = l.get(0); }
+int x = 1; ## void f(List<?> l) { for (String s : l) { } }
+int x = 1; ## void f(List<? extends Number> l) { for (Integer s : l) { } }
+int x = 1; ## void f(List<?> l) { l.set(0, l.get(1)); }
+int x = 1; ## void f(List<?> a, List<?> b) { a.addAll(b); }
+int x = 1; ## void f(List<? extends Number> a, List<Integer> b) { a.addAll(b); }
+int x = 1; ## void f(List<? extends Number> a) { a.add(2.5); a.add(null); Number n = a.get(0); int k = a.get(0); }
+int x = 1; ## static class P { int x; String s; } void h(String s) { } void f(P p) { h(p.x); h((p.x)); h(p.s); }
+int x = 1; ## void f(List<? extends Integer> a) { int k = a.get(0); long j = a.get(1) + 2L; String s = a.get(0); }
+int x = 1; ## void f(List<?> l) { var v = l.get(0); String s = v; }
+int x = 1; ## static class P { int x; P q; } void h(String s) { } void f(P p) { h(p.q.x); h(this.x2.x); int i = p.q; h(p.q); } P x2;
+int x = 1; ## void f(List<? extends Number> l) { var v = l.get(0); Integer s = v; }
+int x = 1; ## void f(List<? extends Number> l) { var m = l; m.add(1); String s = m; }
+int x = 1; ## void f(List<Integer> l) { for (String s : l) { } for (int i : l) { } for (long i : l) { } for (double d : l) { } for (byte b : l) { } }
+int x = 1; ## void f(List<? extends Number> l) { l.forEach(n -> { Integer i = n; }); }
+int x = 1; ## void f(List<? extends Number> l) { l.forEach(n -> { String i = n; }); }
+int x = 1; ## void f(List<List<Integer>> l) { for (List<String> s : l) { } for (ArrayList<Integer> s : l) { } for (Collection<Integer> s : l) { } }
+int x = 1; ## void f(List<? super Integer> l) { l.forEach(n -> { Integer i = n; }); }
+int x = 1; ## void f(List<Integer> l) { List<String> s = (List<String>) l; }
+int x = 1; ## void f(List<Integer> l) { ArrayList<String> s = (ArrayList<String>) l; }
+int x = 1; ## void f(List<Integer> l) { ArrayList<Integer> s = (ArrayList<Integer>) l; List<Object> o = (List<Object>) l; }
+int x = 1; ## void f(ArrayList<Integer> l) { List<String> s = (List<String>) l; Collection<?> c = (Collection<?>) l; Collection<? extends String> d = (Collection<? extends String>) l; }
+int x = 1; ## void f(List<? super Integer> l) { List<Number> s = (List<Number>) l; List<String> t = (List<String>) l; }
+int x = 1; ## void f(List<? super Integer> l) { List<? extends Number> s = (List<? extends Number>) l; List<? extends String> t = (List<? extends String>) l; }
+int x = 1; ## <T extends Number> void f(List<T> l) { List<String> s = (List<String>) l; }
+int x = 1; ## <T extends Number> void f(List<T> l) { List<Integer> s = (List<Integer>) l; List<Comparable<?>> t = (List<Comparable<?>>) l; }
+int x = 1; ## void f(Map<String, Integer> l) { HashMap<String, String> s = (HashMap<String, String>) l; }
+int x = 1; ## void f(Map<String, Integer> l) { HashMap<String, ?> s = (HashMap<String, ?>) l; TreeMap<?, String> t = (TreeMap<?, String>) l; }
+int x = 1; ## void f(String o) { Comparable<Integer> c = (Comparable<Integer>) o; }
+int x = 1; ## void f(Comparable<Integer> o) { String c = (String) o; Integer d = (Integer) o; }
+int x = 1; ## static class A implements Comparable<A> { public int compareTo(A a) { return 0; } } void f(A o, Comparable<String> s) { Comparable<String> c = (Comparable<String>) o; A a = (A) s; }
+int x = 1; ## void f(List<List<Integer>> l) { List<List<String>> s = (List<List<String>>) l; }
+int x = 1; ## void f(List<List<Integer>> l) { List<List<?>> s = (List<List<?>>) l; }
+int x = 1; ## void f(List<List<?>> l) { List<List<Integer>> s = (List<List<Integer>>) l; }
+int x = 1; ## void f(List<Integer>[] l) { List<String>[] s = (List<String>[]) l; }
+int x = 1; ## void f(List<?> l) { List<Object> m = l; }
+int x = 1; ## void f(List<?> l) { List<String> m = l; }
+int x = 1; ## void f(List<? extends Number> l) { List<Number> m = l; }
+int x = 1; ## void f(List<Integer> l) { if (l instanceof ArrayList<String> s) { } }
+int x = 1; ## void f(List<? extends Number> l) { List<Integer> m = new ArrayList<>(l); }
+int x = 1; ## void f(List<Integer> l) { if (l instanceof ArrayList<Integer> s) { } if (l instanceof ArrayList<?> s) { } if (l instanceof ArrayList<? extends Number> s) { } if (l instanceof ArrayList<Number> t) { } }
+int x = 1; ## void f(Collection<?> l) { if (l instanceof List<?> s) { } if (l instanceof List<String> s) { } }
+int x = 1; ## void f(List<Integer> a, List<String> b, List<?> c, List<? extends Number> d) { boolean x = a == b; boolean y = a == c; boolean z = b == d; boolean w = a == d; }
+int x = 1; ## void f(List<? extends Number> l) { ArrayList<Integer> m = l; }
+int x = 1; ## static class Box<T> { void set(T t) { } } void f(Box<Integer> l) { Consumer<String> p = l::set; }
+int x = 1; ## void f(List<? super Integer> l) { l.add(2.5); }
+int x = 1; ## void f(List<? super Integer> l) { l.add(new Object()); }
+int x = 1; ## static class Box<T> { T get(T t) { return t; } } void f(Box<Integer> l) { Function<String, String> p = l::get; Function<Integer, String> q = l::get; }
+int x = 1; ## void f(List<? super Integer> l) { int i = l.get(0); }
+int x = 1; ## void f(List<? super Integer> l) { Number n = l.get(0); }
+int x = 1; ## static <T> T id(T t) { return t; } void f(List<?> l, List<? extends Number> m) { String s = id(l.get(0)); Integer i = id(m.get(0)); Number n = id(m.get(0)); }
+int x = 1; ## void f(Map<?, ?> m) { m.put("a", 1); }
+int x = 1; ## void f(List<? extends Number> m) { List<Number> a = Arrays.asList(m.get(0), 1); List<Integer> b = Arrays.asList(m.get(0), 1); List<? extends Number> c = List.copyOf(m); List<Number> d = List.copyOf(m); List<Integer> e = List.copyOf(m); }
+int x = 1; ## void f(Map<?, ?> m) { for (Map.Entry<String, Integer> e : m.entrySet()) { } }
+int x = 1; ## void f(Map<?, ?> m) { for (Map.Entry<?, ?> e : m.entrySet()) { String s = e.getKey(); } }
+int x = 1; ## static class P { int a; } void f(P p) { p.a++; (p.a)++; f(p)++; p.toString()++; "a"++; 5--; }
+int x = 1; ## void f(Map<String, ? extends Number> m) { for (var e : m.entrySet()) { Integer i = e.getValue(); String s = e; } }
+int x = 1; ## void f(Object o) { if (o.toString() instanceof Integer i) { } if ("a" instanceof Integer) { } if (o.hashCode() instanceof Integer j) { } }
+int x = 1; ## void f(Map<String, ? extends List<? extends Number>> m) { m.get("a").add(1); }
+int x = 1; ## void f(Map<String, List<? extends Number>> m) { m.get("a").add(1); }
+int x = 1; ## void f(Map<String, List<? extends Number>> m) { m.put("a", new ArrayList<Integer>()); m.put("b", new ArrayList<String>()); }
+int x = 1; ## static class Box<T> { T v; void set(T t) { v = t; } T get() { return v; } } void f(Box<?> b) { b.set("x"); b.set(null); b.v = "s"; String s = b.v; String t = b.get(); Object o = b.get(); }
+int x = 1; ## static class Box<T extends Number> { T v; void set(T t) { v = t; } T get() { return v; } } void f(Box<?> b) { b.set(1); Number n = b.get(); String t = b.get(); }
+int x = 1; ## static class Box<T extends Number> { T v; void set(T t) { v = t; } T get() { return v; } } void f(Box<? extends Integer> b) { b.set(1); int n = b.get(); String t = b.get(); }
+int x = 1; ## static class Box<T extends Comparable<T>> { T v; T get() { return v; } } void f(Box<?> b) { String t = b.get(); int c = b.get().compareTo(b.get()); }
+int x = 1; ## static class Box<T extends Comparable<T>> { T v; T get() { return v; } } void f(Box<? extends Number> b) { String t = b.get(); }
+int x = 1; ## static <T> T first(List<T> l) { return l.get(0); } static void g(List<?> l) { String s = first(l); }
+int x = 1; ## static <T> T first(List<? extends T> l) { return l.get(0); } static void g(List<? extends Number> l) { Integer s = first(l); }
+int x = 1; ## static <T> void two(List<T> a, List<T> b) { } static void g(List<?> l) { two(l, l); }
+int x = 1; ## static <T> void put(List<T> a, T b) { } static void g(List<?> l) { put(l, "s"); }
+int x = 1; ## static <T> void put(List<T> a, T b) { } static void g(List<? extends Number> l) { put(l, 1); }
+int x = 1; ## static double sum(List<Number> l) { return 0; } static void g(List<? extends Number> l) { sum(l); }
+int x = 1; ## static double sum(List<? extends Number> l) { return 0; } static void g(List<?> l) { sum(l); }
+int x = 1; ## static void fill(List<? super Integer> l) { l.add(1); } static void g(List<? extends Number> l) { fill(l); }
+int x = 1; ## void f(Class<?> c) { String s = c; Class<String> d = c; }
+int x = 1; ## void f(Object o) { boolean b = o.getClass() == String.class; Class<String> c = o.getClass(); }
+int x = 1; ## void f(Integer o) { boolean b = o.getClass() == String.class; }
+int x = 1; ## void f(Comparable<?> c) { c.compareTo("a"); }
+int x = 1; ## void f(Comparator<?> c) { c.compare("a", "b"); }
+int x = 1; ## void f(Comparator<? super String> c) { int i = c.compare("a", "b"); c.compare(1, 2); }
+int x = 1; ## void f(Iterator<? extends Number> it) { while (it.hasNext()) { Number n = it.next(); Integer i = it.next(); } }
+int x = 1; ## void f(java.util.function.Function<?, ?> g) { g.apply("a"); }
+int x = 1; ## void f(java.util.function.Function<? super String, ? extends Number> g) { Number n = g.apply("a"); Integer i = g.apply("b"); g.apply(1); }
+int x = 1; ## void f(java.util.function.Supplier<? extends Number> g) { Integer n = g.get(); }
+int x = 1; ## void f(java.util.function.Consumer<? extends Number> g) { g.accept(1); }
+int x = 1; ## void f(java.util.function.Predicate<?> p) { p.test("a"); }
+int x = 1; ## void f(Optional<? extends Number> o) { Number n = o.orElse(null); Integer k = o.get(); o.orElse(1); }
+int x = 1; ## void f(java.util.stream.Stream<? extends Number> s) { List<Integer> l = s.toList(); }
+int x = 1; ## void f(java.util.stream.Stream<?> s) { s.map(v -> v.length()); }
+int x = 1; ## void f(List<? extends Number> l) { l.stream().map(v -> v.foo()); }
+int x = 1; ## void f(List<? extends Number> l) { double d = l.stream().mapToDouble(v -> v.doubleValue()).sum(); l.stream().mapToInt(v -> v).sum(); }
+int x = 1; ## void f(List<? extends Number>[] l) { l[0].add(1); }
+int x = 1; ## List<?> h; void f() { h.add("s"); this.h.add(1); h = new ArrayList<String>(); h.get(0).foo(); }
+int x = 1; ## static List<?> h; void f() { h.get(0).foo(); Main.h.get(0).bar; }
+int x = 1; ## List<?> g() { return null; } void f() { g().add("s"); g().get(0).length(); }
+int x = 1; ## void f(List<?> l) { Collections.sort(l); }
+int x = 1; ## void f(List<? extends Comparable<?>> l) { Collections.sort(l); }
+int x = 1; ## void f(List<?> l) { Collections.fill(l, "a"); }
+int x = 1; ## void f(List<?> l) { Collections.addAll(l, "a"); }
+int x = 1; ## void f(List<?> l, boolean c) { String s = c ? l.get(0) : "b"; }
+int x = 1; ## void f(List<?> l, boolean c) { List<String> s = c ? l : null; }
+int x = 1; ## void f(List<? extends Number> l) { String s = (String) l.get(0); }
+int x = 1; ## void f(List<? extends Number> l) { List<String> s = (List<String>) l; }
+int x = 1; ## void f(List<? extends Number> l) { if (l.get(0) instanceof String s) { } if (l.get(0) instanceof Integer i) { } }
+int x = 1; ## void f(List<? extends Number> l) { if (l instanceof ArrayList<Integer> s) { } }
+int x = 1; ## void f(List<? extends Number> l) { if (l instanceof ArrayList<? extends Number> s) { s.add(1); } }
+int x = 1; ## void f(List<? extends Number> l) { l = new ArrayList<Integer>(); l = new ArrayList<String>(); }
+int x = 1; ## void f(List<? extends Number> l) { boolean b = l.get(0) == 1; boolean c = l.get(0) == "a"; }
+int x = 1; ## void f(List<? extends Number> l) { double b = l.get(0) + 1; }
+int x = 1; ## void f(List<? extends Integer> l) { double b = l.get(0) * 2.0; l.get(0)++; }
+int x = 1; ## void f(List<? extends String> l) { String s = l.get(0) + 1; int k = l.get(0).length(); switch (l.get(0)) { case "a": break; } }
+int x = 1; ## enum C { R, G } void f(List<? extends C> l) { switch (l.get(0)) { case R: break; default: } C c = l.get(0); }
+int x = 1; ## void f(List<List<?>> l) { l.get(0).add(1); l.add(new ArrayList<String>()); }
+int x = 1; ## void f(List<List<?>> l, List<List<String>> m) { l = m; }
+int x = 1; ## void f(List<? extends List<?>> l, List<List<String>> m) { l = m; l.add(null); l.add(new ArrayList<String>()); }
+int x = 1; ## static class Node<T> { T v; Node<T> next; } void f(Node<?> n) { n.next.v = "s"; n.next = n; n = n.next; String s = n.next.v; }
+int x = 1; ## static class Node<T> { T v; Node<T> next; } void f(Node<? extends Number> n) { n.next = new Node<Integer>(); }
+int x = 1; ## static class P<A, B> { A a; B b; void set(A x, B y) { } } void f(P<?, ? super Integer> p) { p.set("a", 1); p.set(null, 1); p.set(null, "s"); String s = p.b; }
+int x = 1; ## static class P<A, B> { P(A x, B y) { } P<B, A> swap() { return null; } } void f(P<?, ? super Integer> p) { String s = p.swap(); }
+int x = 1; ## interface Shape { double area(); } static double t(List<? extends Shape> l) { double d = 0; for (Shape s : l) d += s.area(); l.add(null); l.get(0).foo(); return d; }
+int x = 1; ## static <T> void copy(List<? super T> d, List<? extends T> s) { for (T t : s) d.add(t); d.add(s.get(0)); s.add(d.get(0)); }
+int x = 1; ## static <T> void copy(List<? super T> d, List<? extends T> s) { T t = d.get(0); }
+int x = 1; ## static <T> void g(List<? extends T> s) { String t = s.get(0); }
+int x = 1; ## static <T, U extends T> void g(List<? super U> s, T t) { s.add(t); }
+int x = 1; ## void f(List<? extends Number> l) { Object o = l; Collection<? extends Number> c = l; Iterable<?> i = l; Collection<Number> d = l; }
+int x = 1; ## void f(List<? extends Number> l) { return l; }
+int x = 1; ## List<String> f(List<?> l) { return l; }
+int x = 1; ## Integer f(List<? extends Number> l) { return l.get(0); }
+int x = 1; ## void f(List<? extends Number> l) { l.replaceAll(n -> 1); }
+int x = 1; ## void f(List<?> l) { Object[] a = l.toArray(); String[] s = l.toArray(new String[0]); List<?> m = l.subList(0, 1); List<String> r = l.subList(0, 1); }
+int x = 1; ## void f(Set<? extends Number> l) { l.add(1); l.contains(1); for (int i : l) { } }
+int x = 1; ## void f(Queue<? extends Number> q) { q.offer(1); Integer i = q.poll(); }
+int x = 1; ## void f(Enum<?> e) { e.compareTo(e); String s = e.name(); }
+int x = 1; ## void f(List<? extends Number> l) { String s = l.get(0).toString() + l; int[] a = l; a = l.get(0); }
+int x = 1; ## void f(List<?> l) { println(l); System.out.println(l.get(0)); System.out.println(l.get(0).x); }
+int x = 1; ## void f(List<?> l) { throw l.get(0); }
+int x = 1; ## void f(List<?> l) { if (l.get(0)) { } while (!l.get(1)) { } int[] a = new int[l.get(0)]; }
+int x = 1; ## void f(List<? extends int[]> l) { int y = l.get(0)[1]; int z = l.get(0).length; for (int i : l.get(0)) { } String s = l.get(0); }
+C3 v = null; v.m(Long.valueOf(12)); ## ## class C0 { public String m(int[] a0, short a1) { return ""; } } class C3 extends C0 { }
+C0 v = null; v.m(Long.valueOf(12)); ## ## class C0 { public String m(int[] a0, short a1) { return ""; } }
+C0 v = null; v.m("s"); ## ## class C0 { public String m(int[] a0, short a1) { return ""; } }
+C0 v = null; System.out.println(v.m(Long.valueOf(12))); ## ## class C0 { public String m(int[] a0, short a1) { return ""; } }
+C0 v = null; v.m(Long.valueOf(12)); ## ## class C0 { public String m(int[] a0, short a1) { return ""; } public String m(int a) { return ""; } }
+C0 v = null; System.out.println(v.m("s")); v.m(1); ## ## class C0 { void m(int a0, String a1) { } }
+Optional<String> o = Optional.of(1).map(x -> x + 1); ##
+Optional<String> o = Optional.of(1).map(x -> { return x + 1; }); ##
+Optional<String> o = Optional.of("a").map(String::length); ##
+Optional<String> o = Optional.of("a").map((String x) -> x.length()); ##
+Stream<String> s = Stream.of(1, 2).map(x -> x * 2); ##
+List<String> s = Stream.of(1, 2).map(x -> x * 2).toList(); ##
+List<String> s = Stream.of(1, 2).map(x -> x * 2).collect(Collectors.toList()); ##
+Map<String, String> s = Stream.of("a").collect(Collectors.toMap(x -> x, x -> x.length())); ##
+List<Integer> s = Stream.of("a").collect(Collectors.toList()); ##
+String s = Stream.of("a").reduce("", (a, b) -> a.length()); ##
+int s = Stream.of("a").map(x -> x.length()).reduce(0, (a, b) -> "x"); ##
+String s = Stream.of(1).reduce(0, (a, b) -> a + b); ##
+List<P> l = new ArrayList<>(); l.sort(Comparator.reverseOrder()); ## ## class P { }
+List<P> l = new ArrayList<>(); l.sort(Comparator.naturalOrder()); Collections.sort(l, Collections.reverseOrder()); ## ## class P { }
+List<P> l = new ArrayList<>(); l.sort(Comparator.comparing(p -> p)); ## ## class P { }
+List<P> l = new ArrayList<>(); l.sort(Comparator.comparing(P::me)); ## ## class P { P me() { return this; } }
+List<P> l = new ArrayList<>(); l.sort(Comparator.comparing(p -> p.foo())); ## ## class P { }
+List<P> l = new ArrayList<>(); l.sort((a, b) -> "x"); l.sort((a, b) -> a.v - b.v); l.sort((a, b) -> a.d - b.d); ## ## class P { int v; double d; }
+List<Integer> l = new ArrayList<>(); l.sort(Comparator.<Integer>reverseOrder()); l.sort(Comparator.<String>reverseOrder()); ##
+Comparator<P> c = Comparator.naturalOrder(); ## ## class P { }
+Comparator<P> c = Comparator.reverseOrder(); Comparator<P> d = Collections.reverseOrder(); ## ## class P { }
+List<P> l = new ArrayList<>(); Object o = Stream.of(new P()).sorted(Comparator.naturalOrder()).toList(); P m = Collections.max(l); P n = Collections.min(l); ## ## class P { }
+String s = m(1); ## static <T extends Comparable<T>> T m(T t) { return t; }
+Object s = m(new Object()); ## static <T extends Comparable<T>> T m(T t) { return t; }
+Object s = m(new P(), new P()); ## static <T extends Comparable<T>> T m(T a, T b) { return a; } ## class P { }
+Object s = m(1, "a"); ## static <T extends Comparable<T>> T m(T a, T b) { return a; }
+Object s = m(new P[0]); ## static <T extends Comparable<T>> T m(T[] a) { return a[0]; } ## class P { }
+Object s = m(new int[0]); ## static <T extends Comparable<T>> T m(T[] a) { return a[0]; }
+int x = 1; ## static <T extends Comparable<T>> T top(List<T> l) { return null; } static <T extends Comparable<? super T>> T top2(Collection<? extends T> l) { return null; } void f(List<Comparable<Integer>> l) { top(l); }
+int x = 1; ## static <T extends Comparable<T>> T top(List<T> l) { return null; } static <T extends Comparable<? super T>> T top2(Collection<? extends T> l) { return null; } void f(List<Comparable<Integer>> l) { top2(l); }
+int x = 1; ## static <T extends Comparable<? super T>> T top2(Collection<? extends T> l) { return null; } static <T extends Comparable<T>> T top(List<T> l) { return null; } static class A implements Comparable<A> { public int compareTo(A a) { return 0; } } static class B extends A { } void f(List<B> l) { top2(l); A a = top2(l); B b = top2(l); top(l); }
+int x = 1; int[] a = {1}; String[] sa = {"x"}; x -= sa[(7 - true)]; x = a[(1 < "a")] + true; ##
+int n = 1; Object d = null; String s = "s"; int k = (n -= s) / s; boolean q = (n &= 1.5) instanceof Integer; ##
+byte k = 1; Character C = 'c'; byte v = switch (C) { case 's' -> ++k; default -> (0 ^ 0); }; byte w = switch (1) { case 1 -> k; default -> 300; }; ##
+int x = 1; ## interface I { String m(int... a); void v(String s, Object... o); } class C implements I { }
+int x = 1; ## interface I { String m(int... a); } class C implements I { public String m(int[] a) { return null; } } class D implements I { String m(int... a) { return null; } }
+int x = 1; ## interface I { default String n(Object[] a, double b) { return ""; } } interface J extends I { default String n(String a, char b) { return ""; } } class C implements J { public String n(String a, char b) { return ""; } } void f(C c) { c.n(null, 'c'); }
+Main m = new Main(); Object o = m.new C(1.0) { }; Object p = m.new C(1.0); ## class C { }
+List<P> l = new ArrayList<>(); l.sort(Comparator.comparing(p -> p.a)); ## ## class P { A a; A get() { return a; } } class A { }
+List<P> l = new ArrayList<>(); l.sort(Comparator.comparing(p -> { return p.get(); })); ## ## class P { A a; A get() { return a; } } class A { }
+List<P> l = new ArrayList<>(); l.sort(Comparator.comparing(P::get)); ## ## class P { A a; A get() { return a; } } class A { }
+List<P> l = new ArrayList<>(); l.sort(Comparator.comparing((P p) -> p.a)); ## ## class P { A a; A get() { return a; } } class A { }
+Comparator<P> c = Comparator.comparing(p -> p.a); ## ## class P { A a; A get() { return a; } } class A { }
+Comparator<P> c = Comparator.comparing(P::get); ## ## class P { A a; A get() { return a; } } class A { }
+Comparator<P> c = Comparator.comparing((P p) -> p.a); ## ## class P { A a; A get() { return a; } } class A { }
+Object c = Comparator.comparing((P p) -> p.a); ## ## class P { A a; A get() { return a; } } class A { }
+Collections.sort(new ArrayList<P>(), Comparator.comparing(p -> p.a)); ## ## class P { A a; A get() { return a; } } class A { }
+List<P> l = new ArrayList<>(); l.sort(Comparator.comparing((P p) -> p.n).thenComparing(P::get)); ## ## class P { A a; int n; A get() { return a; } } class A { }
+List<P> l = new ArrayList<>(); Object o = l.stream().sorted(Comparator.comparing(p -> p.a)).toList(); ## ## class P { A a; int n; A get() { return a; } } class A { }
+List<P> l = new ArrayList<>(); Object o = l.stream().max(Comparator.comparing(P::get)); ## ## class P { A a; int n; A get() { return a; } } class A { }
+List<P> l = new ArrayList<>(); Object o = l.stream().max(Comparator.naturalOrder()); Object q = l.stream().sorted(Collections.reverseOrder()).toList(); ## ## class P { }
+Map<P, Integer> m = new HashMap<>(); Object o = m.entrySet().stream().sorted(Map.Entry.comparingByKey()).toList(); ## ## class P { }
+List<P> l = new ArrayList<>(); l.sort(Comparator.comparingInt(p -> p.a)); ## ## class P { A a; int n; } class A { }
+List<P> l = new ArrayList<>(); l.sort(Comparator.comparingInt(p -> p.d)); l.sort(Comparator.comparing(p -> p.d)); ## ## class P { double d; }
+List<String> r = Stream.of(1, 2).map(x -> x * 2).filter(x -> x > 1).toList(); ##
+List<String> r = Stream.of("a").map(x -> x.length()).toList(); int n = Stream.of("a").map(x -> x.length()).toList(); ##
+Map<String, List<Integer>> m = Stream.of("a").collect(Collectors.groupingBy(x -> x.length())); ##
+Map<Integer, List<Integer>> m = Stream.of("a").collect(Collectors.groupingBy(x -> x.length())); ##
+Map<String, Long> m = Stream.of("a").collect(Collectors.groupingBy(x -> x.length(), Collectors.counting())); ##
+int t = Stream.of(1, 2).mapToInt(x -> "a").sum(); ##
+String t = Stream.of(1, 2).map(x -> "a" + x).collect(Collectors.joining()); int u = Stream.of(1, 2).map(x -> "a" + x).collect(Collectors.joining(",")); ##
+Function<Integer, String> f = x -> x + 1; Function<Integer, String> g = Function.identity(); ##
+Function<Integer, String> f = Function.<Integer>identity().andThen(x -> x + 1); ##
+Supplier<String> s = () -> 1; Function<String, Integer> f = String::length; Function<String, String> g = String::length; ##
+String s = apply(1, x -> x + 1); ## static <A, B> B apply(A a, Function<A, B> f) { return f.apply(a); }
+String s = apply(1, x -> { return x + 1; }); ## static <A, B> B apply(A a, Function<A, B> f) { return f.apply(a); }
+List<String> s = mapAll(List.of(1), x -> x + 1); ## static <A, B> List<B> mapAll(List<A> a, Function<A, B> f) { return null; }
+List<String> s = mapAll(List.of("a"), String::length); ## static <A, B> List<B> mapAll(List<A> a, Function<? super A, ? extends B> f) { return null; }
+int s = apply("a", x -> x + 1); ## static <A, B> B apply(A a, Function<A, B> f) { return f.apply(a); }
+List<String> s = Arrays.asList(1, 2); List<Integer> t = Arrays.asList("a"); List<Integer> u = List.of(1.5); ##
+Object o = m(3, 4.5); ## static <T extends Comparable<T>> T m(T a, T b) { return a; }
+Object o = m(new B(), new C()); ## static <T extends Comparable<T>> T m(T a, T b) { return a; } ## class B { } class C { }
+int o = m(new Integer[]{1}, "a"); ## static <T extends Comparable<T>> int m(T[] a, T b) { return 0; }
+int o = m(new int[]{1}, 1); ## static <T extends Comparable<T>> int m(T[] a, T b) { return 0; }
+v(1, L()); v("a", L()); v(L()); v(1, 2, L()); ## static void v(int a, String b) { } static Long L() { return 1L; }
+v(L()); w(L(), L()); w(1, L()); ## static void v(String a, String b) { } static void w(String a, String b) { } static Long L() { return 1L; }
+byte b = 1; Character C = 'c'; int i = 3; byte v = switch (b) { case 1 -> C; default -> i; }; ##
+byte b = 1; int K = 3; byte v = switch (b) { case 1 -> 2; default -> --K; }; ##
+byte b = 1; int K = 3; byte v = switch (b) { case 1 -> K; case 2 -> K + 1; default -> --K; }; ##
+byte b = 1; int K = 3; byte v = b > 0 ? K : --K; byte w = b > 0 ? 1 : --K; ##
+byte b = 1; int K = 3; String v = switch (b) { case 1 -> K; case 2 -> K + 1; default -> --K; }; ##
+final int K = 5; byte b = 1; byte v = switch (b) { case 1 -> K; default -> K + 1; }; int j = --K; ##
+List<P> l = new ArrayList<>(); l.sort(Comparator.comparing((P p) -> p.n).thenComparing(p -> p.a)); ## ## class P { A a; int n; A get() { return a; } } class A { }

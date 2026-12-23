@@ -860,7 +860,8 @@ function listMethod(c: Coll, method: string, args: JavaValue[]): JavaValue | und
     case 'addFirst': requireChangeable(c, true); listInsert(c, 0, args[0]); return javaNull();
     case 'addLast': requireChangeable(c, true); listInsert(c, listSize(c), args[0]); return javaNull();
     case 'addAll': {
-      requireChangeable(c, true);
+      // (Arrays.asList's adds each element there is, and refuses the first.)
+      requireChangeable(c, sizeOf(collArg(args[args.length - 1], ctx)) > 0);
       const vector = c.cls === 'Vector' || c.cls === 'Stack', first = index(args[0]);
       if (args.length === 2 && vector && (first < 0 || first > listSize(c))) throw failure('ArrayIndexOutOfBoundsException', `Array index out of range: ${first}`);
       const at = args.length === 2 ? checkPosition(first) : listSize(c);
