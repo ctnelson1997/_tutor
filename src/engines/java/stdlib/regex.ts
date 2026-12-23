@@ -16,6 +16,7 @@
  * `\X`, Unicode blocks (`\p{InGreek}`), case-insensitive backreferences.
  */
 import { UnsupportedFeatureError } from '../errors';
+import { javaInt, javaString } from '../types';
 import { StdlibError } from './context';
 
 function unsupported(what: string): never {
@@ -39,6 +40,7 @@ export class PatternSyntaxError extends StdlibError {
     this.desc = desc;
     this.pattern = pattern;
     this.index = index;
+    this.details = { description: javaString(desc), index: javaInt(index), pattern: javaString(pattern) };
   }
 }
 

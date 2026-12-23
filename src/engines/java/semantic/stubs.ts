@@ -828,9 +828,543 @@ public class LongAdder extends Number {
 }
 `;
 
+/** java.time (#118). */
+const JAVA_TIME = `
+public final class LocalDate implements java.time.temporal.Temporal, java.time.temporal.TemporalAdjuster, java.time.chrono.ChronoLocalDate, java.io.Serializable {
+  public static final LocalDate MIN;
+  public static final LocalDate MAX;
+  public static final LocalDate EPOCH;
+  private LocalDate(int year, int month, int day) {}
+  public static LocalDate now();
+  public static LocalDate from(java.time.temporal.TemporalAccessor temporal);
+  public static LocalDate parse(CharSequence text);
+  public static LocalDate parse(CharSequence text, java.time.format.DateTimeFormatter formatter);
+  public static LocalDate of(int year, int month, int day);
+  public static LocalDate of(int year, Month month, int day);
+  public static LocalDate ofYearDay(int year, int day);
+  public static LocalDate ofEpochDay(long day);
+  public int getYear();
+  public int getMonthValue();
+  public int getDayOfMonth();
+  public int getDayOfYear();
+  public Month getMonth();
+  public DayOfWeek getDayOfWeek();
+  public boolean isLeapYear();
+  public int lengthOfMonth();
+  public int lengthOfYear();
+  public LocalDate plus(java.time.temporal.TemporalAmount amount);
+  public LocalDate minus(java.time.temporal.TemporalAmount amount);
+  public LocalDate plus(long amount, java.time.temporal.TemporalUnit unit);
+  public LocalDate minus(long amount, java.time.temporal.TemporalUnit unit);
+  public LocalDate with(java.time.temporal.TemporalAdjuster adjuster);
+  public LocalDate with(java.time.temporal.TemporalField field, long value);
+  public long until(java.time.temporal.Temporal end, java.time.temporal.TemporalUnit unit);
+  public int get(java.time.temporal.TemporalField field);
+  public long getLong(java.time.temporal.TemporalField field);
+  public boolean isSupported(java.time.temporal.TemporalField field);
+  public boolean isSupported(java.time.temporal.TemporalUnit unit);
+  public java.time.temporal.Temporal adjustInto(java.time.temporal.Temporal temporal);
+  public LocalDate plusYears(long amount);
+  public LocalDate plusMonths(long amount);
+  public LocalDate plusWeeks(long amount);
+  public LocalDate plusDays(long amount);
+  public LocalDate minusYears(long amount);
+  public LocalDate minusMonths(long amount);
+  public LocalDate minusWeeks(long amount);
+  public LocalDate minusDays(long amount);
+  public LocalDate withYear(int value);
+  public LocalDate withMonth(int value);
+  public LocalDate withDayOfMonth(int value);
+  public LocalDate withDayOfYear(int value);
+  public Period until(java.time.chrono.ChronoLocalDate end);
+  public java.util.stream.Stream<LocalDate> datesUntil(LocalDate end);
+  public java.util.stream.Stream<LocalDate> datesUntil(LocalDate end, Period step);
+  public String format(java.time.format.DateTimeFormatter formatter);
+  public LocalDateTime atStartOfDay();
+  public LocalDateTime atTime(LocalTime time);
+  public LocalDateTime atTime(int hour, int minute);
+  public LocalDateTime atTime(int hour, int minute, int second);
+  public LocalDateTime atTime(int hour, int minute, int second, int nano);
+  public long toEpochDay();
+  public boolean isBefore(java.time.chrono.ChronoLocalDate other);
+  public boolean isAfter(java.time.chrono.ChronoLocalDate other);
+  public boolean isEqual(java.time.chrono.ChronoLocalDate other);
+  public int compareTo(java.time.chrono.ChronoLocalDate other);
+}
+public final class LocalTime implements java.time.temporal.Temporal, java.time.temporal.TemporalAdjuster, Comparable<LocalTime>, java.io.Serializable {
+  public static final LocalTime MIN;
+  public static final LocalTime MAX;
+  public static final LocalTime MIDNIGHT;
+  public static final LocalTime NOON;
+  private LocalTime(int hour, int minute, int second, int nano) {}
+  public static LocalTime now();
+  public static LocalTime from(java.time.temporal.TemporalAccessor temporal);
+  public static LocalTime parse(CharSequence text);
+  public static LocalTime parse(CharSequence text, java.time.format.DateTimeFormatter formatter);
+  public static LocalTime of(int hour, int minute);
+  public static LocalTime of(int hour, int minute, int second);
+  public static LocalTime of(int hour, int minute, int second, int nano);
+  public static LocalTime ofSecondOfDay(long second);
+  public static LocalTime ofNanoOfDay(long nano);
+  public int getHour();
+  public int getMinute();
+  public int getSecond();
+  public int getNano();
+  public LocalTime plus(java.time.temporal.TemporalAmount amount);
+  public LocalTime minus(java.time.temporal.TemporalAmount amount);
+  public LocalTime plus(long amount, java.time.temporal.TemporalUnit unit);
+  public LocalTime minus(long amount, java.time.temporal.TemporalUnit unit);
+  public LocalTime with(java.time.temporal.TemporalAdjuster adjuster);
+  public LocalTime with(java.time.temporal.TemporalField field, long value);
+  public long until(java.time.temporal.Temporal end, java.time.temporal.TemporalUnit unit);
+  public int get(java.time.temporal.TemporalField field);
+  public long getLong(java.time.temporal.TemporalField field);
+  public boolean isSupported(java.time.temporal.TemporalField field);
+  public boolean isSupported(java.time.temporal.TemporalUnit unit);
+  public java.time.temporal.Temporal adjustInto(java.time.temporal.Temporal temporal);
+  public LocalTime plusHours(long amount);
+  public LocalTime plusMinutes(long amount);
+  public LocalTime plusSeconds(long amount);
+  public LocalTime plusNanos(long amount);
+  public LocalTime minusHours(long amount);
+  public LocalTime minusMinutes(long amount);
+  public LocalTime minusSeconds(long amount);
+  public LocalTime minusNanos(long amount);
+  public LocalTime withHour(int value);
+  public LocalTime withMinute(int value);
+  public LocalTime withSecond(int value);
+  public LocalTime withNano(int value);
+  public String format(java.time.format.DateTimeFormatter formatter);
+  public LocalTime truncatedTo(java.time.temporal.TemporalUnit unit);
+  public LocalDateTime atDate(LocalDate date);
+  public int toSecondOfDay();
+  public long toNanoOfDay();
+  public boolean isBefore(LocalTime other);
+  public boolean isAfter(LocalTime other);
+  public int compareTo(LocalTime other);
+}
+public final class LocalDateTime implements java.time.temporal.Temporal, java.time.temporal.TemporalAdjuster, java.time.chrono.ChronoLocalDateTime<LocalDate>, java.io.Serializable {
+  public static final LocalDateTime MIN;
+  public static final LocalDateTime MAX;
+  private LocalDateTime(LocalDate date, LocalTime time) {}
+  public static LocalDateTime now();
+  public static LocalDateTime from(java.time.temporal.TemporalAccessor temporal);
+  public static LocalDateTime parse(CharSequence text);
+  public static LocalDateTime parse(CharSequence text, java.time.format.DateTimeFormatter formatter);
+  public static LocalDateTime of(int year, int month, int day, int hour, int minute);
+  public static LocalDateTime of(int year, int month, int day, int hour, int minute, int second);
+  public static LocalDateTime of(int year, int month, int day, int hour, int minute, int second, int nano);
+  public static LocalDateTime of(int year, Month month, int day, int hour, int minute);
+  public static LocalDateTime of(int year, Month month, int day, int hour, int minute, int second);
+  public static LocalDateTime of(int year, Month month, int day, int hour, int minute, int second, int nano);
+  public static LocalDateTime of(LocalDate date, LocalTime time);
+  public int getYear();
+  public int getMonthValue();
+  public int getDayOfMonth();
+  public int getDayOfYear();
+  public int getHour();
+  public int getMinute();
+  public int getSecond();
+  public int getNano();
+  public Month getMonth();
+  public DayOfWeek getDayOfWeek();
+  public LocalDateTime plus(java.time.temporal.TemporalAmount amount);
+  public LocalDateTime minus(java.time.temporal.TemporalAmount amount);
+  public LocalDateTime plus(long amount, java.time.temporal.TemporalUnit unit);
+  public LocalDateTime minus(long amount, java.time.temporal.TemporalUnit unit);
+  public LocalDateTime with(java.time.temporal.TemporalAdjuster adjuster);
+  public LocalDateTime with(java.time.temporal.TemporalField field, long value);
+  public long until(java.time.temporal.Temporal end, java.time.temporal.TemporalUnit unit);
+  public int get(java.time.temporal.TemporalField field);
+  public long getLong(java.time.temporal.TemporalField field);
+  public boolean isSupported(java.time.temporal.TemporalField field);
+  public boolean isSupported(java.time.temporal.TemporalUnit unit);
+  public java.time.temporal.Temporal adjustInto(java.time.temporal.Temporal temporal);
+  public LocalDateTime plusYears(long amount);
+  public LocalDateTime plusMonths(long amount);
+  public LocalDateTime plusWeeks(long amount);
+  public LocalDateTime plusDays(long amount);
+  public LocalDateTime plusHours(long amount);
+  public LocalDateTime plusMinutes(long amount);
+  public LocalDateTime plusSeconds(long amount);
+  public LocalDateTime plusNanos(long amount);
+  public LocalDateTime minusYears(long amount);
+  public LocalDateTime minusMonths(long amount);
+  public LocalDateTime minusWeeks(long amount);
+  public LocalDateTime minusDays(long amount);
+  public LocalDateTime minusHours(long amount);
+  public LocalDateTime minusMinutes(long amount);
+  public LocalDateTime minusSeconds(long amount);
+  public LocalDateTime minusNanos(long amount);
+  public LocalDateTime withYear(int value);
+  public LocalDateTime withMonth(int value);
+  public LocalDateTime withDayOfMonth(int value);
+  public LocalDateTime withDayOfYear(int value);
+  public LocalDateTime withHour(int value);
+  public LocalDateTime withMinute(int value);
+  public LocalDateTime withSecond(int value);
+  public LocalDateTime withNano(int value);
+  public String format(java.time.format.DateTimeFormatter formatter);
+  public LocalDateTime truncatedTo(java.time.temporal.TemporalUnit unit);
+  public LocalDate toLocalDate();
+  public LocalTime toLocalTime();
+  public boolean isBefore(java.time.chrono.ChronoLocalDateTime<?> other);
+  public boolean isAfter(java.time.chrono.ChronoLocalDateTime<?> other);
+  public boolean isEqual(java.time.chrono.ChronoLocalDateTime<?> other);
+  public int compareTo(java.time.chrono.ChronoLocalDateTime<?> other);
+}
+public final class Instant implements java.time.temporal.Temporal, java.time.temporal.TemporalAdjuster, Comparable<Instant>, java.io.Serializable {
+  public static final Instant EPOCH;
+  public static final Instant MIN;
+  public static final Instant MAX;
+  private Instant(long second, int nano) {}
+  public static Instant now();
+  public static Instant parse(CharSequence text);
+  public static Instant ofEpochMilli(long milli);
+  public static Instant ofEpochSecond(long second);
+  public static Instant ofEpochSecond(long second, long nano);
+  public long toEpochMilli();
+  public long getEpochSecond();
+  public int getNano();
+  public Instant plus(java.time.temporal.TemporalAmount amount);
+  public Instant minus(java.time.temporal.TemporalAmount amount);
+  public Instant plus(long amount, java.time.temporal.TemporalUnit unit);
+  public Instant minus(long amount, java.time.temporal.TemporalUnit unit);
+  public Instant with(java.time.temporal.TemporalAdjuster adjuster);
+  public Instant with(java.time.temporal.TemporalField field, long value);
+  public long until(java.time.temporal.Temporal end, java.time.temporal.TemporalUnit unit);
+  public int get(java.time.temporal.TemporalField field);
+  public long getLong(java.time.temporal.TemporalField field);
+  public boolean isSupported(java.time.temporal.TemporalField field);
+  public boolean isSupported(java.time.temporal.TemporalUnit unit);
+  public java.time.temporal.Temporal adjustInto(java.time.temporal.Temporal temporal);
+  public Instant plusSeconds(long amount);
+  public Instant plusMillis(long amount);
+  public Instant plusNanos(long amount);
+  public Instant minusSeconds(long amount);
+  public Instant minusMillis(long amount);
+  public Instant minusNanos(long amount);
+  public Instant truncatedTo(java.time.temporal.TemporalUnit unit);
+  public boolean isBefore(Instant other);
+  public boolean isAfter(Instant other);
+  public int compareTo(Instant other);
+}
+public final class Duration implements java.time.temporal.TemporalAmount, Comparable<Duration>, java.io.Serializable {
+  public static final Duration ZERO;
+  private Duration(long seconds, int nanos) {}
+  public static Duration ofDays(long n);
+  public static Duration ofHours(long n);
+  public static Duration ofMinutes(long n);
+  public static Duration ofSeconds(long n);
+  public static Duration ofSeconds(long n, long nanos);
+  public static Duration ofMillis(long n);
+  public static Duration ofNanos(long n);
+  public static Duration of(long n, java.time.temporal.TemporalUnit unit);
+  public static Duration from(java.time.temporal.TemporalAmount amount);
+  public static Duration between(java.time.temporal.Temporal start, java.time.temporal.Temporal end);
+  public static Duration parse(CharSequence text);
+  public long getSeconds();
+  public int getNano();
+  public long toDays();
+  public long toHours();
+  public long toMinutes();
+  public long toSeconds();
+  public long toMillis();
+  public long toNanos();
+  public long toDaysPart();
+  public int toHoursPart();
+  public int toMinutesPart();
+  public int toSecondsPart();
+  public int toMillisPart();
+  public int toNanosPart();
+  public boolean isZero();
+  public boolean isNegative();
+  public boolean isPositive();
+  public Duration plus(Duration other);
+  public Duration minus(Duration other);
+  public Duration plus(long amount, java.time.temporal.TemporalUnit unit);
+  public Duration minus(long amount, java.time.temporal.TemporalUnit unit);
+  public Duration plusDays(long amount);
+  public Duration plusHours(long amount);
+  public Duration plusMinutes(long amount);
+  public Duration plusSeconds(long amount);
+  public Duration plusMillis(long amount);
+  public Duration plusNanos(long amount);
+  public Duration minusDays(long amount);
+  public Duration minusHours(long amount);
+  public Duration minusMinutes(long amount);
+  public Duration minusSeconds(long amount);
+  public Duration minusMillis(long amount);
+  public Duration minusNanos(long amount);
+  public Duration multipliedBy(long n);
+  public Duration dividedBy(long n);
+  public long dividedBy(Duration other);
+  public Duration negated();
+  public Duration abs();
+  public Duration withSeconds(long seconds);
+  public Duration withNanos(int nanos);
+  public Duration truncatedTo(java.time.temporal.TemporalUnit unit);
+  public java.time.temporal.Temporal addTo(java.time.temporal.Temporal temporal);
+  public java.time.temporal.Temporal subtractFrom(java.time.temporal.Temporal temporal);
+  public int compareTo(Duration other);
+}
+public final class Period implements java.time.chrono.ChronoPeriod, java.io.Serializable {
+  public static final Period ZERO;
+  private Period(int years, int months, int days) {}
+  public static Period of(int years, int months, int days);
+  public static Period ofYears(int n);
+  public static Period ofMonths(int n);
+  public static Period ofWeeks(int n);
+  public static Period ofDays(int n);
+  public static Period between(LocalDate start, LocalDate end);
+  public static Period parse(CharSequence text);
+  public int getYears();
+  public int getMonths();
+  public int getDays();
+  public long toTotalMonths();
+  public boolean isZero();
+  public boolean isNegative();
+  public Period plus(java.time.temporal.TemporalAmount other);
+  public Period minus(java.time.temporal.TemporalAmount other);
+  public Period plusYears(long amount);
+  public Period plusMonths(long amount);
+  public Period plusDays(long amount);
+  public Period minusYears(long amount);
+  public Period minusMonths(long amount);
+  public Period minusDays(long amount);
+  public Period withYears(int value);
+  public Period withMonths(int value);
+  public Period withDays(int value);
+  public Period multipliedBy(int n);
+  public Period negated();
+  public Period normalized();
+  public java.time.temporal.Temporal addTo(java.time.temporal.Temporal temporal);
+  public java.time.temporal.Temporal subtractFrom(java.time.temporal.Temporal temporal);
+}
+public final class Year implements java.time.temporal.Temporal, java.time.temporal.TemporalAdjuster, Comparable<Year>, java.io.Serializable {
+  public static final int MIN_VALUE = -999999999;
+  public static final int MAX_VALUE = 999999999;
+  private Year(int year) {}
+  public static Year now();
+  public static Year from(java.time.temporal.TemporalAccessor temporal);
+  public static Year parse(CharSequence text);
+  public static Year parse(CharSequence text, java.time.format.DateTimeFormatter formatter);
+  public static Year of(int year);
+  public static boolean isLeap(long year);
+  public int getValue();
+  public boolean isLeap();
+  public int length();
+  public LocalDate atDay(int day);
+  public YearMonth atMonth(int month);
+  public YearMonth atMonth(Month month);
+  public Year plus(java.time.temporal.TemporalAmount amount);
+  public Year minus(java.time.temporal.TemporalAmount amount);
+  public Year plus(long amount, java.time.temporal.TemporalUnit unit);
+  public Year minus(long amount, java.time.temporal.TemporalUnit unit);
+  public Year with(java.time.temporal.TemporalAdjuster adjuster);
+  public Year with(java.time.temporal.TemporalField field, long value);
+  public long until(java.time.temporal.Temporal end, java.time.temporal.TemporalUnit unit);
+  public int get(java.time.temporal.TemporalField field);
+  public long getLong(java.time.temporal.TemporalField field);
+  public boolean isSupported(java.time.temporal.TemporalField field);
+  public boolean isSupported(java.time.temporal.TemporalUnit unit);
+  public java.time.temporal.Temporal adjustInto(java.time.temporal.Temporal temporal);
+  public Year plusYears(long amount);
+  public Year minusYears(long amount);
+  public String format(java.time.format.DateTimeFormatter formatter);
+  public boolean isBefore(Year other);
+  public boolean isAfter(Year other);
+  public int compareTo(Year other);
+}
+public final class YearMonth implements java.time.temporal.Temporal, java.time.temporal.TemporalAdjuster, Comparable<YearMonth>, java.io.Serializable {
+  private YearMonth(int year, int month) {}
+  public static YearMonth now();
+  public static YearMonth from(java.time.temporal.TemporalAccessor temporal);
+  public static YearMonth parse(CharSequence text);
+  public static YearMonth parse(CharSequence text, java.time.format.DateTimeFormatter formatter);
+  public static YearMonth of(int year, int month);
+  public static YearMonth of(int year, Month month);
+  public int getYear();
+  public int getMonthValue();
+  public Month getMonth();
+  public boolean isLeapYear();
+  public int lengthOfMonth();
+  public int lengthOfYear();
+  public boolean isValidDay(int day);
+  public LocalDate atDay(int day);
+  public LocalDate atEndOfMonth();
+  public YearMonth plus(java.time.temporal.TemporalAmount amount);
+  public YearMonth minus(java.time.temporal.TemporalAmount amount);
+  public YearMonth plus(long amount, java.time.temporal.TemporalUnit unit);
+  public YearMonth minus(long amount, java.time.temporal.TemporalUnit unit);
+  public YearMonth with(java.time.temporal.TemporalAdjuster adjuster);
+  public YearMonth with(java.time.temporal.TemporalField field, long value);
+  public long until(java.time.temporal.Temporal end, java.time.temporal.TemporalUnit unit);
+  public int get(java.time.temporal.TemporalField field);
+  public long getLong(java.time.temporal.TemporalField field);
+  public boolean isSupported(java.time.temporal.TemporalField field);
+  public boolean isSupported(java.time.temporal.TemporalUnit unit);
+  public java.time.temporal.Temporal adjustInto(java.time.temporal.Temporal temporal);
+  public YearMonth plusYears(long amount);
+  public YearMonth plusMonths(long amount);
+  public YearMonth minusYears(long amount);
+  public YearMonth minusMonths(long amount);
+  public YearMonth withYear(int value);
+  public YearMonth withMonth(int value);
+  public String format(java.time.format.DateTimeFormatter formatter);
+  public boolean isBefore(YearMonth other);
+  public boolean isAfter(YearMonth other);
+  public int compareTo(YearMonth other);
+}
+${libraryEnum('DayOfWeek', ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'], `  public static DayOfWeek of(int n);
+  public static DayOfWeek from(java.time.temporal.TemporalAccessor temporal);
+  public int getValue();
+  public DayOfWeek plus(long days);
+  public DayOfWeek minus(long days);
+  public String getDisplayName(java.time.format.TextStyle style, java.util.Locale locale);
+  public int get(java.time.temporal.TemporalField field);
+  public long getLong(java.time.temporal.TemporalField field);
+  public boolean isSupported(java.time.temporal.TemporalField field);
+  public java.time.temporal.Temporal adjustInto(java.time.temporal.Temporal temporal);`, 'java.time.temporal.TemporalAccessor, java.time.temporal.TemporalAdjuster')}
+${libraryEnum('Month', ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'], `  public static Month of(int n);
+  public static Month from(java.time.temporal.TemporalAccessor temporal);
+  public int getValue();
+  public Month plus(long months);
+  public Month minus(long months);
+  public int length(boolean leapYear);
+  public int minLength();
+  public int maxLength();
+  public int firstDayOfYear(boolean leapYear);
+  public Month firstMonthOfQuarter();
+  public String getDisplayName(java.time.format.TextStyle style, java.util.Locale locale);
+  public int get(java.time.temporal.TemporalField field);
+  public long getLong(java.time.temporal.TemporalField field);
+  public boolean isSupported(java.time.temporal.TemporalField field);
+  public java.time.temporal.Temporal adjustInto(java.time.temporal.Temporal temporal);`, 'java.time.temporal.TemporalAccessor, java.time.temporal.TemporalAdjuster')}
+`;
+
+const JAVA_TIME_CHRONO = `
+public interface ChronoLocalDate extends java.time.temporal.Temporal, java.time.temporal.TemporalAdjuster, Comparable<ChronoLocalDate> {
+  boolean isBefore(ChronoLocalDate other);
+  boolean isAfter(ChronoLocalDate other);
+  boolean isEqual(ChronoLocalDate other);
+  boolean isLeapYear();
+  int lengthOfMonth();
+  int lengthOfYear();
+  long toEpochDay();
+  String format(java.time.format.DateTimeFormatter formatter);
+}
+public interface ChronoLocalDateTime<D extends ChronoLocalDate> extends java.time.temporal.Temporal, java.time.temporal.TemporalAdjuster, Comparable<ChronoLocalDateTime<?>> {
+  D toLocalDate();
+  java.time.LocalTime toLocalTime();
+  boolean isBefore(ChronoLocalDateTime<?> other);
+  boolean isAfter(ChronoLocalDateTime<?> other);
+  boolean isEqual(ChronoLocalDateTime<?> other);
+  String format(java.time.format.DateTimeFormatter formatter);
+}
+public interface ChronoPeriod extends java.time.temporal.TemporalAmount {
+  boolean isZero();
+  boolean isNegative();
+  ChronoPeriod plus(java.time.temporal.TemporalAmount other);
+  ChronoPeriod minus(java.time.temporal.TemporalAmount other);
+  ChronoPeriod multipliedBy(int n);
+  ChronoPeriod negated();
+  ChronoPeriod normalized();
+}
+`;
+
+const JAVA_TIME_TEMPORAL = `
+public interface TemporalAccessor {
+  boolean isSupported(TemporalField field);
+  int get(TemporalField field);
+  long getLong(TemporalField field);
+}
+public interface Temporal extends TemporalAccessor {
+  boolean isSupported(TemporalUnit unit);
+  Temporal plus(long amount, TemporalUnit unit);
+  Temporal minus(long amount, TemporalUnit unit);
+  Temporal plus(TemporalAmount amount);
+  Temporal minus(TemporalAmount amount);
+  Temporal with(TemporalAdjuster adjuster);
+  Temporal with(TemporalField field, long value);
+  long until(Temporal end, TemporalUnit unit);
+}
+@FunctionalInterface
+public interface TemporalAdjuster {
+  Temporal adjustInto(Temporal temporal);
+}
+public interface TemporalAmount {
+  Temporal addTo(Temporal temporal);
+  Temporal subtractFrom(Temporal temporal);
+}
+public interface TemporalUnit {
+  java.time.Duration getDuration();
+  boolean isDateBased();
+  boolean isTimeBased();
+  boolean isDurationEstimated();
+  long between(Temporal start, Temporal end);
+}
+public interface TemporalField {
+  boolean isDateBased();
+  boolean isTimeBased();
+}
+${libraryEnum('ChronoUnit', ['NANOS', 'MICROS', 'MILLIS', 'SECONDS', 'MINUTES', 'HOURS', 'HALF_DAYS', 'DAYS', 'WEEKS', 'MONTHS', 'YEARS', 'DECADES', 'CENTURIES', 'MILLENNIA', 'ERAS', 'FOREVER'], `  public java.time.Duration getDuration();
+  public boolean isDateBased();
+  public boolean isTimeBased();
+  public boolean isDurationEstimated();
+  public long between(Temporal start, Temporal end);`, 'TemporalUnit')}
+${libraryEnum('ChronoField', ['NANO_OF_SECOND', 'NANO_OF_DAY', 'MICRO_OF_SECOND', 'MICRO_OF_DAY', 'MILLI_OF_SECOND', 'MILLI_OF_DAY', 'SECOND_OF_MINUTE', 'SECOND_OF_DAY', 'MINUTE_OF_HOUR', 'MINUTE_OF_DAY', 'HOUR_OF_AMPM', 'CLOCK_HOUR_OF_AMPM', 'HOUR_OF_DAY', 'CLOCK_HOUR_OF_DAY', 'AMPM_OF_DAY', 'DAY_OF_WEEK', 'ALIGNED_DAY_OF_WEEK_IN_MONTH', 'ALIGNED_DAY_OF_WEEK_IN_YEAR', 'DAY_OF_MONTH', 'DAY_OF_YEAR', 'EPOCH_DAY', 'ALIGNED_WEEK_OF_MONTH', 'ALIGNED_WEEK_OF_YEAR', 'MONTH_OF_YEAR', 'PROLEPTIC_MONTH', 'YEAR_OF_ERA', 'YEAR', 'ERA', 'INSTANT_SECONDS', 'OFFSET_SECONDS'], `  public boolean isDateBased();
+  public boolean isTimeBased();
+  public long checkValidValue(long value);
+  public int checkValidIntValue(long value);`, 'TemporalField')}
+public final class TemporalAdjusters {
+  private TemporalAdjusters() {}
+  public static TemporalAdjuster firstDayOfMonth();
+  public static TemporalAdjuster lastDayOfMonth();
+  public static TemporalAdjuster firstDayOfNextMonth();
+  public static TemporalAdjuster firstDayOfYear();
+  public static TemporalAdjuster lastDayOfYear();
+  public static TemporalAdjuster firstDayOfNextYear();
+  public static TemporalAdjuster firstInMonth(java.time.DayOfWeek day);
+  public static TemporalAdjuster lastInMonth(java.time.DayOfWeek day);
+  public static TemporalAdjuster dayOfWeekInMonth(int n, java.time.DayOfWeek day);
+  public static TemporalAdjuster next(java.time.DayOfWeek day);
+  public static TemporalAdjuster nextOrSame(java.time.DayOfWeek day);
+  public static TemporalAdjuster previous(java.time.DayOfWeek day);
+  public static TemporalAdjuster previousOrSame(java.time.DayOfWeek day);
+  public static TemporalAdjuster ofDateAdjuster(java.util.function.UnaryOperator<java.time.LocalDate> adjuster);
+}
+`;
+
+const JAVA_TIME_FORMAT = `
+${libraryEnum('TextStyle', ['FULL', 'FULL_STANDALONE', 'SHORT', 'SHORT_STANDALONE', 'NARROW', 'NARROW_STANDALONE'])}
+${libraryEnum('FormatStyle', ['FULL', 'LONG', 'MEDIUM', 'SHORT'])}
+${libraryEnum('ResolverStyle', ['STRICT', 'SMART', 'LENIENT'])}
+public final class DateTimeFormatter {
+  public static final DateTimeFormatter ISO_LOCAL_DATE;
+  public static final DateTimeFormatter ISO_LOCAL_TIME;
+  public static final DateTimeFormatter ISO_LOCAL_DATE_TIME;
+  public static final DateTimeFormatter ISO_DATE;
+  public static final DateTimeFormatter ISO_TIME;
+  public static final DateTimeFormatter ISO_DATE_TIME;
+  public static final DateTimeFormatter BASIC_ISO_DATE;
+  public static final DateTimeFormatter ISO_ORDINAL_DATE;
+  private DateTimeFormatter() {}
+  public static DateTimeFormatter ofPattern(String pattern);
+  public static DateTimeFormatter ofPattern(String pattern, java.util.Locale locale);
+  public static DateTimeFormatter ofLocalizedDate(FormatStyle style);
+  public static DateTimeFormatter ofLocalizedTime(FormatStyle style);
+  public static DateTimeFormatter ofLocalizedDateTime(FormatStyle style);
+  public static DateTimeFormatter ofLocalizedDateTime(FormatStyle date, FormatStyle time);
+  public DateTimeFormatter withLocale(java.util.Locale locale);
+  public DateTimeFormatter withResolverStyle(ResolverStyle style);
+  public String format(java.time.temporal.TemporalAccessor temporal);
+}
+`;
+
 /** An enum of the library's: its constants, values() and valueOf(), which registry.ts gives every one, and its own members. */
-function libraryEnum(name: string, constants: readonly string[], members = ''): string {
-  return `public enum ${name} {
+function libraryEnum(name: string, constants: readonly string[], members = '', interfaces = ''): string {
+  return `public enum ${name}${interfaces ? ` implements ${interfaces}` : ''} {
   ${constants.join(', ')};
   public static ${name}[] values();
   public static ${name} valueOf(String name);
@@ -1817,11 +2351,12 @@ function exceptions(pkg: string): string {
   return Object.entries(EXCEPTION_SUPER)
     .filter(([name]) => exceptionPackage(name) === pkg)
     .map(([name, parent]) => {
-      const head = name === 'Throwable' ? 'public class Throwable implements java.io.Serializable' : `public class ${name} extends ${parent}`;
+      const head = name === 'Throwable' ? 'public class Throwable implements java.io.Serializable' : `public class ${name} extends ${exceptionPackage(parent)}.${parent}`;
       const ctors = exceptionConstructors(pkg, name).join('\n');
       const methods = name === 'PatternSyntaxException'
         ? `\n  public String getDescription();\n  public int getIndex();\n  public String getPattern();`
         : name === 'ParseException' ? '\n  public int getErrorOffset();'
+        : name === 'DateTimeParseException' ? '\n  public String getParsedString();\n  public int getErrorIndex();'
         : name !== 'Throwable' ? '' : `
   public String getMessage();
   public String getLocalizedMessage();
@@ -1852,5 +2387,9 @@ export function libraryStubs(): { packageName: string; source: string }[] {
     { packageName: 'java.util.concurrent.atomic', source: JAVA_ATOMIC },
     { packageName: 'java.nio.charset', source: JAVA_NIO_CHARSET + exceptions('java.nio.charset') },
     { packageName: 'java.util.regex', source: JAVA_REGEX + exceptions('java.util.regex') },
+    { packageName: 'java.time', source: JAVA_TIME + exceptions('java.time') },
+    { packageName: 'java.time.chrono', source: JAVA_TIME_CHRONO },
+    { packageName: 'java.time.temporal', source: JAVA_TIME_TEMPORAL + exceptions('java.time.temporal') },
+    { packageName: 'java.time.format', source: JAVA_TIME_FORMAT + exceptions('java.time.format') },
   ];
 }

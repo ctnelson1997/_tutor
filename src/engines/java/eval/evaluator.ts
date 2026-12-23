@@ -110,7 +110,6 @@ import {
 } from '../stdlib';
 import { javaToRuntime, HeapDrawing } from './display';
 import { functionalMethod, isOptionalClass, optionalText } from '../stdlib/functional';
-import { PatternSyntaxError } from '../stdlib/regex';
 
 // ── Limits ──
 
@@ -424,8 +423,8 @@ export class Evaluator {
   private stderrUsed = false;
   /** The stack trace each exception object was created with, by heap id (for printStackTrace). */
   private readonly exceptionTraces = new Map<string, string[]>();
-  /** The PatternSyntaxException behind an engine error made from it (#66), for its getDescription(), getIndex() and getPattern(). */
-  private readonly patternErrors = new WeakMap<object, PatternSyntaxError>();
+  /** What the exception's own methods return, for an engine error made from the stdlib's (#66: a PatternSyntaxException's getIndex()). */
+  private readonly errorDetails = new WeakMap<object, Record<string, JavaValue>>();
   private readonly failureSites = new WeakMap<object, FailureSite>();
   /** Boxes of small values, shared as Integer.valueOf shares them. */
   private readonly boxCache = new Map<string, JavaPrimitive>();
@@ -1005,13 +1004,11 @@ export class Evaluator {
       const parsed = parseRuntimeException(e.message);
       if (parsed) {
         const value = newException(parsed.className, parsed.detail ? [javaString(parsed.detail)] : [], this.ctx);
-        const pse = e instanceof PatternSyntaxError ? e : this.patternErrors.get(e);
-        if (pse && value.kind === 'objectRef') {
+        const details = e instanceof StdlibError ? e.details : this.errorDetails.get(e);
+        if (details && value.kind === 'objectRef') {
           this.heapVersion++;
-          const fields = (this.heap.get(value.heapId) as JavaObject).fields;
-          fields.set('__description__', javaString(pse.desc));
-          fields.set('__index__', javaInt(pse.index));
-          fields.set('__pattern__', javaString(pse.pattern));
+          const { fields } = this.heap.get(value.heapId) as JavaObject;
+          for (const [name, detail] of Object.entries(details)) fields.set(`__${name}__`, detail);
         }
         const trace = this.failureSites.get(e)?.trace;
         if (trace && value.kind === 'objectRef') this.exceptionTraces.set(value.heapId, trace);
@@ -3122,7 +3119,7 @@ export class Evaluator {
       if (e instanceof StdlibThrow) throw new JavaThrow(e.value);
       if (e instanceof StdlibError) {
         const err = new InterpreterError(e.message, line);
-        if (e instanceof PatternSyntaxError) this.patternErrors.set(err, e);
+        if (e.details) this.errorDetails.set(err, e.details);
         throw err;
       }
       throw e;
@@ -3479,7 +3476,7 @@ export class Evaluator {
           const exc = formatException(value, this.heap, this.ctx.binaryName, this.localizedMessage(value));
           if (exc !== undefined) return exc;
         }
-        if (obj.enumConstant) return obj.enumConstant.name;
+        if (obj.enumConstant) return (obj.builtin && definedClass(value.className)?.text?.(obj, this.ctx)) || obj.enumConstant.name;
         if (obj.lambda) return `${(obj.lambda.run as LambdaRun).node.owner.binaryName}$$Lambda@${identityHash(value.heapId)}`;
         if (!isLibraryObject(obj)) return `${this.binaryName(value.className)}@${identityHash(value.heapId)}`;
         const element = (e: JavaValue, self: string) => (e.kind === 'objectRef' && e.heapId === value.heapId ? self : this.stringify(e));

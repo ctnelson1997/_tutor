@@ -58,6 +58,27 @@ const POOLS: Record<string, readonly (string | number)[]> = {
   mc: ['MathContext.DECIMAL32', 'MathContext.DECIMAL64', 'new MathContext({few})', 'new MathContext({few}, {mode})', 'MathContext.DECIMAL128', 'new MathContext(1, {mode})'],
   few: [1, 2, 3, 4, 5, 8, 12],
   pattern: ['0.00', '#.##', '#,##0.00', '0', '#', '000.0', '$#,##0.00', '0.0%', '#%', '0.###E0', '##0.##E0', '00.##E00', '0.00;(0.00)', '#,###', '.00', '0.0000', '#,##0.###', "'n'0.0", '0.00E0', '#0.0#', '##,##0', '#.#####', '0E0', '###0.0E0', '#.##E0'],
+  date: ['LocalDate.of(2024, 1, 31)', 'LocalDate.of(2023, 12, 31)', 'LocalDate.of(2024, 2, 29)', 'LocalDate.of(1999, 3, 1)', 'LocalDate.of(1900, 2, 28)', 'LocalDate.EPOCH', 'LocalDate.of(2000, {month}, 28)', 'LocalDate.ofYearDay(2020, {yearDay})', 'LocalDate.ofEpochDay({int})', 'LocalDate.of({year}, {month}, {small} + 1)', 'LocalDate.of({year}, {month}, {small} + 1)', 'd'],
+  time: ['LocalTime.NOON', 'LocalTime.MIDNIGHT', 'LocalTime.MAX', 'LocalTime.of({small}, {tens})', 'LocalTime.of(23, 59, 59)', 'LocalTime.of({small}, {tens}, {tens}, {nano})', 'LocalTime.ofSecondOfDay({tens} * 997)', 't'],
+  moment: ['LocalDateTime.of({date}, {time})', 'LocalDateTime.of({date}, {time})', '{date}.atStartOfDay()', 'LocalDateTime.of({year}, {month}, {small} + 1, {small}, {tens})', 'n'],
+  month: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+  yearDay: [1, 59, 60, 61, 366, 200],
+  year: [2024, 2023, 1999, 2000, 1900, 1, 0, -44, 9999, 12024, 2100],
+  nano: [0, 1, 999999999, 500000000, 120000000, 123456000, 7000],
+  amount: [0, 1, -1, 2, 7, 11, 13, 25, 30, 59, 61, 100, 365, -40, 1000, 86400, 5000, 2147483647, '9999999999L', '{long}'],
+  few2: [0, 1, -1, 2, 3, -5, 12, 14, 30, 400],
+  dateUnit: ['ChronoUnit.DAYS', 'ChronoUnit.WEEKS', 'ChronoUnit.MONTHS', 'ChronoUnit.YEARS', 'ChronoUnit.DECADES', 'ChronoUnit.CENTURIES'],
+  timeUnit: ['ChronoUnit.NANOS', 'ChronoUnit.MICROS', 'ChronoUnit.MILLIS', 'ChronoUnit.SECONDS', 'ChronoUnit.MINUTES', 'ChronoUnit.HOURS', 'ChronoUnit.HALF_DAYS'],
+  unit: ['{dateUnit}', '{timeUnit}', '{dateUnit}', '{timeUnit}', 'ChronoUnit.ERAS', 'ChronoUnit.FOREVER', 'ChronoUnit.MILLENNIA'],
+  weekday: ['DayOfWeek.MONDAY', 'DayOfWeek.TUESDAY', 'DayOfWeek.WEDNESDAY', 'DayOfWeek.THURSDAY', 'DayOfWeek.FRIDAY', 'DayOfWeek.SATURDAY', 'DayOfWeek.SUNDAY'],
+  adjuster: ['firstDayOfMonth()', 'lastDayOfMonth()', 'firstDayOfNextMonth()', 'firstDayOfYear()', 'lastDayOfYear()', 'firstDayOfNextYear()', 'firstInMonth({weekday})', 'lastInMonth({weekday})', 'dayOfWeekInMonth({near}, {weekday})', 'dayOfWeekInMonth(-{near}, {weekday})', 'next({weekday})', 'nextOrSame({weekday})', 'previous({weekday})', 'previousOrSame({weekday})'],
+  dateField: ['DAY_OF_WEEK', 'DAY_OF_MONTH', 'DAY_OF_YEAR', 'MONTH_OF_YEAR', 'YEAR', 'YEAR_OF_ERA', 'ERA', 'ALIGNED_WEEK_OF_MONTH', 'ALIGNED_WEEK_OF_YEAR', 'ALIGNED_DAY_OF_WEEK_IN_MONTH', 'ALIGNED_DAY_OF_WEEK_IN_YEAR', 'EPOCH_DAY', 'PROLEPTIC_MONTH', 'HOUR_OF_DAY', 'CLOCK_HOUR_OF_AMPM', 'AMPM_OF_DAY', 'MINUTE_OF_DAY', 'MILLI_OF_SECOND', 'NANO_OF_DAY', 'SECOND_OF_DAY', 'OFFSET_SECONDS'],
+  period: ['Period.of({few2}, {few2}, {few2})', 'Period.ofDays({few2})', 'Period.ofWeeks({few2})', 'Period.ofMonths({few2})', 'Period.ofYears({few2})', 'Period.between({date}, {date})', 'p'],
+  span: ['Duration.ofSeconds({amount}, {nano})', 'Duration.ofMillis({amount})', 'Duration.ofMinutes({few2})', 'Duration.ofHours({few2})', 'Duration.ofDays({few2})', 'Duration.ofNanos({amount})', 'Duration.between({moment}, {moment})', 'Duration.between({time}, {time})', 'Duration.ZERO', 's'],
+  letters: ['yyyy', 'yy', 'y', 'uuuu', 'u', 'yyyyy', 'M', 'MM', 'MMM', 'MMMM', 'MMMMM', 'L', 'LLLL', 'd', 'dd', 'D', 'DDD', 'E', 'EEE', 'EEEE', 'EEEEE', 'e', 'ee', 'eeee', 'H', 'HH', 'h', 'hh', 'K', 'k', 'kk', 'm', 'mm', 's', 'ss', 'S', 'SSS', 'SSSSSSSSS', 'n', 'N', 'A', 'a', 'G', 'GGGG', 'Q', 'QQQ', 'QQQQ', 'YYYY', 'ww', 'W', 'F'],
+  between: ['-', '/', ' ', ':', ', ', "'T'", "' of '", '', '.', "''"],
+  dateFormat: ['{letters}{between}{letters}{between}{letters}', '{letters}{between}{letters}[{between}{letters}]', 'yyyy-MM-dd HH:mm:ss', 'MM/dd/yyyy', 'EEE, d MMM yyyy h:mm a', 'yyyyMMddHHmmss', 'd MMMM uuuu', 'HH:mm[:ss[.SSS]]', 'ppH:mm ppppd', '{letters}'],
+  dateText: ['2024-01-31', '2024-02-30', '1/5/2024', '01/05/2024', '20240105103000', '10:15', '10:15:30', '2:05 PM', '12:00 AM', '2024-01-05 10:15:30', '2024-01-05T10:15', 'Fri, 5 Jan 2024 2:05 PM', 'Mon, 5 Jan 2024 2:05 PM', '5 January 2024', '+12024-01-01', '-0044-03-15', '24:00', '25:61', '1/5/24', '{small}/{tens}/2024', '{tens}:{tens}', '2024-{small}-{tens}', '2023-02-29', '31 Dec 1999', '', 'x'],
   day: ['Day.MON', 'Day.TUE', 'Day.WED', 'Day.THU', 'Day.FRI', 'Day.SAT', 'Day.SUN'],
 
   order: ['', 'Collections.reverseOrder()', '(a, b) -> a % 5 - b % 5'],
@@ -220,6 +241,39 @@ const KINDS: Record<string, Kind> = {
       'i.set({small});', 'System.out.println(i.getAndSet({small}) + " " + b.getAndSet({near} > 1));', 'System.out.println(r.updateAndGet(s -> s.length() > 5 ? "" : s + "b"));', 'System.out.println(i.doubleValue() + " " + l.intValue());', 'l.decrementAndGet();',
     ],
   },
+  date: {
+    setup: 'LocalDate d = LocalDate.of({year}, {month}, {small} + 1); LocalTime t = LocalTime.of({small}, {tens}, {tens}); LocalDateTime n = d.atTime(t); Period p = Period.of(1, 2, 3); Duration s = Duration.ofMinutes(90);',
+    state: 'd + " " + t + " " + n',
+    statements: [
+      'd = {date};', 't = {time};', 'n = {moment};', 'd = d.plusDays({amount});', 'd = d.plusMonths({few2});', 'd = d.plusYears({few2});', 'd = d.minusWeeks({few2});', 'd = d.minusMonths({few2});', 'd = d.plus({period});', 'd = d.minus({period});', 'd = d.plus({few2}, {unit});', 'd = d.with(TemporalAdjusters.{adjuster});', 'd = d.with(TemporalAdjusters.{adjuster});', 'd = d.withDayOfMonth({tens});', 'd = d.withMonth({small});', 'd = d.withYear({year});', 'd = d.withDayOfYear({yearDay});', 'd = d.with({weekday});',
+      't = t.plusHours({amount});', 't = t.plusMinutes({amount});', 't = t.minusSeconds({amount});', 't = t.plusNanos({amount});', 't = t.plus({few2}, {unit});', 't = t.truncatedTo({unit});', 't = t.withMinute({tens});', 't = t.plus({span});',
+      'n = n.plusHours({few2});', 'n = n.minusMinutes({amount});', 'n = n.plusSeconds({amount});', 'n = n.minusMonths({few2});', 'n = n.plus({few2}, {unit});', 'n = n.plus({span});', 'n = n.minus({period});', 'n = n.with({time});', 'n = n.with({date});', 'n = n.truncatedTo({unit});', 'n = n.with(TemporalAdjusters.{adjuster});',
+      'System.out.println(d.compareTo({date}) + " " + d.isBefore({date}) + " " + d.equals({date}) + " " + d.hashCode());', 'System.out.println(t.compareTo({time}) + " " + t.isAfter({time}) + " " + t.hashCode());', 'System.out.println(n.compareTo({moment}) + " " + n.isEqual({moment}) + " " + n.hashCode());',
+      'System.out.println(Period.between(d, {date}) + " " + d.until({date}));', 'System.out.println({unit}.between(d, {date}));', 'System.out.println({dateUnit}.between(d, {date}) + " " + {timeUnit}.between(t, {time}));', 'System.out.println({unit}.between(n, {moment}));', 'System.out.println({unit}.between(n, {moment}));', 'System.out.println({unit}.between(t, {time}));',
+      'System.out.println(d.get(ChronoField.{dateField}));', 'System.out.println(n.getLong(ChronoField.{dateField}));', 'System.out.println(t.getLong(ChronoField.{dateField}));', 'System.out.println(d.getDayOfWeek() + " " + d.getDayOfYear() + " " + d.lengthOfMonth() + d.isLeapYear() + d.toEpochDay() + d.getMonth());', 'System.out.println(t.toSecondOfDay() + " " + t.toNanoOfDay() + " " + n.toLocalDate() + n.toLocalTime());', 'System.out.println(LocalDate.of({year}, {month}, {tens}));',
+      'System.out.println({weekday}.plus({few2}) + " " + Month.of({month}).minus({few2}) + " " + Month.of({month}).length(d.isLeapYear()) + Month.from(d).firstMonthOfQuarter());', 'System.out.println(YearMonth.from(d).plusMonths({few2}).atEndOfMonth() + " " + Year.from(n).isLeap());',
+    ],
+  },
+  span: {
+    setup: 'Duration s = Duration.ofSeconds({amount}, {nano}); Period p = Period.of({few2}, {few2}, {few2}); Instant i = Instant.ofEpochMilli({amount}); LocalDate d = LocalDate.of({year}, {month}, {small} + 1); LocalTime t = LocalTime.NOON; LocalDateTime n = d.atTime(t);',
+    state: 's + " " + p + " " + i',
+    statements: [
+      's = {span};', 's = {span};', 's = s.plus({span});', 's = s.minus({span});', 's = s.multipliedBy({few2});', 's = s.dividedBy({few2});', 's = s.negated();', 's = s.abs();', 's = s.plusMinutes({amount});', 's = s.minusMillis({amount});', 's = s.plus({few2}, {unit});', 's = s.truncatedTo({unit});', 's = s.withNanos({nano});', 's = Duration.of({few2}, {unit});', 's = Duration.parse("PT{small}H{tens}M{tens}.{small}S");', 's = Duration.parse("-P{small}DT-{tens}M");', 's = Duration.parse({part});',
+      'p = {period};', 'p = p.plus({period});', 'p = p.minus({period});', 'p = p.normalized();', 'p = p.negated();', 'p = p.multipliedBy({few2});', 'p = p.withDays({few2}).plusMonths({few2});', 'p = Period.parse("P{small}Y{tens}M{small}W{tens}D");', 'p = Period.parse("P{small}{small}");',
+      'i = i.plus({span});', 'i = i.plusSeconds({amount});', 'i = i.minusMillis({amount});', 'i = i.plus({few2}, {unit});', 'i = i.truncatedTo({unit});', 'i = Instant.ofEpochSecond({amount}, {nano});', 'i = Instant.parse({date} + "T" + {time} + "Z");',
+      'System.out.println(s.toDays() + " " + s.toHours() + " " + s.toMinutes() + " " + s.toSeconds() + " " + s.toMillis());', 'System.out.println(s.toNanos());', 'System.out.println(s.toDaysPart() + " " + s.toHoursPart() + ":" + s.toMinutesPart() + ":" + s.toSecondsPart() + "." + s.toMillisPart() + " " + s.toNanosPart() + " " + s.getSeconds() + " " + s.getNano());', 'System.out.println(s.isZero() + " " + s.isNegative() + s.isPositive() + s.compareTo({span}) + s.equals({span}) + s.hashCode());', 'System.out.println(s.dividedBy({span}));',
+      'System.out.println(p.toTotalMonths() + " " + p.getYears() + p.getMonths() + p.getDays() + p.isNegative() + p.isZero() + p.equals({period}) + p.hashCode());', 'System.out.println(i.toEpochMilli() + " " + i.getEpochSecond() + " " + i.getNano() + " " + i.compareTo(Instant.EPOCH) + i.isAfter(Instant.EPOCH) + i.hashCode());', 'System.out.println({unit}.between(Instant.EPOCH, i));', 'System.out.println({unit}.getDuration());',
+    ],
+  },
+  dateformat: {
+    setup: 'LocalDate d = LocalDate.of({year}, {month}, {small} + 1); LocalTime t = LocalTime.of({small}, {tens}, {tens}, {nano}); LocalDateTime n = d.atTime(t);',
+    state: 'd + " " + t + " " + n',
+    statements: [
+      'd = {date};', 't = {time};', 'n = {moment};', 'n = {moment};', 'System.out.println(n.format(DateTimeFormatter.ofPattern("{dateFormat}")));', 'System.out.println(n.format(DateTimeFormatter.ofPattern("{dateFormat}")));', 'System.out.println(d.format(DateTimeFormatter.ofPattern("{dateFormat}")));', 'System.out.println(t.format(DateTimeFormatter.ofPattern("{dateFormat}")));', 'System.out.println(DateTimeFormatter.ofPattern("{dateFormat}"));', 'System.out.println(n.format(DateTimeFormatter.ofPattern("{letters}{letters}")));', 'System.out.println(DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).format(n));',
+      'd = LocalDate.parse("{dateText}");', 't = LocalTime.parse("{dateText}");', 'n = LocalDateTime.parse("{dateText}");', 'd = LocalDate.parse("{dateText}", DateTimeFormatter.ofPattern("MM/dd/yyyy"));', 'd = LocalDate.parse("{dateText}", DateTimeFormatter.ofPattern("M/d/yyyy"));', 'd = LocalDate.parse("{dateText}", DateTimeFormatter.ofPattern("yyyy-MM-dd"));', 't = LocalTime.parse("{dateText}", DateTimeFormatter.ofPattern("h:mm a"));', 't = LocalTime.parse("{dateText}", DateTimeFormatter.ofPattern("HH:mm[:ss]"));', 'n = LocalDateTime.parse("{dateText}", DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));', 'n = LocalDateTime.parse("{dateText}", DateTimeFormatter.ofPattern("EEE, d MMM yyyy h:mm a"));', 'd = LocalDate.parse("{dateText}", DateTimeFormatter.ofPattern("d MMMM yyyy"));',
+      'n = LocalDateTime.parse(n.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS")), DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS"));', 'd = LocalDate.parse(d.format(DateTimeFormatter.BASIC_ISO_DATE), DateTimeFormatter.BASIC_ISO_DATE);', 'n = LocalDateTime.parse(n.format(DateTimeFormatter.ISO_DATE_TIME));', 'System.out.println(DateTimeFormatter.ISO_ORDINAL_DATE.format(d) + DateTimeFormatter.ISO_LOCAL_TIME.format(t));',
+    ],
+  },
   tree: {
     setup: 'TreeMap<Integer, String> m = new TreeMap<>({order}); TreeSet<Integer> t = new TreeSet<>(); NavigableMap<Integer, String> mv = m.descendingMap(), mh = m.headMap(40, true); NavigableSet<Integer> tv = t.tailSet(30, true), td = tv.descendingSet();',
     state: 'm + " " + t + " " + mv + mh + tv + td',
@@ -279,7 +333,7 @@ function program(kind: string): Program {
   const { members, setup, state: shown, statements, expressions } = KINDS[kind];
   const filled = Array.from({ length: STATEMENTS }, () => (statements ? fill(pick(statements)) : `System.out.println(${fill(pick(expressions!))});`));
   const lines = filled.map((s, i) => `    System.out.print("#${i} "); try { ${s} } catch (Exception e) { System.out.println(e); } ${shown ? `System.out.print(${shown}); ` : ''}System.out.println("~");`);
-  return { kind, statements: filled, source: `import java.math.*;\nimport java.text.*;\nimport java.util.*;\nimport java.util.concurrent.atomic.*;\nimport java.util.regex.*;\nimport java.util.stream.*;\n\npublic class Main {\n${members ? `  ${members}\n` : ''}  public static void main(String[] args) {\n    ${fill(setup ?? '')}\n${lines.join('\n')}\n  }\n}\n` };
+  return { kind, statements: filled, source: `import java.math.*;\nimport java.text.*;\nimport java.time.*;\nimport java.time.format.*;\nimport java.time.temporal.*;\nimport java.util.*;\nimport java.util.concurrent.atomic.*;\nimport java.util.regex.*;\nimport java.util.stream.*;\n\npublic class Main {\n${members ? `  ${members}\n` : ''}  public static void main(String[] args) {\n    ${fill(setup ?? '')}\n${lines.join('\n')}\n  }\n}\n` };
 }
 
 function outputs(stdout: string): Map<number, string> {

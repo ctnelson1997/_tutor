@@ -1002,3 +1002,17 @@ Matcher m = Pattern.compile("a").matcher("a"); m.groups(); ## ## import java.uti
 Matcher m = "a".matches("a"); ## ## import java.util.regex.*;
 Pattern p = new Pattern("a", 0); ## ## import java.util.regex.*;
 Pattern p = Pattern.compile("a").find(); ## ## import java.util.regex.*;
+LocalDate d = new LocalDate(2024, 1, 1); ## ## import java.time.*;
+LocalDate d = "2024-01-01"; ## ## import java.time.*;
+LocalDate d = LocalDate.of(2024, 1, 1); d.plusDays("1"); ## ## import java.time.*;
+LocalDate d = LocalDate.of(2024, 1, 1); d.addDays(1); ## ## import java.time.*;
+LocalDate d = LocalDate.of(2024, 1, 1); if (d.getMonth() == 1) System.out.println("x"); ## ## import java.time.*;
+LocalDate d = LocalDate.of(2024, 1, 1); if (d < LocalDate.now()) System.out.println("x"); ## ## import java.time.*;
+LocalDate d = LocalDate.of(2024, 1, 1); int n = d.until(d, java.time.temporal.ChronoUnit.DAYS); ## ## import java.time.*;
+LocalDate d = LocalDate.of(2024, 1, 1); int n = ChronoUnit.DAYS.between(d, d); ## ## import java.time.*; import java.time.temporal.ChronoUnit;
+DayOfWeek day = DayOfWeek.MONDAY; int n = switch (day) { case SATURDAY, SUNDAY -> 1; case MONDAY, TUESDAY, WEDNESDAY, THURSDAY -> 2; }; System.out.println(n); ## ## import java.time.*;
+Month m = Month.MAI; ## ## import java.time.*;
+var d = LocalDate.of(2024, 1, 31); d = LocalDateTime.of(2024, 1, 1, 0, 0); ## ## import java.time.*;
+LocalDate a = LocalDate.of(2024, 1, 1); LocalDate b = a.atStartOfDay(); ## ## import java.time.*;
+Duration d = Duration.ofMinutes(90); long m = d.toMinutes(); int h = d.toHours(); ## ## import java.time.*;
+Comparable<LocalDate> c = LocalDate.EPOCH; ## ## import java.time.*;

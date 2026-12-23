@@ -47,6 +47,7 @@ import {
 } from '../numeric';
 import { JavaRuntimeError } from '../errors';
 import { assignmentConversion } from '../references';
+import { currentMillis, nanoTime } from './clock';
 import { type StdlibContext, HaltSignal, StdlibError } from './context';
 import {
   compareWith,
@@ -219,6 +220,7 @@ export function callStaticMethod(
     case 'List': case 'Set': case 'Map':
       return factoryOf(className, method, args, ctx);
     case 'EnumSet': return enumSetOf(method, args, ctx);
+    case 'Locale': return method === 'getDefault' ? getStaticField('Locale', 'US', ctx) : undefined;
     case 'Comparator':
       if (method === 'naturalOrder') return libraryComparator('natural', undefined, ctx);
       if (method === 'reverseOrder') return libraryComparator('reverse', undefined, ctx);
@@ -579,9 +581,9 @@ function stringStatic(method: string, args: JavaValue[], ctx: StdlibContext): Ja
 
 function systemMethod(method: string, args: JavaValue[], ctx: StdlibContext): JavaValue | undefined {
   switch (method) {
-    case 'currentTimeMillis': return javaLong(BigInt(Date.now()));
+    case 'currentTimeMillis': return javaLong(BigInt(currentMillis(ctx)));
     // Never goes backwards (#133), from an origin of its own as Java's; browsers round it to 5 or 100 microseconds.
-    case 'nanoTime': return javaLong(BigInt(Math.round(performance.now() * 1e6)));
+    case 'nanoTime': return javaLong(nanoTime(ctx));
     case 'lineSeparator': return javaString('\n');
     case 'exit': throw new HaltSignal();
     case 'setIn': setSystemIn(args[0], ctx); return javaNull();

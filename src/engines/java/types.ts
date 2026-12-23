@@ -387,9 +387,9 @@ export function javaValueToString(val: JavaValue, heap: Map<string, JavaHeapEntr
           const v = obj.fields.get('value');
           if (v && v.kind === 'string') return v.value;
         }
-        if (obj.enumConstant) return obj.enumConstant.name;
         const text = definedClass(val.className)?.text;
         if (text) return text(obj, { heap });
+        if (obj.enumConstant) return obj.enumConstant.name;
         // Map.Entry -> key=value
         if (val.className === 'MapEntry') {
           const k = obj.fields.get('key'), v = obj.fields.get('value');

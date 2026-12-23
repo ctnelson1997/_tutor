@@ -84,6 +84,9 @@ export const EXCEPTION_SUPER: Record<string, string> = {
   UnsupportedEncodingException: 'IOException',
   ParseException: 'Exception',
   UnsupportedCharsetException: 'IllegalArgumentException',
+  DateTimeException: 'RuntimeException',
+  DateTimeParseException: 'DateTimeException',
+  UnsupportedTemporalTypeException: 'DateTimeException',
 };
 
 export function isExceptionClass(name: string): boolean {
@@ -116,6 +119,9 @@ const EXCEPTION_PACKAGE: Record<string, string> = {
   ParseException: 'java.text',
   UnsupportedCharsetException: 'java.nio.charset',
   PatternSyntaxException: 'java.util.regex',
+  DateTimeException: 'java.time',
+  DateTimeParseException: 'java.time.format',
+  UnsupportedTemporalTypeException: 'java.time.temporal',
 };
 
 /**
@@ -235,10 +241,10 @@ export function exceptionMethod(ref: JavaValue, method: string, ctx: StdlibConte
       return javaNull();
     case 'getCause':
       return state.cause;
-    // A PatternSyntaxException's parts (#66), kept as hidden fields.
-    case 'getDescription': case 'getIndex': case 'getPattern': {
+    // A PatternSyntaxException's parts (#66) and a DateTimeParseException's (#118), kept as hidden fields.
+    case 'getDescription': case 'getIndex': case 'getPattern': case 'getParsedString': case 'getErrorIndex': {
       const obj = ref.kind === 'objectRef' ? ctx.heap.get(ref.heapId) : undefined;
-      return (obj && isJavaObject(obj) && obj.fields.get(`__${method.slice(3).toLowerCase()}__`)) || undefined;
+      return (obj && isJavaObject(obj) && obj.fields.get(`__${method[3].toLowerCase()}${method.slice(4)}__`)) || undefined;
     }
     // Where a ParseException's text went wrong (#118); the library's own are all at its start.
     case 'getErrorOffset': return (ref.kind === 'objectRef' && (ctx.heap.get(ref.heapId) as JavaObject).fields.get('__errorOffset__')) || javaInt(0);

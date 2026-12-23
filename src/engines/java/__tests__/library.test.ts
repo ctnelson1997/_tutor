@@ -9,7 +9,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { runJava } from '../run';
 import { library } from '../semantic/binder';
 import { JDK_METHODS } from '../semantic/jdkMembers';
@@ -162,6 +162,39 @@ describe('a Matcher (#118)', () => {
   });
 });
 
+describe('dates and times (#118)', () => {
+  it('are drawn as their text, a formatter with its pattern', () => {
+    const { last } = run(`    java.time.LocalDate d = java.time.LocalDate.of(2024, 2, 28);
+    java.time.LocalDateTime n = d.atTime(9, 5);
+    java.time.Duration t = java.time.Duration.ofMinutes(90);
+    java.time.format.DateTimeFormatter f = java.time.format.DateTimeFormatter.ofPattern("d MMM");
+    java.time.DayOfWeek w = d.getDayOfWeek();
+    java.time.temporal.TemporalAdjuster a = java.time.temporal.TemporalAdjusters.next(w);`);
+    expect(['d', 'n', 't', 'f', 'w', 'a'].map(name => drawn(last, name)).map(o => [o.objectType, o.label])).toEqual([
+      ['value', 'LocalDate 2024-02-28'], ['value', 'LocalDateTime 2024-02-28T09:05'], ['value', 'Duration PT1H30M'], ['value', 'DateTimeFormatter d MMM'],
+      ['object', 'DayOfWeek.WEDNESDAY'], ['object', 'TemporalAdjuster'],
+    ]);
+    expect(drawn(last, 'a').properties.map(p => p.key)).toEqual(['kind', 'day']);
+  });
+
+  it("are the browser's clock, where a program asks for now", () => {
+    vi.useFakeTimers({ now: new Date(2025, 5, 7, 8, 9, 10, 11), toFake: ['Date'] });
+    try {
+      const { last } = run('    System.out.println(java.time.LocalDateTime.now() + " " + java.time.LocalDate.now() + " " + java.time.Year.now() + " " + java.time.Instant.now().toEpochMilli() + " " + System.currentTimeMillis());');
+      const now = new Date(2025, 5, 7, 8, 9, 10, 11).getTime();
+      expect(last.stdout).toEqual([`2025-06-07T08:09:10.011 2025-06-07 2025 ${now} ${now}`]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('refuse what they do not have: time zones, and a pattern letter Java has and JavaTutor lacks', () => {
+    expect(run('    java.time.ZonedDateTime z = java.time.ZonedDateTime.now();').error?.message).toBe("The ZonedDateTime class isn't supported in JavaTutor yet");
+    expect(run('    java.time.LocalDate d = java.time.LocalDate.now(java.time.ZoneId.of("UTC"));').error?.message).toContain("isn't supported in JavaTutor yet");
+    expect(run('    java.time.format.DateTimeFormatter.ofPattern("h B");').error?.message).toBe("The pattern letter B isn't supported in JavaTutor yet");
+  });
+});
+
 describe('the stubs and the stdlib', () => {
   // JDK methods without a stub whose name is a `case` of the stdlib, for another class: each stops as unsupported.
   const NOT_IMPLEMENTED: Record<string, string> = {
@@ -171,7 +204,7 @@ describe('the stubs and the stdlib', () => {
     'java.lang.StringBuilder': 'codePointBefore codePointCount offsetByCodePoints',
     'java.lang.StringBuffer': 'codePointBefore codePointCount offsetByCodePoints',
     'java.lang.Integer': 'describeConstable',
-    'java.lang.Long': 'describeConstable',
+    'java.lang.Long': 'describeConstable getLong',
     'java.lang.Short': 'decode describeConstable reverseBytes',
     'java.lang.Byte': 'decode describeConstable',
     'java.lang.Double': 'describeConstable',
@@ -183,7 +216,31 @@ describe('the stubs and the stdlib', () => {
     'java.io.InputStream': 'mark markSupported reset',
     'java.io.ByteArrayInputStream': 'mark markSupported reset',
     'java.io.PrintStream': 'writeBytes',
-    'java.nio.charset.Charset': 'contains decode',
+    'java.nio.charset.Charset': 'contains decode isSupported',
+    'java.time.DayOfWeek': 'describeConstable range',
+    'java.time.Duration': 'get',
+    'java.time.Instant': 'range',
+    'java.time.LocalDate': 'range',
+    'java.time.LocalDateTime': 'range',
+    'java.time.LocalTime': 'range',
+    'java.time.Month': 'describeConstable range',
+    'java.time.Period': 'get',
+    'java.time.Year': 'range',
+    'java.time.YearMonth': 'range',
+    'java.time.chrono.ChronoLocalDate': 'atTime range',
+    'java.time.chrono.ChronoLocalDateTime': 'range',
+    'java.time.chrono.ChronoPeriod': 'between get',
+    'java.time.format.DateTimeFormatter': 'parse',
+    'java.time.format.FormatStyle': 'describeConstable',
+    'java.time.format.ResolverStyle': 'describeConstable',
+    'java.time.format.TextStyle': 'describeConstable',
+    'java.time.temporal.ChronoField': 'adjustInto describeConstable getDisplayName range',
+    'java.time.temporal.ChronoUnit': 'addTo describeConstable',
+    'java.time.temporal.Temporal': 'range',
+    'java.time.temporal.TemporalAccessor': 'range',
+    'java.time.temporal.TemporalAmount': 'get',
+    'java.time.temporal.TemporalField': 'adjustInto getDisplayName range',
+    'java.time.temporal.TemporalUnit': 'addTo',
     'java.util.Map$Entry': 'copyOf',
     'java.util.IllegalFormatPrecisionException': 'getPrecision',
     'java.math.RoundingMode': 'describeConstable',
@@ -191,7 +248,7 @@ describe('the stubs and the stdlib', () => {
     'java.util.StringTokenizer': 'asIterator',
     'java.util.Objects': 'deepEquals',
     'java.util.Scanner': 'reset',
-    'java.util.Locale': 'filter of',
+    'java.util.Locale': 'filter getDisplayName of',
     'java.util.stream.Collector': 'of',
   };
 

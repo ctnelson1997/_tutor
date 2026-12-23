@@ -22,6 +22,8 @@ export interface StdlibContext {
   random(): number;
   /** Preset stdin buffer consumed by `new Scanner(System.in)`. */
   stdin: string;
+  /** How many milliseconds the program has slept, which its clocks are ahead by (clock.ts, #118). */
+  slept?: number;
   /** System.in as the Scanners on it read it (#65): made by the first, shared by every later one. */
   systemIn?: ScannerInput;
   /** The library's static fields that are objects (BigInteger.TEN, a library enum's constants), each made once in a run (#118). */
@@ -83,7 +85,10 @@ export class HaltSignal {}
  * Error raised by stdlib helpers for unsupported usage of an otherwise-known
  * method. The interpreter reports the message like any other runtime error.
  */
-export class StdlibError extends Error {}
+export class StdlibError extends Error {
+  /** What the exception's own methods return (a PatternSyntaxException's `index`, #66), which its object keeps as hidden fields. */
+  details?: Record<string, JavaValue>;
+}
 
 /** An exception object the stdlib throws as it is (#71: what orElseThrow's supplier made), which the interpreter throws on. */
 export class StdlibThrow extends Error {

@@ -3011,6 +3011,48 @@
   },
   "Pattern p = Pattern.compile(\"a\").find(); ## ## import java.util.regex.*;": {
    "javac": "Main.java:9: error: cannot find symbol\n    Pattern p = Pattern.compile(\"a\").find();\n                                    ^\n  symbol:   method find()\n  location: class Pattern\n1 error"
+  },
+  "LocalDate d = new LocalDate(2024, 1, 1); ## ## import java.time.*;": {
+   "javac": "Main.java:9: error: LocalDate(int,int,int) has private access in LocalDate\n    LocalDate d = new LocalDate(2024, 1, 1);\n                  ^\n1 error"
+  },
+  "LocalDate d = \"2024-01-01\"; ## ## import java.time.*;": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to LocalDate\n    LocalDate d = \"2024-01-01\";\n                  ^\n1 error"
+  },
+  "LocalDate d = LocalDate.of(2024, 1, 1); d.plusDays(\"1\"); ## ## import java.time.*;": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to long\n    LocalDate d = LocalDate.of(2024, 1, 1); d.plusDays(\"1\");\n                                                       ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "LocalDate d = LocalDate.of(2024, 1, 1); d.addDays(1); ## ## import java.time.*;": {
+   "javac": "Main.java:9: error: cannot find symbol\n    LocalDate d = LocalDate.of(2024, 1, 1); d.addDays(1);\n                                             ^\n  symbol:   method addDays(int)\n  location: variable d of type LocalDate\n1 error"
+  },
+  "LocalDate d = LocalDate.of(2024, 1, 1); if (d.getMonth() == 1) System.out.println(\"x\"); ## ## import java.time.*;": {
+   "javac": "Main.java:9: error: bad operand types for binary operator '=='\n    LocalDate d = LocalDate.of(2024, 1, 1); if (d.getMonth() == 1) System.out.println(\"x\");\n                                                             ^\n  first type:  Month\n  second type: int\n1 error"
+  },
+  "LocalDate d = LocalDate.of(2024, 1, 1); if (d < LocalDate.now()) System.out.println(\"x\"); ## ## import java.time.*;": {
+   "javac": "Main.java:9: error: bad operand types for binary operator '<'\n    LocalDate d = LocalDate.of(2024, 1, 1); if (d < LocalDate.now()) System.out.println(\"x\");\n                                                  ^\n  first type:  LocalDate\n  second type: LocalDate\n1 error"
+  },
+  "LocalDate d = LocalDate.of(2024, 1, 1); int n = d.until(d, java.time.temporal.ChronoUnit.DAYS); ## ## import java.time.*;": {
+   "javac": "Main.java:9: error: incompatible types: possible lossy conversion from long to int\n    LocalDate d = LocalDate.of(2024, 1, 1); int n = d.until(d, java.time.temporal.ChronoUnit.DAYS);\n                                                           ^\n1 error"
+  },
+  "LocalDate d = LocalDate.of(2024, 1, 1); int n = ChronoUnit.DAYS.between(d, d); ## ## import java.time.*; import java.time.temporal.ChronoUnit;": {
+   "javac": "Main.java:9: error: incompatible types: possible lossy conversion from long to int\n    LocalDate d = LocalDate.of(2024, 1, 1); int n = ChronoUnit.DAYS.between(d, d);\n                                                                           ^\n1 error"
+  },
+  "DayOfWeek day = DayOfWeek.MONDAY; int n = switch (day) { case SATURDAY, SUNDAY -> 1; case MONDAY, TUESDAY, WEDNESDAY, THURSDAY -> 2; }; System.out.println(n); ## ## import java.time.*;": {
+   "javac": "Main.java:9: error: the switch expression does not cover all possible input values\n    DayOfWeek day = DayOfWeek.MONDAY; int n = switch (day) { case SATURDAY, SUNDAY -> 1; case MONDAY, TUESDAY, WEDNESDAY, THURSDAY -> 2; }; System.out.println(n);\n                                              ^\n1 error"
+  },
+  "Month m = Month.MAI; ## ## import java.time.*;": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Month m = Month.MAI;\n                   ^\n  symbol:   variable MAI\n  location: class Month\n1 error"
+  },
+  "var d = LocalDate.of(2024, 1, 31); d = LocalDateTime.of(2024, 1, 1, 0, 0); ## ## import java.time.*;": {
+   "javac": "Main.java:9: error: incompatible types: LocalDateTime cannot be converted to LocalDate\n    var d = LocalDate.of(2024, 1, 31); d = LocalDateTime.of(2024, 1, 1, 0, 0);\n                                                           ^\n1 error"
+  },
+  "LocalDate a = LocalDate.of(2024, 1, 1); LocalDate b = a.atStartOfDay(); ## ## import java.time.*;": {
+   "javac": "Main.java:9: error: incompatible types: LocalDateTime cannot be converted to LocalDate\n    LocalDate a = LocalDate.of(2024, 1, 1); LocalDate b = a.atStartOfDay();\n                                                                        ^\n1 error"
+  },
+  "Duration d = Duration.ofMinutes(90); long m = d.toMinutes(); int h = d.toHours(); ## ## import java.time.*;": {
+   "javac": "Main.java:9: error: incompatible types: possible lossy conversion from long to int\n    Duration d = Duration.ofMinutes(90); long m = d.toMinutes(); int h = d.toHours();\n                                                                                  ^\n1 error"
+  },
+  "Comparable<LocalDate> c = LocalDate.EPOCH; ## ## import java.time.*;": {
+   "javac": "Main.java:9: error: incompatible types: LocalDate cannot be converted to Comparable<LocalDate>\n    Comparable<LocalDate> c = LocalDate.EPOCH;\n                                       ^\n1 error"
   }
  },
  "programs": {
@@ -5450,6 +5492,86 @@
   },
   "Matcher m = Pattern.compile(\"(?=b)?+\\\\B\").matcher(\"ab\"); StringBuilder sb = new StringBuilder(); if (m.find(1)) m.appendReplacement(sb, \"x\"); System.out.println(sb); ## ## import java.util.regex.*;": {
    "stdout": "ax"
+  },
+  "LocalDate d = LocalDate.of(2024, 1, 1); long n = ChronoUnit.DAYS.between(d, d.plusYears(1)); System.out.println(n); ## ## import java.time.*; import java.time.temporal.ChronoUnit;": {
+   "stdout": "366"
+  },
+  "DayOfWeek day = LocalDate.of(2024, 1, 6).getDayOfWeek(); String kind = switch (day) { case SATURDAY, SUNDAY -> \"weekend\"; default -> \"weekday\"; }; System.out.println(kind); ## ## import java.time.*;": {
+   "stdout": "weekend"
+  },
+  "DayOfWeek day = DayOfWeek.MONDAY; int n = switch (day) { case SATURDAY, SUNDAY -> 1; case MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY -> 2; }; System.out.println(n); ## ## import java.time.*;": {
+   "stdout": "2"
+  },
+  "Month m = Month.MAY; switch (m) { case MAY: System.out.println(\"may\"); break; case JUNE: System.out.println(\"june\"); } ## ## import java.time.*;": {
+   "stdout": "may"
+  },
+  "Map<DayOfWeek, Integer> m = new EnumMap<>(DayOfWeek.class); m.put(DayOfWeek.SUNDAY, 1); m.put(DayOfWeek.MONDAY, 2); System.out.println(m + \" \" + EnumSet.range(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY) + EnumSet.allOf(Month.class).size()); ## ## import java.time.*;": {
+   "stdout": "{MONDAY=2, SUNDAY=1} [MONDAY, TUESDAY, WEDNESDAY]12"
+  },
+  "for (Month m : Month.values()) System.out.print(m.name().substring(0, 3) + m.length(false) + \" \"); System.out.println(); ## ## import java.time.*;": {
+   "stdout": "JAN31 FEB28 MAR31 APR30 MAY31 JUN30 JUL31 AUG31 SEP30 OCT31 NOV30 DEC31 "
+  },
+  "List<LocalDate> l = new ArrayList<>(List.of(LocalDate.of(2024, 3, 1), LocalDate.of(2023, 3, 1))); Collections.sort(l); System.out.println(l); l.sort(Comparator.reverseOrder()); System.out.println(l); System.out.println(Collections.max(l)); ## ## import java.time.*;": {
+   "stdout": "[2023-03-01, 2024-03-01]\n[2024-03-01, 2023-03-01]\n2024-03-01"
+  },
+  "System.out.println(Stream.of(new P(\"a\", LocalDate.of(2000, 1, 1)), new P(\"b\", LocalDate.of(1999, 1, 1))).sorted(Comparator.comparing(P::born)).map(P::name).toList()); ## record P(String name, LocalDate born) {} ## import java.time.*;": {
+   "stdout": "[b, a]"
+  },
+  "P p = new P(\"a\", LocalDate.of(2000, 5, 1)); System.out.println(p + \" \" + Period.between(p.born(), LocalDate.of(2024, 4, 30)).getYears() + \" \" + p.equals(new P(\"a\", LocalDate.parse(\"2000-05-01\")))); ## record P(String name, LocalDate born) {} ## import java.time.*;": {
+   "stdout": "P[name=a, born=2000-05-01] 23 true"
+  },
+  "try { LocalDate.parse(\"nope\"); } catch (DateTimeParseException e) { System.out.println(e.getMessage()); } ## ## import java.time.*; import java.time.format.*;": {
+   "stdout": "Text 'nope' could not be parsed at index 0"
+  },
+  "try { LocalDate.of(2023, 2, 29); } catch (DateTimeException e) { System.out.println(e.getMessage() + (e instanceof RuntimeException)); } ## ## import java.time.*;": {
+   "stdout": "Invalid date 'February 29' as '2023' is not a leap yeartrue"
+  },
+  "throw new DateTimeException(\"bad\"); ## ## import java.time.*;": {
+   "stdout": "",
+   "exception": "java.time.DateTimeException"
+  },
+  "LocalDate d = LocalDate.of(2024, 1, 31); d.plusMonths(1); System.out.println(d); d = d.plusMonths(1); System.out.println(d); ## ## import java.time.*;": {
+   "stdout": "2024-01-31\n2024-02-29"
+  },
+  "System.out.println(LocalDate.now().getYear() > 2023); System.out.println(LocalDate.now().equals(LocalDate.now())); System.out.println(LocalDateTime.now().toLocalDate().equals(LocalDate.now())); System.out.println(LocalTime.now().getHour() < 24); System.out.println(Year.now().getValue() >= 2024); System.out.println(YearMonth.now().getYear() > 2000); ## ## import java.time.*;": {
+   "stdout": "true\ntrue\ntrue\ntrue\ntrue\ntrue"
+  },
+  "Instant s = Instant.now(); int x = 0; for (int i = 0; i < 10; i++) x += i; Duration t = Duration.between(s, Instant.now()); System.out.println(t.toMillis() >= 0 && t.compareTo(Duration.ofMinutes(5)) < 0); System.out.println(x); ## ## import java.time.*;": {
+   "stdout": "true\n45"
+  },
+  "Duration t = Duration.ofSeconds(3725); System.out.printf(\"%d:%02d:%02d%n\", t.toHours(), t.toMinutesPart(), t.toSecondsPart()); ## ## import java.time.*;": {
+   "stdout": "1:02:05"
+  },
+  "LocalDate d = LocalDate.of(2024, 1, 31); System.out.println(d.format(DateTimeFormatter.ofPattern(\"MMM d, yyyy\")) + \" \" + DateTimeFormatter.ISO_LOCAL_DATE.format(d)); ## ## import java.time.*; import java.time.format.DateTimeFormatter;": {
+   "stdout": "Jan 31, 2024 2024-01-31"
+  },
+  "Object o = LocalDate.of(2024, 1, 31); if (o instanceof LocalDate d && d.isLeapYear()) System.out.println(d.getYear()); System.out.println(o instanceof LocalDateTime); ## ## import java.time.*;": {
+   "stdout": "2024\nfalse"
+  },
+  "TemporalAdjuster nextWork = t -> { DayOfWeek w = DayOfWeek.from(t); int n = w == DayOfWeek.FRIDAY ? 3 : w == DayOfWeek.SATURDAY ? 2 : 1; return t.plus(n, ChronoUnit.DAYS); }; System.out.println(LocalDate.of(2024, 1, 5).with(nextWork)); ## ## import java.time.*; import java.time.temporal.*;": {
+   "stdout": "2024-01-08"
+  },
+  "LocalDate a = LocalDate.of(2024, 1, 1), b = LocalDate.of(2024, 1, 1); System.out.println((a == b) + \" \" + a.equals(b) + \" \" + (a.hashCode() == b.hashCode()) + \" \" + new HashSet<>(Arrays.asList(a, b)).size()); ## ## import java.time.*;": {
+   "stdout": "false true true 1"
+  },
+  "Duration d = Duration.between(LocalDate.of(2024, 1, 1), LocalDate.of(2024, 1, 2)); ## ## import java.time.*;": {
+   "stdout": "",
+   "exception": "java.time.temporal.UnsupportedTemporalTypeException"
+  },
+  "LocalDate d = LocalDate.of(2024, 5, 5); System.out.println(d.getMonth().getDisplayName(TextStyle.FULL, Locale.ENGLISH) + \" \" + d.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.US)); ## ## import java.time.*; import java.time.format.*;": {
+   "stdout": "May Sun"
+  },
+  "System.out.println(IntStream.range(0, 3).mapToObj(i -> LocalDate.of(2024, 2, 28).plusDays(i)).map(d -> d.toString()).collect(Collectors.joining(\" \"))); ## ## import java.time.*;": {
+   "stdout": "2024-02-28 2024-02-29 2024-03-01"
+  },
+  "LocalDate d = LocalDate.EPOCH; for (LocalDate x = d; x.isBefore(d.plusDays(3)); x = x.plusDays(1)) System.out.print(x.getDayOfWeek() + \" \"); System.out.println(); ## ## import java.time.*;": {
+   "stdout": "THURSDAY FRIDAY SATURDAY "
+  },
+  "System.out.println(Month.valueOf(\"JUNE\").plus(7).ordinal() + \" \" + Month.of(2).compareTo(Month.of(5)) + Month.JUNE.equals(Month.of(6)) + (Month.JUNE == Month.of(6))); ## ## import java.time.*;": {
+   "stdout": "0 -3truetrue"
+  },
+  "List<LocalDate> l = List.of(LocalDate.EPOCH); LocalDate m = l.stream().max(LocalDate::compareTo).get(); System.out.println(m + \" \" + l.contains(LocalDate.of(1970, 1, 1)) + l.indexOf(LocalDate.EPOCH)); ## ## import java.time.*;": {
+   "stdout": "1970-01-01 true0"
   }
  }
 }
