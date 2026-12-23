@@ -101,6 +101,23 @@ public class Main {
     expect(serialize(run(HEAVY_PROGRAMS['1,000 small objects in an ArrayList'])).length).toBeLessThan(15 * MB);
   });
 
+  it.fails('takes about as long over a long string as over a short one: it never changes (#154)', HEAVY, () => {
+    const time = (length: number) => {
+      const start = performance.now();
+      run(`public class Main {
+  public static void main(String[] args) {
+    String s = "ab".repeat(${length / 2});
+    int c = 0;
+    for (int i = 0; i < 600; i++) if (s.charAt(i % 7) == 'a') c++;
+  }
+}`);
+      return performance.now() - start;
+    };
+    time(1000); // the parser and the library are loaded
+    // over a second against 0.05 s, before a fix
+    expect(time(100_000)).toBeLessThan(150 + 4 * time(1000));
+  });
+
   it('shares an object that never changes across every step', () => {
     const snapshots = run(`public class Main {
   public static void main(String[] args) {

@@ -217,6 +217,50 @@ describe('no block variables are left behind', () => {
   });
 });
 
+describe('the line a step is at', () => {
+  const entering = (method: string) => runClean(`public class Main {
+  static class Dog {
+${method}
+  }
+  public static void main(String[] args) {
+    String s = new Dog().toString();
+  }
+}`).find(s => s.callStack.at(-1)!.name !== 'main')!.line;
+
+  it('entering a method: its declaration', () => {
+    expect(entering('    public String toString() {\n      return "dog";\n    }')).toBe(3);
+  });
+
+  it.fails('entering a method: the line of its name, not of an annotation above it (#166)', () => {
+    expect(entering('    @Override\n    public String toString() {\n      return "dog";\n    }')).toBe(4);
+  });
+
+  it.fails('evaluating a switch expression: the chosen case, as in a switch statement (#166)', () => {
+    const snapshots = runClean(program('int d = 2;\n    String s = switch (d) {\n      case 1 -> "Mon";\n      case 2 -> "Tue";\n      default -> "?";\n    };'));
+    expect(stepsAt(snapshots, 8)).toHaveLength(1);
+  });
+});
+
+describe('the return step', () => {
+  // As a debugger shows it, and PyTutor and pythontutor.com do: 'after break and return' above says otherwise until then.
+  it.fails('keeps the variables of the blocks around the return (#158)', () => {
+    const snapshots = runClean(`public class Main {
+  static int find(int[] xs, int target) {
+    for (int i = 0; i < xs.length; i++) {
+      int x = xs[i];
+      if (x == target) return i;
+    }
+    return -1;
+  }
+  public static void main(String[] args) {
+    System.out.println(find(new int[] {4, 7}, 7));
+  }
+}`);
+    const returning = snapshots.find(s => variable(s, 'return ↵') !== undefined)!;
+    expect(['i', 'x', 'return ↵'].map(name => variable(returning, name))).toEqual([1, 7, 1].map(value => ({ type: 'number', value })));
+  });
+});
+
 describe('the step where an exception starts shows the block it started in', () => {
   it('in a switch block', () => {
     const result = run(program('switch (1) {\n      case 1:\n        int[] tiny = new int[0];\n        tiny[0] = 5;\n    }'));
@@ -329,6 +373,18 @@ describe('library objects are drawn with their state', () => {
       { key: 'order', value: reverse },
       { key: 'base', value: variable(last, 'rev') },
     ]);
+  });
+});
+
+describe("a library object's card", () => {
+  it.fails('names no class for another: a list that refuses add() is no ArrayList (#158)', () => {
+    const last = runClean(program(`List<Integer> fixed = List.of(1, 2);
+    List<Integer> view = Collections.unmodifiableList(new ArrayList<>(fixed));
+    Set<Integer> set = Set.of(1);
+    Map<String, Integer> map = Map.of("z", 1);
+    Map.Entry<String, Integer> entry = Map.entry("k", 2);`)).at(-1)!;
+    const drawn = ['fixed', 'view', 'set', 'map', 'entry'].map(name => target(last, variable(last, name))!.label ?? '');
+    expect(drawn.filter(label => /ArrayList|LinkedHashSet|LinkedHashMap|MapEntry/.test(label))).toEqual([]);
   });
 });
 

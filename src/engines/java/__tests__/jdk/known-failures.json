@@ -1,10 +1,12 @@
 {
   "$comment": [
-    "Checks in jdk-differential.test.ts that fail today, each tied to the issue that should fix it (the roadmap #3, the bug hunt #102).",
+    "Checks in jdk-differential.test.ts that fail today, each tied to the issue that should fix it (the roadmap #3, the bug hunts #102 and #143).",
     "Listed checks run as it.fails(): the suite stays green, and turns red when a fix makes one pass. Delete the entry then.",
     "\"issues\": what the failure is waiting on, main issue first. \"reason\": the symptom, in a few words.",
     "See the details of any case with: npx tsx scripts/java-diff.ts <case id>"
   ],
-  "output": {},
+  "output": {
+    "extra/class-initialization-order": { "issues": [144], "reason": "a superclass isn't initialized before its subclass" }
+  },
   "invariants": {}
 }

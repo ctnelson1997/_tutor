@@ -9,16 +9,22 @@ let reply: WorkerMessage | Error = { type: 'result', snapshots: [] };
 /** When set, execute() waits for the test to answer it: (source) => a promise the test resolves. */
 let pending: ((source: string) => Promise<WorkerMessage>) | null = null;
 const executed: string[] = [];
+/** When set, each request for the engine waits here until the test lets it go: its code is still loading. */
+let loading: (() => void)[] | null = null;
 
 vi.mock('../../engines/registry', () => ({
-  getEngine: async () => ({
-    execute: async (source: string) => {
-      executed.push(source);
-      if (pending) return pending(source);
-      if (reply instanceof Error) throw reply;
-      return reply;
-    },
-  }),
+  getEngine: async () => {
+    const waiting = loading;
+    if (waiting) await new Promise<void>(resolve => waiting.push(resolve));
+    return {
+      execute: async (source: string) => {
+        executed.push(source);
+        if (pending) return pending(source);
+        if (reply instanceof Error) throw reply;
+        return reply;
+      },
+    };
+  },
 }));
 
 const { runCode } = await import('../executor');
@@ -32,6 +38,7 @@ describe('runCode', () => {
   beforeEach(() => {
     useStore.getState().reset();
     pending = null;
+    loading = null;
     executed.length = 0;
   });
 
@@ -99,6 +106,21 @@ describe('runCode', () => {
     await next;
     expect(executed).toEqual(['old', 'new']);
     expect(useStore.getState().snapshots).toHaveLength(1);
+  });
+
+  it.fails('never starts a run left behind while the engine was loading, whichever load ends first (#162)', async () => {
+    reply = { type: 'result', snapshots: [step(1)] };
+    loading = [];
+    const old = runCode('old');
+    useStore.getState().editCode('new');
+    const next = runCode('new');
+    expect(loading).toHaveLength(2);
+    loading[1]();
+    await next;
+    loading[0]();
+    await old;
+    expect(useStore.getState().snapshots).toHaveLength(1);
+    expect(executed).toEqual(['new']);
   });
 
   it('stores the steps of a run that finished', async () => {
