@@ -572,6 +572,204 @@ ${printOverloads('print')}
 }
 `;
 
+/** java.math (#118). */
+const JAVA_MATH = `
+${libraryEnum('RoundingMode', ['UP', 'DOWN', 'CEILING', 'FLOOR', 'HALF_UP', 'HALF_DOWN', 'HALF_EVEN', 'UNNECESSARY'], '  public static RoundingMode valueOf(int mode);')}
+public final class MathContext {
+  public static final MathContext UNLIMITED;
+  public static final MathContext DECIMAL32;
+  public static final MathContext DECIMAL64;
+  public static final MathContext DECIMAL128;
+  public MathContext(int precision) {}
+  public MathContext(int precision, RoundingMode mode) {}
+  public MathContext(String text) {}
+  public int getPrecision();
+  public RoundingMode getRoundingMode();
+}
+public class BigInteger extends Number implements Comparable<BigInteger> {
+  public static final BigInteger ZERO;
+  public static final BigInteger ONE;
+  public static final BigInteger TWO;
+  public static final BigInteger TEN;
+  public BigInteger(String text) {}
+  public BigInteger(String text, int radix) {}
+  public BigInteger(byte[] bytes) {}
+  public BigInteger(int signum, byte[] magnitude) {}
+  public BigInteger(int bits, java.util.Random random) {}
+  public static BigInteger valueOf(long value);
+${['add', 'subtract', 'multiply', 'divide', 'remainder', 'mod', 'gcd', 'modInverse', 'min', 'max', 'and', 'or', 'xor', 'andNot'].map(m => `  public BigInteger ${m}(BigInteger value);`).join('\n')}
+${['abs', 'negate', 'not', 'sqrt', 'nextProbablePrime'].map(m => `  public BigInteger ${m}();`).join('\n')}
+${['pow', 'shiftLeft', 'shiftRight', 'setBit', 'clearBit', 'flipBit'].map(m => `  public BigInteger ${m}(int n);`).join('\n')}
+${['signum', 'bitLength', 'bitCount', 'getLowestSetBit', 'intValueExact'].map(m => `  public int ${m}();`).join('\n')}
+  public BigInteger[] divideAndRemainder(BigInteger value);
+  public BigInteger[] sqrtAndRemainder();
+  public BigInteger modPow(BigInteger exponent, BigInteger modulus);
+  public boolean testBit(int n);
+  public boolean isProbablePrime(int certainty);
+  public byte[] toByteArray();
+  public String toString();
+  public String toString(int radix);
+  public long longValueExact();
+  public short shortValueExact();
+  public byte byteValueExact();
+  public int intValue();
+  public long longValue();
+  public double doubleValue();
+  public float floatValue();
+  public int compareTo(BigInteger value);
+}
+public class BigDecimal extends Number implements Comparable<BigDecimal> {
+  public static final BigDecimal ZERO;
+  public static final BigDecimal ONE;
+  public static final BigDecimal TWO;
+  public static final BigDecimal TEN;
+${['UP', 'DOWN', 'CEILING', 'FLOOR', 'HALF_UP', 'HALF_DOWN', 'HALF_EVEN', 'UNNECESSARY'].map((m, i) => `  public static final int ROUND_${m} = ${i};`).join('\n')}
+${['String text', 'char[] text', 'double value', 'int value', 'long value', 'BigInteger value'].flatMap(p => [`  public BigDecimal(${p}) {}`, `  public BigDecimal(${p}, MathContext mc) {}`]).join('\n')}
+  public BigDecimal(BigInteger unscaled, int scale) {}
+  public BigDecimal(BigInteger unscaled, int scale, MathContext mc) {}
+  public static BigDecimal valueOf(long value);
+  public static BigDecimal valueOf(long unscaled, int scale);
+  public static BigDecimal valueOf(double value);
+${['add', 'subtract', 'multiply', 'divide', 'remainder', 'divideToIntegralValue'].flatMap(m => [`  public BigDecimal ${m}(BigDecimal value);`, `  public BigDecimal ${m}(BigDecimal value, MathContext mc);`]).join('\n')}
+  public BigDecimal divide(BigDecimal value, RoundingMode mode);
+  public BigDecimal divide(BigDecimal value, int scale, RoundingMode mode);
+  public BigDecimal divide(BigDecimal value, int mode);
+  public BigDecimal divide(BigDecimal value, int scale, int mode);
+  public BigDecimal[] divideAndRemainder(BigDecimal value);
+  public BigDecimal[] divideAndRemainder(BigDecimal value, MathContext mc);
+  public BigDecimal pow(int n);
+  public BigDecimal pow(int n, MathContext mc);
+  public BigDecimal sqrt(MathContext mc);
+${['abs', 'negate', 'plus'].flatMap(m => [`  public BigDecimal ${m}();`, `  public BigDecimal ${m}(MathContext mc);`]).join('\n')}
+  public BigDecimal round(MathContext mc);
+  public int signum();
+  public int scale();
+  public int precision();
+  public BigInteger unscaledValue();
+  public BigDecimal setScale(int scale);
+  public BigDecimal setScale(int scale, RoundingMode mode);
+  public BigDecimal setScale(int scale, int mode);
+  public BigDecimal movePointLeft(int n);
+  public BigDecimal movePointRight(int n);
+  public BigDecimal scaleByPowerOfTen(int n);
+  public BigDecimal stripTrailingZeros();
+  public BigDecimal min(BigDecimal value);
+  public BigDecimal max(BigDecimal value);
+  public BigDecimal ulp();
+  public String toString();
+  public String toPlainString();
+  public String toEngineeringString();
+  public BigInteger toBigInteger();
+  public BigInteger toBigIntegerExact();
+  public int intValueExact();
+  public long longValueExact();
+  public short shortValueExact();
+  public byte byteValueExact();
+  public int intValue();
+  public long longValue();
+  public double doubleValue();
+  public float floatValue();
+  public int compareTo(BigDecimal value);
+}
+`;
+
+/** java.text's number formats (#118). */
+const JAVA_TEXT = `
+public abstract class NumberFormat {
+${['getInstance', 'getNumberInstance', 'getIntegerInstance', 'getPercentInstance', 'getCurrencyInstance'].flatMap(m => [`  public static NumberFormat ${m}();`, `  public static NumberFormat ${m}(java.util.Locale locale);`]).join('\n')}
+  public final String format(Object number);
+  public String format(double number);
+  public String format(long number);
+  public Number parse(String text) throws ParseException;
+${['MinimumFractionDigits', 'MaximumFractionDigits', 'MinimumIntegerDigits', 'MaximumIntegerDigits'].flatMap(m => [`  public int get${m}();`, `  public void set${m}(int n);`]).join('\n')}
+  public boolean isGroupingUsed();
+  public void setGroupingUsed(boolean used);
+  public void setParseIntegerOnly(boolean only);
+  public java.math.RoundingMode getRoundingMode();
+  public void setRoundingMode(java.math.RoundingMode mode);
+}
+public class DecimalFormat extends NumberFormat {
+  public DecimalFormat() {}
+  public DecimalFormat(String pattern) {}
+  public String toPattern();
+  public void applyPattern(String pattern);
+  public int getGroupingSize();
+  public void setGroupingSize(int n);
+  public void setDecimalSeparatorAlwaysShown(boolean shown);
+  public void setPositivePrefix(String s);
+  public void setPositiveSuffix(String s);
+  public void setNegativePrefix(String s);
+  public void setNegativeSuffix(String s);
+}
+`;
+
+const JAVA_CONCURRENT = `
+public interface Callable<V> { V call() throws Exception; }
+`;
+
+/** java.util.concurrent.atomic (#118). */
+const JAVA_ATOMIC = `
+${([['AtomicInteger', 'int', 'Int'], ['AtomicLong', 'long', 'Long']] as const).map(([name, type, prefix]) => `public class ${name} extends Number {
+  public ${name}() {}
+  public ${name}(${type} value) {}
+${atomicMethods(type)}
+${['incrementAndGet', 'decrementAndGet', 'getAndIncrement', 'getAndDecrement'].map(m => `  public final ${type} ${m}();`).join('\n')}
+${['addAndGet', 'getAndAdd'].map(m => `  public final ${type} ${m}(${type} delta);`).join('\n')}
+${['updateAndGet', 'getAndUpdate'].map(m => `  public final ${type} ${m}(java.util.function.${prefix}UnaryOperator f);`).join('\n')}
+${['accumulateAndGet', 'getAndAccumulate'].map(m => `  public final ${type} ${m}(${type} x, java.util.function.${prefix}BinaryOperator f);`).join('\n')}
+  public int intValue();
+  public long longValue();
+  public double doubleValue();
+  public float floatValue();
+}`).join('\n')}
+public class AtomicBoolean {
+  public AtomicBoolean() {}
+  public AtomicBoolean(boolean value) {}
+${atomicMethods('boolean')}
+}
+public class AtomicReference<V> {
+  public AtomicReference() {}
+  public AtomicReference(V value) {}
+${atomicMethods('V')}
+  public final V updateAndGet(java.util.function.UnaryOperator<V> f);
+  public final V getAndUpdate(java.util.function.UnaryOperator<V> f);
+  public final V accumulateAndGet(V x, java.util.function.BinaryOperator<V> f);
+  public final V getAndAccumulate(V x, java.util.function.BinaryOperator<V> f);
+}
+public class LongAdder extends Number {
+  public LongAdder() {}
+  public void add(long x);
+  public void increment();
+  public void decrement();
+  public long sum();
+  public void reset();
+  public long sumThenReset();
+  public int intValue();
+  public long longValue();
+  public double doubleValue();
+  public float floatValue();
+}
+`;
+
+/** An enum of the library's: its constants, values() and valueOf(), which registry.ts gives every one, and its own members. */
+function libraryEnum(name: string, constants: readonly string[], members = ''): string {
+  return `public enum ${name} {
+  ${constants.join(', ')};
+  public static ${name}[] values();
+  public static ${name} valueOf(String name);
+${members}
+}`;
+}
+
+function atomicMethods(type: string): string {
+  return `  public final ${type} get();
+  public final void set(${type} value);
+  public final void lazySet(${type} value);
+  public final ${type} getAndSet(${type} value);
+  public final boolean compareAndSet(${type} expected, ${type} value);
+  public final ${type} compareAndExchange(${type} expected, ${type} value);`;
+}
+
 const JAVA_NIO_CHARSET = `
 public abstract class Charset implements Comparable<Charset> {
   public static Charset defaultCharset();
@@ -1537,6 +1735,7 @@ function exceptions(pkg: string): string {
       const ctors = exceptionConstructors(pkg, name).join('\n');
       const methods = name === 'PatternSyntaxException'
         ? `\n  public String getDescription();\n  public int getIndex();\n  public String getPattern();`
+        : name === 'ParseException' ? '\n  public int getErrorOffset();'
         : name !== 'Throwable' ? '' : `
   public String getMessage();
   public String getLocalizedMessage();
@@ -1561,6 +1760,10 @@ export function libraryStubs(): { packageName: string; source: string }[] {
     { packageName: 'java.util', source: JAVA_UTIL + exceptions('java.util') },
     { packageName: 'java.util.function', source: JAVA_UTIL_FUNCTION },
     { packageName: 'java.util.stream', source: JAVA_UTIL_STREAM },
+    { packageName: 'java.math', source: JAVA_MATH },
+    { packageName: 'java.text', source: JAVA_TEXT + exceptions('java.text') },
+    { packageName: 'java.util.concurrent', source: JAVA_CONCURRENT },
+    { packageName: 'java.util.concurrent.atomic', source: JAVA_ATOMIC },
     { packageName: 'java.nio.charset', source: JAVA_NIO_CHARSET + exceptions('java.nio.charset') },
     { packageName: 'java.util.regex', source: exceptions('java.util.regex') },
   ];

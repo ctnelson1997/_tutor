@@ -50,6 +50,14 @@ const POOLS: Record<string, readonly (string | number)[]> = {
   List: ['ArrayList', 'LinkedList', 'Vector'],
   Map: ['HashMap', 'TreeMap', 'LinkedHashMap', 'Hashtable'],
   Deque: ['ArrayDeque', 'LinkedList'],
+  big: ['BigInteger.ZERO', 'BigInteger.ONE', 'BigInteger.TEN', 'new BigInteger("123456789012345678901234567890")', 'BigInteger.valueOf({int})', 'BigInteger.valueOf({long})', 'BigInteger.TWO.pow({tens})', 'new BigInteger("-98765432109876543210")', 'BigInteger.valueOf({small})', 'BigInteger.valueOf(-{small})'],
+  dec: ['new BigDecimal("{digits}")', 'new BigDecimal("-{digits}")', 'new BigDecimal("{digits}")', 'new BigDecimal("{digits}E{exp}")', 'BigDecimal.valueOf({double})', 'BigDecimal.valueOf({small})', 'BigDecimal.ZERO', 'new BigDecimal("0.00")', 'BigDecimal.TEN', 'new BigDecimal(0.1)', 'BigDecimal.valueOf({int}, {near})'],
+  digits: ['0', '1', '2', '3', '7', '0.1', '0.5', '1.5', '2.50', '9.99', '99.995', '100', '1000.00', '0.000001', '0.00000012', '123.456', '19.99', '3.14159265358979', '12345678901234567890.123', '0.3333', '8', '1.10', '250', '0.125'],
+  exp: ['-10', '-3', '0', '1', '3', '12', '-7'],
+  mode: ['RoundingMode.UP', 'RoundingMode.DOWN', 'RoundingMode.CEILING', 'RoundingMode.FLOOR', 'RoundingMode.HALF_UP', 'RoundingMode.HALF_DOWN', 'RoundingMode.HALF_EVEN', 'RoundingMode.HALF_UP'],
+  mc: ['MathContext.DECIMAL32', 'MathContext.DECIMAL64', 'new MathContext({few})', 'new MathContext({few}, {mode})', 'MathContext.DECIMAL128', 'new MathContext(1, {mode})'],
+  few: [1, 2, 3, 4, 5, 8, 12],
+  pattern: ['0.00', '#.##', '#,##0.00', '0', '#', '000.0', '$#,##0.00', '0.0%', '#%', '0.###E0', '##0.##E0', '00.##E00', '0.00;(0.00)', '#,###', '.00', '0.0000', '#,##0.###', "'n'0.0", '0.00E0', '#0.0#', '##,##0', '#.#####', '0E0', '###0.0E0', '#.##E0'],
   day: ['Day.MON', 'Day.TUE', 'Day.WED', 'Day.THU', 'Day.FRI', 'Day.SAT', 'Day.SUN'],
 
   order: ['', 'Collections.reverseOrder()', '(a, b) -> a % 5 - b % 5'],
@@ -167,6 +175,41 @@ const KINDS: Record<string, Kind> = {
       'byte[] b = new byte[{small}]; r.nextBytes(b); System.out.println(Arrays.toString(b));', 'System.out.println(r.nextGaussian() + " " + r.nextBoolean() + r.nextFloat());', 'r.setSeed({long});',
     ],
   },
+  bigint: {
+    expressions: [
+      ...['add', 'subtract', 'multiply', 'divide', 'remainder', 'mod', 'gcd', 'modInverse', 'min', 'max', 'and', 'or', 'xor', 'andNot', 'compareTo', 'equals'].map(m => `{big}.${m}({big})`),
+      '{big}.pow({small})', '{big}.negate() + " " + {big}.abs() + " " + {big}.signum()', '{big}.shiftLeft({tens}) + " " + {big}.shiftRight({tens})', '{big}.shiftLeft(-{small})', '{big}.toString({radix})', '{big}.hashCode()', '{big}.bitLength() + " " + {big}.bitCount() + " " + {big}.getLowestSetBit()',
+      '{big}.sqrt()', '{big}.modPow({big}, {big})', '{big}.testBit({tens})', '{big}.setBit({tens}) + " " + {big}.clearBit({tens}) + " " + {big}.flipBit({tens})', '{big}.intValue() + " " + {big}.longValue() + " " + {big}.doubleValue() + " " + {big}.floatValue() + " " + {big}.byteValue()', '{big}.intValueExact()', '{big}.longValueExact()',
+      'Arrays.toString({big}.divideAndRemainder({big}))', 'Arrays.toString({big}.toByteArray())', 'new BigInteger({big}.toByteArray())', '{big}.not()', 'new BigInteger({number})', 'new BigInteger({number}, {radix})', '{big}.isProbablePrime(20)', '{big}.nextProbablePrime()', 'new BigInteger({tens}, new Random({small}))', 'String.format("%{flags}{width}d|%x", {big}, {big})',
+    ],
+  },
+  bigdec: {
+    expressions: [
+      ...['add', 'subtract', 'multiply', 'divide', 'remainder', 'divideToIntegralValue', 'min', 'max', 'compareTo', 'equals'].map(m => `{dec}.${m}({dec})`),
+      ...['add', 'subtract', 'multiply', 'divide', 'divide'].map(m => `{dec}.${m}({dec}, {mc})`),
+      '{dec}.divide({dec}, {small}, {mode})', '{dec}.divide({dec}, {mode})', '{dec}.setScale({near}, {mode})', '{dec}.setScale({small})', '{dec}.setScale(-{near}, {mode})', '{dec}.round({mc})', '{dec}.negate() + " " + {dec}.abs() + " " + {dec}.signum()', '{dec}.scale() + " " + {dec}.precision() + " " + {dec}.unscaledValue()',
+      '{dec}.pow({small})', '{dec}.pow({small}, {mc})', '{dec}.pow(-{near}, {mc})', '{dec}.sqrt({mc})', '{dec}.sqrt({mc})', '{dec}.stripTrailingZeros()', '{dec}.toPlainString() + " " + {dec}.toEngineeringString()', '{dec}.movePointLeft({near}) + " " + {dec}.movePointRight({small}) + " " + {dec}.scaleByPowerOfTen({small})', '{dec}.hashCode()',
+      '{dec}.intValue() + " " + {dec}.longValue() + " " + {dec}.doubleValue() + " " + {dec}.floatValue()', '{dec}.intValueExact()', '{dec}.toBigInteger()', '{dec}.toBigIntegerExact()', 'new BigDecimal({number})', 'new BigDecimal({double})', 'new BigDecimal({double}, {mc})', 'BigDecimal.valueOf({float})', '{dec}.ulp()', '{dec}.plus({mc})', 'new BigDecimal({big}, {near})',
+      'String.format("%{flags}{width}{precision}f", {dec})', 'String.format("%{flags}{width}{precision}e", {dec})', 'String.format("%{flags}{width}{precision}g", {dec})', 'String.format("%s", {dec})', 'Arrays.toString({dec}.divideAndRemainder({dec}))',
+    ],
+  },
+  numfmt: {
+    setup: 'DecimalFormat f = new DecimalFormat("{pattern}"); NumberFormat n = NumberFormat.getInstance(Locale.US);',
+    state: 'f.toPattern()',
+    statements: [
+      ...['double', 'double', 'long', 'int', 'dec', 'big'].map(v => `System.out.println(f.format({${v}}) + " " + n.format({${v}}));`),
+      'f.applyPattern("{pattern}");', 'f.applyPattern("{pattern}");', 'f.applyPattern("{pattern}"); System.out.println(f.format({double} / 3));', 'f.setRoundingMode({mode});', 'n.setRoundingMode({mode});', 'n.setMaximumFractionDigits({small});', 'n.setMinimumFractionDigits({near});', 'f.setMaximumFractionDigits({small});', 'f.setMinimumIntegerDigits({near});',
+      'n.setGroupingUsed({near} > 1);', 'System.out.println(NumberFormat.getCurrencyInstance(Locale.US).format({double}) + " " + NumberFormat.getPercentInstance(Locale.US).format({double}) + " " + NumberFormat.getIntegerInstance(Locale.US).format({double}));', 'System.out.println(n.parse({number}));', 'System.out.println(f.parse(f.format({int})));',
+    ],
+  },
+  atomic: {
+    setup: 'AtomicInteger i = new AtomicInteger({small}); AtomicLong l = new AtomicLong({long}); AtomicReference<String> r = new AtomicReference<>("a"); AtomicBoolean b = new AtomicBoolean();',
+    state: 'i + " " + l + " " + r + " " + b',
+    statements: [
+      'System.out.println(i.incrementAndGet() + " " + l.getAndIncrement());', 'System.out.println(i.getAndAdd({int}) + " " + l.addAndGet({long}));', 'System.out.println(i.compareAndSet({small}, {small}) + " " + b.compareAndSet(false, true));', 'System.out.println(i.updateAndGet(x -> x * 2) + " " + l.getAndUpdate(x -> x - 3));', 'System.out.println(i.accumulateAndGet({small}, Math::max));',
+      'i.set({small});', 'System.out.println(i.getAndSet({small}) + " " + b.getAndSet({near} > 1));', 'System.out.println(r.updateAndGet(s -> s.length() > 5 ? "" : s + "b"));', 'System.out.println(i.doubleValue() + " " + l.intValue());', 'l.decrementAndGet();',
+    ],
+  },
   tree: {
     setup: 'TreeMap<Integer, String> m = new TreeMap<>({order}); TreeSet<Integer> t = new TreeSet<>(); NavigableMap<Integer, String> mv = m.descendingMap(), mh = m.headMap(40, true); NavigableSet<Integer> tv = t.tailSet(30, true), td = tv.descendingSet();',
     state: 'm + " " + t + " " + mv + mh + tv + td',
@@ -226,7 +269,7 @@ function program(kind: string): Program {
   const { members, setup, state: shown, statements, expressions } = KINDS[kind];
   const filled = Array.from({ length: STATEMENTS }, () => (statements ? fill(pick(statements)) : `System.out.println(${fill(pick(expressions!))});`));
   const lines = filled.map((s, i) => `    System.out.print("#${i} "); try { ${s} } catch (Exception e) { System.out.println(e); } ${shown ? `System.out.print(${shown}); ` : ''}System.out.println("~");`);
-  return { kind, statements: filled, source: `import java.util.*;\nimport java.util.stream.*;\n\npublic class Main {\n${members ? `  ${members}\n` : ''}  public static void main(String[] args) {\n    ${fill(setup ?? '')}\n${lines.join('\n')}\n  }\n}\n` };
+  return { kind, statements: filled, source: `import java.math.*;\nimport java.text.*;\nimport java.util.*;\nimport java.util.concurrent.atomic.*;\nimport java.util.stream.*;\n\npublic class Main {\n${members ? `  ${members}\n` : ''}  public static void main(String[] args) {\n    ${fill(setup ?? '')}\n${lines.join('\n')}\n  }\n}\n` };
 }
 
 function outputs(stdout: string): Map<number, string> {

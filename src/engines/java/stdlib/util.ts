@@ -223,7 +223,7 @@ export function compareValues(a: JavaValue, b: JavaValue, ctx: StdlibContext): n
     const library = isBuiltinObject(obj);
     const defined = library ? definedClass(a.className)?.compare : undefined;
     if (defined) {
-      if (b.kind === 'null') throw new StdlibError('NullPointerException');
+      if (b.kind === 'null') throw new StdlibError(`NullPointerException${definedClass(a.className)?.nullCompared ? `: ${definedClass(a.className)!.nullCompared}` : ''}`);
       const same = objectOfClass(b, a.className, ctx);
       if (!same) throw new StdlibError(`ClassCastException: ${classCastMessage(ctx.className?.(b) ?? 'java.lang.Object', false, qualifiedLibraryName(a.className))}`);
       return defined(obj as JavaObject, same, ctx);

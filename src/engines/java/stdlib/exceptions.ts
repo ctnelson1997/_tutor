@@ -10,11 +10,13 @@
 
 import {
   type JavaValue,
+  type JavaObject,
   type JavaHeapEntry,
   type ThrowableState,
   isJavaObject,
   javaValueToString,
   javaString,
+  javaInt,
   javaNull,
 } from '../types';
 import type { StdlibContext } from './context';
@@ -80,6 +82,7 @@ export const EXCEPTION_SUPER: Record<string, string> = {
   EOFException: 'IOException',
   UncheckedIOException: 'RuntimeException',
   UnsupportedEncodingException: 'IOException',
+  ParseException: 'Exception',
   UnsupportedCharsetException: 'IllegalArgumentException',
 };
 
@@ -110,6 +113,7 @@ const EXCEPTION_PACKAGE: Record<string, string> = {
   EOFException: 'java.io',
   UncheckedIOException: 'java.io',
   UnsupportedEncodingException: 'java.io',
+  ParseException: 'java.text',
   UnsupportedCharsetException: 'java.nio.charset',
   PatternSyntaxException: 'java.util.regex',
 };
@@ -165,6 +169,8 @@ export function throwableFromArgs(args: JavaValue[], ctx: StdlibContext, causeCo
       state.cause = args[0];
       state.causeSet = true;
     }
+  } else if (className === 'ParseException' && args.length === 2) {
+    state.message = message(args[0]);
   } else if (args.length >= 2) {
     state.message = message(args[0]);
     state.cause = args[1];
@@ -185,7 +191,10 @@ export function throwableFromArgs(args: JavaValue[], ctx: StdlibContext, causeCo
 export function newException(className: string, args: JavaValue[], ctx: StdlibContext, causeConstructor?: boolean): JavaValue {
   const heapId = ctx.allocObject(className, new Map());
   const obj = ctx.heap.get(heapId);
-  if (obj && isJavaObject(obj)) obj.throwable = throwableFromArgs(args, ctx, causeConstructor, className);
+  if (obj && isJavaObject(obj)) {
+    obj.throwable = throwableFromArgs(args, ctx, causeConstructor, className);
+    if (className === 'ParseException' && args.length === 2) obj.fields.set('__errorOffset__', args[1]);
+  }
   return { kind: 'objectRef', heapId, className };
 }
 
@@ -231,6 +240,8 @@ export function exceptionMethod(ref: JavaValue, method: string, ctx: StdlibConte
       const obj = ref.kind === 'objectRef' ? ctx.heap.get(ref.heapId) : undefined;
       return (obj && isJavaObject(obj) && obj.fields.get(`__${method.slice(3).toLowerCase()}__`)) || undefined;
     }
+    // Where a ParseException's text went wrong (#118); the library's own are all at its start.
+    case 'getErrorOffset': return (ref.kind === 'objectRef' && (ctx.heap.get(ref.heapId) as JavaObject).fields.get('__errorOffset__')) || javaInt(0);
     case 'getClass':
       // Minimal: a stand-in object whose getName()/toString the interpreter can stringify.
       return ref;

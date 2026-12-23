@@ -155,10 +155,10 @@ Map<Integer, Integer> m = new HashMap<>(); m.put(1, 5); int v = m.get(1); System
 Stack<Integer> s = new Stack<>(); s.push(1); s.push(2); System.out.println(s + " " + s.peek() + s.pop() + s.isEmpty() + s.empty() + s.size() + s.search(1) + s.get(0));
 Queue<String> q = new LinkedList<>(); q.add("a"); q.offer("b"); System.out.println(q.peek() + q.poll() + q.remove() + q.poll() + q.size());
 Set<String> a = new HashSet<>(Set.of("x", "y")); Set<String> b = new HashSet<>(Set.of("y", "z")); Set<String> u = new TreeSet<>(a); u.addAll(b); a.retainAll(b); System.out.println(u + " " + a + b.containsAll(a));
-[#118] BigInteger b = BigInteger.ONE; for (int i = 1; i <= 25; i++) b = b.multiply(BigInteger.valueOf(i)); System.out.println(b); ## ## import java.math.*;
-[#118] BigDecimal b = new BigDecimal("1.10"); System.out.println(b.add(new BigDecimal("2.2")).setScale(1, RoundingMode.HALF_UP)); ## ## import java.math.*;
+BigInteger b = BigInteger.ONE; for (int i = 1; i <= 25; i++) b = b.multiply(BigInteger.valueOf(i)); System.out.println(b); ## ## import java.math.*;
+BigDecimal b = new BigDecimal("1.10"); System.out.println(b.add(new BigDecimal("2.2")).setScale(1, RoundingMode.HALF_UP)); ## ## import java.math.*;
 [#118] System.out.println(LocalDate.of(2024, 2, 28).plusDays(2)); ## ## import java.time.*;
-[#118] AtomicInteger c = new AtomicInteger(); List.of(1, 2).forEach(x -> c.addAndGet(x)); System.out.println(c.get()); ## ## import java.util.concurrent.atomic.*;
+AtomicInteger c = new AtomicInteger(); List.of(1, 2).forEach(x -> c.addAndGet(x)); System.out.println(c.get()); ## ## import java.util.concurrent.atomic.*;
 [#118] ExecutorService ex = Executors.newFixedThreadPool(2); System.out.println(ex.submit(() -> 5).get()); ex.shutdown(); ## ## import java.util.concurrent.*;
 [#118] Pattern p = Pattern.compile("(\\w)(\\d)"); Matcher m = p.matcher("a1 b2"); while (m.find()) System.out.println(m.group(1) + m.start()); ## ## import java.util.regex.*;
 StringWriter w = new StringWriter(); new PrintWriter(w).printf("%d", 5); System.out.println(w); ## ## import java.io.*;
@@ -284,7 +284,7 @@ long x = Math.round(2.5);
 int x = 1;;
 ; ; ;
 { { } }
-[#118] DecimalFormat df = new DecimalFormat("0.00"); System.out.println(df.format(1234.5)); ## ## import java.text.*;
+DecimalFormat df = new DecimalFormat("0.00"); System.out.println(df.format(1234.5)); ## ## import java.text.*;
 int back = 0; long last = System.nanoTime(); for (int i = 0; i < 200; i++) { long now = System.nanoTime(); if (now < last) back++; last = now; } System.out.println(back);
 System.out.println("aaa".replaceAll("b", "$1") + " " + "aba".replaceFirst("c", "$"));
 try { new TreeMap<String, Integer>().put(null, 2); } catch (NullPointerException e) { System.out.println(e.getMessage()); }

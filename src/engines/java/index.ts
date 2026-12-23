@@ -18,8 +18,8 @@ export const javaEngine: LanguageEngine = {
 }`,
   analyzeCode,
   stdin: {
-    reader: 'Scanner',
-    placeholder: 'Type input here — each nextInt()/next()/nextLine() reads from this, like typing into a terminal.',
+    reader: 'Scanner or BufferedReader',
+    placeholder: 'Type input here — each nextInt()/next()/nextLine()/readLine() reads from this, like typing into a terminal.',
   },
   heapTypeConfig: {
     array: { label: 'Array', variant: 'info' },
@@ -28,5 +28,7 @@ export const javaEngine: LanguageEngine = {
     list: { label: 'List', variant: 'info' },
     set: { label: 'Set', variant: 'info' },
     map: { label: 'Map', variant: 'info' },
+    // A BigInteger, a LocalDate: its text says it all.
+    value: { label: '', variant: 'secondary', empty: null },
   },
 };

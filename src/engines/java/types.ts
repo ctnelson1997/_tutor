@@ -324,7 +324,7 @@ export function javaValueToBoolean(val: JavaValue): boolean {
  */
 export function identityHash(heapId: string): string {
   // A positive 31-bit value, as Java's is, with eight hex digits.
-  return (((Math.imul(Number(heapId) + 1, 0x9e3779b1) >>> 1) | 0x10000000) >>> 0).toString(16);
+  return (((Math.imul((Number(heapId) || heapId.length) + 1, 0x9e3779b1) >>> 1) | 0x10000000) >>> 0).toString(16);
 }
 
 const JAVA_LANG = new Set(['Object', 'String', 'Integer', 'Long', 'Short', 'Byte', 'Double', 'Float', 'Character', 'Boolean', 'Number', 'StringBuilder', 'StringBuffer', 'CharSequence', 'Comparable', 'Iterable']);

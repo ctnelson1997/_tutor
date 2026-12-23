@@ -27,9 +27,9 @@ import { newStringBuilder, stringBuilderMethod } from './strings';
 import { charArrayText } from './util';
 
 /** System.out, System.err and System.in: heap objects there from the start, drawn where a variable refers to one. */
-export const SYSTEM_OUT_ID = '-3';
-export const SYSTEM_ERR_ID = '-2';
-export const SYSTEM_IN_ID = '-1';
+export const SYSTEM_OUT_ID = 'out';
+export const SYSTEM_ERR_ID = 'err';
+export const SYSTEM_IN_ID = 'in';
 
 export function addStandardStreams(ctx: StdlibContext): void {
   const add = (id: string, className: string, native: unknown) => ctx.heap.set(id, { className, fields: new Map(), builtin: true, native });

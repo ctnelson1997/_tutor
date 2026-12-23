@@ -145,6 +145,9 @@ export function serializeObject(id: string, entry: JavaObject, heap: Heap): Heap
   }
   const defined = definedClass(cls), draw = defined?.draw;
   const label = defined?.label?.(entry) ?? cls;
+  // System.out is its name.
+  if (defined?.label && !draw && label !== cls) return { id, objectType: 'value', label, properties: [] };
+  if (defined?.value) return { id, objectType: 'value', label: `${cls} ${defined.text!(entry, { heap })}`, properties: [] };
   if (draw) return { id, objectType: 'object', label, properties: draw(entry).map(([key, v]) => ({ key, value: javaToRuntime(v, heap) })) };
   if (cls === 'StringBuilder' || cls === 'StringBuffer') {
     return { id, objectType: 'object', label: cls, properties: [{ key: 'value', value: javaToRuntime(entry.fields.get('value') ?? javaNull(), heap) }] };
@@ -282,7 +285,7 @@ export class HeapDrawing {
       return this.rewritten(last, written);
     }
     // In creation order: the heap holds its objects so (ids count up, and none is removed); walking it beats sorting once a step shows a good part of it.
-    const order = ids.size * 8 < this.heap.size ? [...ids].sort((a, b) => Number(a) - Number(b)) : [...this.heap.keys()].filter(id => ids.has(id));
+    const order = ids.size * 8 < this.heap.size ? [...ids].sort((a, b) => (Number(a) || 0) - (Number(b) || 0)) : [...this.heap.keys()].filter(id => ids.has(id));
     const objects = order.map(id => this.drawnNow.get(id) ?? this.draw(id, this.heap.get(id)!));
     this.drawnNow.clear();
     this.last = { version, roots, ids, objects };

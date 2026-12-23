@@ -102,6 +102,32 @@ describe('state JavaTutor keeps but Java hides (#75)', () => {
   });
 });
 
+describe('numbers as objects (#118)', () => {
+  it('draw a BigInteger, a BigDecimal and a MathContext as their text', () => {
+    const { last } = run(`java.math.BigInteger n = java.math.BigInteger.TWO.pow(70);
+    java.math.BigDecimal d = new java.math.BigDecimal("2.50");
+    java.math.MathContext mc = java.math.MathContext.DECIMAL32;
+    java.math.RoundingMode up = java.math.RoundingMode.UP;`);
+    expect(['n', 'd', 'mc'].map(v => { const h = drawn(last, v); return [h.objectType, h.label, h.properties]; })).toEqual([
+      ['value', 'BigInteger 1180591620717411303424', []], ['value', 'BigDecimal 2.50', []], ['value', 'MathContext precision=7 roundingMode=HALF_EVEN', []],
+    ]);
+    expect(drawn(last, 'up').label).toBe('RoundingMode.UP');
+  });
+
+  it('draw a DecimalFormat with its pattern and an AtomicInteger with its value', () => {
+    const { last } = run(`java.text.DecimalFormat f = new java.text.DecimalFormat("$0.00");
+    java.util.concurrent.atomic.AtomicInteger i = new java.util.concurrent.atomic.AtomicInteger(3);
+    i.incrementAndGet();`);
+    expect(drawn(last, 'f').properties.map(p => (p.value as { value: unknown }).value)).toEqual(['$#0.00', 'HALF_EVEN']);
+    expect(drawn(last, 'i').properties).toEqual([{ key: 'value', value: { type: 'number', value: 4 } }]);
+  });
+
+  it('read a constant as the same object each time', () => {
+    const { last } = run('System.out.println((java.math.BigInteger.TEN == java.math.BigInteger.TEN) + " " + (java.math.RoundingMode.valueOf("UP") == java.math.RoundingMode.UP));');
+    expect(last.stdout).toEqual(['true true']);
+  });
+});
+
 describe('the stubs and the stdlib', () => {
   // JDK methods without a stub whose name is a `case` of the stdlib, for another class: each stops as unsupported.
   const NOT_IMPLEMENTED: Record<string, string> = {
@@ -125,6 +151,8 @@ describe('the stubs and the stdlib', () => {
     'java.io.PrintStream': 'writeBytes',
     'java.nio.charset.Charset': 'contains decode',
     'java.util.Map$Entry': 'copyOf',
+    'java.util.IllegalFormatPrecisionException': 'getPrecision',
+    'java.math.RoundingMode': 'describeConstable',
     'java.util.Arrays': 'compareUnsigned',
     'java.util.StringTokenizer': 'asIterator',
     'java.util.Objects': 'deepEquals',

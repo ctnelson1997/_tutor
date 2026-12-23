@@ -9,7 +9,7 @@
  */
 
 import type { JavaObject, JavaObjectRef, JavaValue } from '../types';
-import type { StdlibContext } from './context';
+import { type StdlibContext, StdlibError } from './context';
 
 /** What printing needs of the context: `stringify`, where the program's own toString() may run. */
 export type TextContext = Pick<StdlibContext, 'heap'> & Partial<StdlibContext>;
@@ -31,6 +31,10 @@ export interface LibraryClass {
   hash?(obj: JavaObject, ctx: StdlibContext): number;
   /** compareTo(), for a class that is Comparable. */
   compare?(a: JavaObject, b: JavaObject, ctx: StdlibContext): number;
+  /** A value rather than a container (a BigInteger): its card is its text, `BigInteger 42`. */
+  value?: boolean;
+  /** compareTo(null)'s message. */
+  nullCompared?: string;
   /** What its card is called; the class's name unless given. */
   label?(obj: JavaObject): string;
   /** What a step draws; the object's fields unless given. */
@@ -44,6 +48,11 @@ const classes = new Map<string, LibraryClass>();
 
 export function defineClass(name: string, definition: LibraryClass): void {
   classes.set(name, definition);
+}
+
+/** A static method by its name (`valueOf` is also Object.prototype's). */
+export function staticOf(cls: LibraryClass, method: string): ((args: JavaValue[], ctx: StdlibContext) => JavaValue) | undefined {
+  return cls.statics && Object.hasOwn(cls.statics, method) ? cls.statics[method] : undefined;
 }
 
 export function definedClass(name: string): LibraryClass | undefined {
@@ -89,6 +98,19 @@ export function defineEnum(name: string, constants: readonly string[], definitio
     ...definition,
     supertypes: ['Enum', 'Comparable', 'Serializable', ...(definition.supertypes ?? [])],
     constants: { ...Object.fromEntries(constants.map((c, i) => [c, constant(i)])), ...definition.constants },
+    statics: {
+      ...definition.statics,
+      values: (_args, ctx) => ({ kind: 'arrayRef', heapId: ctx.allocArray(name, enumValues(name, ctx)!) }),
+      valueOf(args: JavaValue[], ctx: StdlibContext): JavaValue {
+        const [asked] = args;
+        const own = asked.kind === 'string' || asked.kind === 'null' ? undefined : (staticOf(definition, 'valueOf')?.(args, ctx));
+        if (own) return own;
+        if (asked.kind !== 'string') throw new StdlibError('NullPointerException: Name is null');
+        const at = constants.indexOf(asked.value);
+        if (at < 0) throw new StdlibError(`IllegalArgumentException: No enum constant ${definition.package}.${name}.${asked.value}`);
+        return enumValue(name, at, ctx);
+      },
+    },
   });
   enums.set(name, constants);
 }

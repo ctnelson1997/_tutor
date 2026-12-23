@@ -43,7 +43,7 @@ function stepsAt(result: { snapshots: ExecutionSnapshot[] }, line: number): Exec
 describe('unsupported constructs stop the program with a clear message', () => {
   it.each([
     ['a lambda passed to a library method JavaTutor lacks', program('java.util.List<String> l = new java.util.ArrayList<>();\n    l.stream().mapMulti((s, sink) -> {});'), "Line 4: Stream.mapMulti() isn't supported in JavaTutor yet"],
-    ['a lambda for a class JavaTutor lacks', program('java.util.concurrent.Callable<Integer> c = () -> 5;'), "Line 3: Lambda expressions for a class JavaTutor lacks aren't supported in JavaTutor yet"],
+    ['a lambda for a class JavaTutor lacks', program('java.awt.event.ActionListener c = e -> System.out.println(5);'), "Line 3: The ActionListener class isn't supported in JavaTutor yet"],
     ['an anonymous subclass of a library class that isn\'t a collection', program('Object o = new java.util.StringTokenizer("a b") { };'), "Line 3: Anonymous subclasses of library classes (StringTokenizer) aren't supported in JavaTutor yet"],
     ['extending a library class that isn\'t a collection', program('', '  static class Words extends java.util.StringTokenizer { Words() { super("a b"); } }'), "Line 5: Inheritance (class Words extends StringTokenizer) isn't supported in JavaTutor yet"],
     ['extending a library class', program('', '  static class Worker extends Thread {}'), "Line 5: Inheritance (class Worker extends Thread) isn't supported in JavaTutor yet"],
@@ -294,9 +294,11 @@ describe('library gaps say what JavaTutor lacks, never a javac error on valid co
   });
 
   it('names a class JavaTutor lacks, also through a field or its package', () => {
-    expect(run('System.out.println(java.math.BigInteger.ONE);').error).toBe("Line 5: The BigInteger class isn't supported in JavaTutor yet");
-    expect(run('System.out.println(BigInteger.ONE);', 'import java.math.BigInteger;').error).toBe("Line 5: The BigInteger class isn't supported in JavaTutor yet");
-    expect(run('DecimalFormat df = new DecimalFormat("#.00");', 'import java.text.DecimalFormat;').error).toContain("DecimalFormat class isn't supported in JavaTutor yet");
+    expect(run('System.out.println(java.awt.Color.RED);').error).toBe("Line 5: The Color class isn't supported in JavaTutor yet");
+    expect(run('System.out.println(Color.RED);', 'import java.awt.Color;').error).toBe("Line 5: The Color class isn't supported in JavaTutor yet");
+    expect(run('MessageFormat f = new MessageFormat("{0}");', 'import java.text.MessageFormat;').error).toContain("MessageFormat class isn't supported in JavaTutor yet");
+    // A lambda for one is no value to go on with (it was null).
+    expect(run('java.util.concurrent.ForkJoinPool.ForkJoinWorkerThreadFactory f = p -> null; System.out.println(f);').error).toContain("isn't supported in JavaTutor yet");
   });
 
   it("doesn't guess whether an object is of a class JavaTutor lacks (#118)", () => {

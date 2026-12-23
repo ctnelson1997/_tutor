@@ -22,6 +22,9 @@ export { hashCodeOf, libraryHashCode, identityHashCode, formatHooks } from './ha
 export { selfCalling, FILLED_BY } from './selfCalls';
 export { definedClass, enumValues } from './registry';
 import './values';
+import './bigNumbers';
+import './decimalFormat';
+import './atomics';
 export { addStandardStreams, SYSTEM_OUT_ID, SYSTEM_ERR_ID, SYSTEM_IN_ID, systemInMethod, printMethod, bytesText, writeText } from './io';
 export {
   isExceptionClass,

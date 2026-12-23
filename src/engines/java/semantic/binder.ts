@@ -2420,7 +2420,7 @@ class Binder {
           this.error(`${what} not expected here`, range);
           return this.errorExpr(range);
         }
-        if (isLoose(expected)) return this.unsupportedExpr(`${e.kind === 'Lambda' ? 'Lambda expressions' : 'Method references'} for a class JavaTutor lacks`, range);
+        if (isLoose(expected)) return this.notFunctional(expected, range).node;
         return this.bindFunctional(e, expected, false).node;
       }
       case 'ClassLiteral': return this.classLiteral(e);
@@ -3640,7 +3640,9 @@ class Binder {
   private failedCall = false;
 
   private notFunctional(target: JType, range: A.Range): { node: B.BExpr } {
-    if (!isLoose(target)) this.error(`incompatible types: ${typeText(target)} is not a functional interface`, range);
+    // For a class JavaTutor lacks there is nothing to run it as, so it stops there, never a value that isn't one (#118).
+    if (target.tag === 'dynamic') return { node: target.gap ? this.unsupportedExpr(`The ${target.gap} class`, range, true) : this.unsupportedExpr('A function for a parameter whose type is unknown', range, true) };
+    if (target.tag !== 'error') this.error(`incompatible types: ${typeText(target)} is not a functional interface`, range);
     return { node: this.errorExpr(range) };
   }
 
