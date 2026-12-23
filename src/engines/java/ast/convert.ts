@@ -48,17 +48,6 @@ function nodes(n: CstNode, key: string): CstNode[] {
   return (n.children[key] ?? []).filter(isNode);
 }
 
-/** A method or field outside any class: Java 21's unnamed classes, a preview feature javac refuses (#74). */
-export const OUTSIDE_A_CLASS = 'Methods and fields outside a class';
-
-/** Where javac reports a member outside a class: its type (or `void`), after its annotations and modifiers. */
-function memberType(t: CstNode): CstNode | undefined {
-  const field = node(t, 'fieldDeclaration');
-  if (field) return node(field, 'unannType');
-  const header = node(node(t, 'methodDeclaration') ?? t, 'methodHeader');
-  return header && (node(header, 'typeParameters') ? header : node(header, 'result'));
-}
-
 function node(n: CstNode, key: string): CstNode | undefined {
   return nodes(n, key)[0];
 }
@@ -108,8 +97,16 @@ export function toAst(cst: CstNode, source: string): A.CompilationUnit {
 function recordFromMethod(m: A.MethodDecl): A.MethodDecl | A.RecordDecl {
   const r = m.result;
   if (r.kind !== 'ClassType' || r.parts.length !== 1 || r.parts[0].name !== 'record' || r.parts[0].typeArgs) return m;
-  if (m.typeParams.length || m.dims || m.throws.length || m.receiver || !m.body || m.body.statements.length) return m;
-  return { kind: 'RecordDecl', modifiers: m.modifiers, name: m.name, typeParams: [], components: m.params, interfaces: [], members: [], range: m.range };
+  if (m.typeParams.length || m.dims || m.throws.length || m.receiver || !m.body) return m;
+  // Declarations in its body are the record's: an instance field, which a record can't have (#111), a class, an initializer.
+  const members: A.Member[] = [];
+  for (const s of m.body.statements) {
+    if (s.kind === 'LocalVarDecl') members.push({ kind: 'FieldDecl', modifiers: s.modifiers, type: s.type, declarators: s.declarators, range: s.range });
+    else if (s.kind === 'LocalClassDecl') members.push(s.decl);
+    else if (s.kind === 'Block') members.push({ kind: 'Initializer', isStatic: false, body: s, range: s.range });
+    else return m;
+  }
+  return { kind: 'RecordDecl', modifiers: m.modifiers, name: m.name, typeParams: [], components: m.params, interfaces: [], members, range: m.range };
 }
 
 function rangeOf(e: CstElement | CstLocation): A.Range {
@@ -188,7 +185,7 @@ class Converter {
       const iface = node(t, 'interfaceDeclaration');
       if (cls) types.push(this.classDeclaration(cls));
       else if (iface) types.push(this.interfaceDeclaration(iface));
-      else if (!has(t, 'Semicolon')) types.push(this.unsupported(OUTSIDE_A_CLASS, memberType(t) ?? t));
+      else if (!has(t, 'Semicolon')) types.push(this.unsupported('Methods and fields outside a class', t));
     }
     return {
       kind: 'CompilationUnit',
@@ -1150,6 +1147,7 @@ class Converter {
       diamond: argsOrDiamond ? has(argsOrDiamond, 'diamond') : false,
       args: args ? this.argumentList(args) : [],
       body: body ? this.classBody(body) : undefined,
+      bodyRange: body && rangeOf(body),
       range: rangeOf(n),
     };
   }

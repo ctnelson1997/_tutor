@@ -48,7 +48,7 @@ function print(s: ExecutionSnapshot, lines: string[]): void {
     console.log(`  ${f.isBlockScope ? `  {${f.name} block}` : `FRAME ${f.name}`}: ${vars}`);
   }
   for (const h of s.heap) {
-    const props = h.properties.map(p => `${p.key}:${show(p.value)}`).join(', ');
+    const props = h.properties.map(p => `${p.keyValue ? show(p.keyValue) : p.key}:${show(p.value)}`).join(', ');
     console.log(`  heap #${h.id} ${h.objectType}${h.label ? `<${h.label}>` : ''} {${props}}`);
   }
   if (s.stdout.length) console.log(`  stdout: ${JSON.stringify(s.stdout)}`);

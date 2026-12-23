@@ -42,7 +42,8 @@ function stepsAt(result: { snapshots: ExecutionSnapshot[] }, line: number): Exec
 
 describe('unsupported constructs stop the program with a clear message', () => {
   it.each([
-    ['a lambda passed to a library method JavaTutor lacks', program('java.util.List<String> l = new java.util.ArrayList<>();\n    l.stream().mapMulti((s, sink) -> {});'), "Line 4: Lambda expressions passed to a method JavaTutor doesn't know aren't supported in JavaTutor yet"],
+    ['a lambda passed to a library method JavaTutor lacks', program('java.util.List<String> l = new java.util.ArrayList<>();\n    l.stream().mapMulti((s, sink) -> {});'), "Line 4: Stream.mapMulti() isn't supported in JavaTutor yet"],
+    ['a lambda for a class JavaTutor lacks', program('java.util.concurrent.Callable<Integer> c = () -> 5;'), "Line 3: Lambda expressions for a class JavaTutor lacks aren't supported in JavaTutor yet"],
     ['an anonymous subclass of a collection class', program('Object o = new java.util.ArrayList<String>() { };'), "Line 3: Anonymous subclasses of library classes (ArrayList) aren't supported in JavaTutor yet"],
     ['a record pattern', program('Object o = new P(1);\n    if (o instanceof P(int x)) System.out.println(x);', '  record P(int x) {}'), "Line 4: Record patterns aren't supported in JavaTutor yet"],
     ['extending a collection class', program('', '  static class Names extends java.util.ArrayList<String> {}'), "Line 5: Inheritance (class Names extends ArrayList) isn't supported in JavaTutor yet"],
@@ -57,7 +58,7 @@ describe('unsupported constructs stop the program with a clear message', () => {
   });
 
   it('rejects methods outside a class with javac 21\'s error, a preview feature there (#74)', () => {
-    expect(execute('void main() { System.out.println("x"); }').error).toBe('Line 1: unnamed classes are a preview feature and are disabled by default.\n  (use --enable-preview to enable unnamed classes)');
+    expect(() => execute('void main() { System.out.println("x"); }')).toThrow('Line 1: unnamed classes are a preview feature and are disabled by default.\n  (use --enable-preview to enable unnamed classes)');
   });
 
   it('rejects a declaration before running anything, and an expression only when it is reached', () => {

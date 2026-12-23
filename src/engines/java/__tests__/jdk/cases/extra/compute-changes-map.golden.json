@@ -1,0 +1,8 @@
+{
+  "stdout": "1\nfib(2) finished\nfib(10) java.util.ConcurrentModificationException\nfib(10) in a TreeMap java.util.ConcurrentModificationException\nmerge java.util.ConcurrentModificationException\ncompute java.util.ConcurrentModificationException\ncomputeIfPresent finished\nnull function java.lang.NullPointerException\n{a=1}\n{over=[over], quick=[quick], lazy=[lazy], seven=[seven], jumps=[jumps], box=[box], while=[while], brown=[brown], fox=[fox], the=[the, the, the], fast=[fast], dog=[dog], wizards=[wizards]}\n{over=1, quick=1, lazy=1, seven=1, jumps=1, box=1, while=1, brown=1, fox=1, the=3, fast=1, dog=1, wizards=1}\n{over=4, quick=5, lazy=4, seven=5, jumps=5, box=3, while=5, brown=5, fox=3, the=9, fast=4, dog=3, wizards=7}\n",
+  "stderr": "",
+  "exitCode": 0,
+  "exception": null,
+  "compileError": null,
+  "sourceSha256": "7c64c23d7d88608185a129a548a845d9ad915939f3ffd48ddb5993239922d4ec"
+}

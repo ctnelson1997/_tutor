@@ -41,18 +41,60 @@ describe('snapshot payload', () => {
     expect(snapshots.at(-1)!.stdout[0]).toBe(snapshots[10].stdout[0]);
   });
 
-  // The sieve to 10,000 posts 173 MB and takes seconds a step to draw; to 100,000 it loses every step.
-  it.fails('draws the first elements of a big array or list, not all of them (#106)', () => {
-    const last = run(`import java.util.*;
+  it('posts a sieve to 10,000 in under 5 MB, drawing the first elements (#106: 173 MB before)', HEAVY, () => {
+    const snapshots = run(HEAVY_PROGRAMS['sieve of Eratosthenes to 10,000']);
+    expect(snapshots).toHaveLength(5000);
+    expect(serialize(snapshots).length).toBeLessThan(5 * MB);
+    // The writes past the 100 shown leave the array's drawing the object it was.
+    expect(new Set(snapshots.slice(-1000).map(s => s.heap[0])).size).toBe(1);
+  });
+
+  it('runs a sieve to 100,000 to the step cap within the time budget, keeping its steps (#106)', HEAVY, () => {
+    const { snapshots, failure } = new JavaInterpreter().execute(parseJava(HEAVY_PROGRAMS['sieve of Eratosthenes to 10,000'].replace('10000', '100000')));
+    expect(failure?.message).toMatch(/^Stopped after 5000 steps/);
+    expect(snapshots).toHaveLength(5000);
+  });
+
+  it('draws the first 100 elements of an array, list or set and 50 entries of a map, then how many more there are (#106)', () => {
+    const { heap } = run(`import java.util.*;
 public class Main {
   public static void main(String[] args) {
-    boolean[] composite = new boolean[1000];
+    int[][] rows = new int[150][];
+    String[] exact = new String[100];
     List<Integer> squares = new ArrayList<>();
-    for (int i = 0; i < 300; i++) squares.add(i * i);
+    Map<Integer, Integer> map = new TreeMap<>();
+    for (int i = 0; i < 300; i++) { squares.add(i * i); map.put(i, -i); }
+    Set<Integer> set = new TreeSet<>(squares);
   }
 }`).at(-1)!;
-    expect(last.heap).toHaveLength(2);
-    for (const object of last.heap) expect(object.properties.length).toBeLessThanOrEqual(101);
+    const drawn = heap.map(h => [h.label, h.properties.length, h.properties.at(-1)!.key, h.properties.at(-1)!.value]);
+    const more = (display: string) => ({ type: 'empty', value: null, display });
+    expect(drawn).toEqual([
+      ['int[150][]', 101, '…', more('… 50 more (150 in all)')],
+      ['String[]', 100, '99', { type: 'null', value: null }],
+      ['ArrayList, size 300', 101, '…', more('… 200 more (300 in all)')],
+      ['TreeMap, size 300', 51, '…', more('… 250 more (300 in all)')],
+      ['TreeSet, size 300', 101, '…', more('… 200 more (300 in all)')],
+    ]);
+  });
+
+  it('draws an object past the cut only where something else refers to it, and a change within it (#106)', () => {
+    const snapshots = run(`import java.util.*;
+public class Main {
+  static class P { int x; P(int x) { this.x = x; } }
+  public static void main(String[] args) {
+    List<P> all = new ArrayList<>();
+    for (int i = 0; i < 120; i++) all.add(new P(i));
+    P hidden = all.get(110);
+    all.get(5).x = -5;
+    all.remove(119);
+    all.set(0, null);
+  }
+}`);
+    const people = (s: (typeof snapshots)[number]) => s.heap.filter(h => h.label === 'P').map(h => (h.properties[0].value as { value: number }).value);
+    const last = snapshots.at(-1)!;
+    expect(people(last)).toEqual([1, 2, 3, 4, -5, ...Array.from({ length: 94 }, (_, i) => i + 6), 110]);
+    expect(last.heap[0].label).toBe('ArrayList, size 119');
   });
 
   it('keeps 1,000 small objects in a list under 15 MB', HEAVY, () => {

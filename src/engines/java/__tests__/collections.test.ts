@@ -8,11 +8,12 @@
 import { describe, it, expect } from 'vitest';
 import { parseJava } from '../parser';
 import { JavaInterpreter } from '../interpreter';
-import { hashCodeOf, newTable, hashInsert, presize, tableSizeFor } from '../stdlib/hashing';
+import { hashCodeOf, newTable, hashInsert, growForCompute, presize, tableSizeFor } from '../stdlib/hashing';
 import { newBuiltin, callInstanceMethod } from '../stdlib/collections';
 import type { StdlibContext } from '../stdlib/context';
 import { type JavaValue, type JavaHeapEntry, javaInt, javaLong, javaDouble, javaChar, javaBool, javaString, javaNull, javaValueToString } from '../types';
-import type { ExecutionSnapshot, HeapObject, RuntimeValue } from '../../../types/snapshot';
+import type { ExecutionSnapshot, HeapObject, PrimitiveValue, RuntimeValue } from '../../../types/snapshot';
+import { primitiveText } from '../../../utils/valueDisplay';
 
 function run(source: string) {
   const result = new JavaInterpreter().execute(parseJava(source));
@@ -131,7 +132,10 @@ describe("HashMap's table", () => {
 
   it('puts a key as compute, computeIfAbsent and merge do (#68): at the head of its bucket, growing the table first', () => {
     const computed = (hashes: number[], table = newTable(), keys: JavaValue[] = []) => {
-      for (const h of hashes) hashInsert(table, [keys], [javaInt(h)], h, true, true);
+      for (const h of hashes) {
+        growForCompute(table, [keys], true);
+        hashInsert(table, [keys], [javaInt(h)], h, true, true);
+      }
       return keys.map(k => (k as { value: number }).value);
     };
     // "Aa" and "BB" share a hash: merge puts BB before Aa, put after it.
@@ -141,7 +145,10 @@ describe("HashMap's table", () => {
     const table = newTable(), keys: JavaValue[] = [];
     computed([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], table, keys);
     expect(table.capacity).toBe(16);
-    computed([13], table, keys);
+    // The next call grows it even if its key is already there (#134).
+    growForCompute(table, [keys], true);
+    expect(table.capacity).toBe(32);
+    growForCompute(table, [keys], true);
     expect(table.capacity).toBe(32);
     // A bucket of 8 keys in a small table grows it (putVal waits for 9).
     const bin = newTable(), binKeys: JavaValue[] = [];
@@ -191,7 +198,7 @@ describe('drawing collections', () => {
     const { last } = runClean(program(`Map<String, Integer> m = new HashMap<>();
     m.put("banana", 3); m.put("apple", 1); m.put("cherry", 7); m.put("date", 2);
     Set<Integer> s = new HashSet<>(List.of(42, 7, 19, 3, 100));`));
-    expect(drawn(last, 'm')).toBe('HashMap map [banana=3, date=2, apple=1, cherry=7]');
+    expect(drawn(last, 'm')).toBe('HashMap map ["banana"=3, "date"=2, "apple"=1, "cherry"=7]');
     expect(drawn(last, 's')).toBe('HashSet set [19, 3, 100, 7, 42]');
   });
 
@@ -249,16 +256,36 @@ describe("a map's keys (#113)", () => {
   const pointMap = program(`Map<Point, String> names = new HashMap<>();
     names.put(new Point(3, 4), "home");`, '  static class Point { int x, y; Point(int x, int y) { this.x = x; this.y = y; } }');
 
-  it.fails('draws an object key as an arrow to its object', () => {
+  it('draws an object key as an arrow to its object, on the heap though only the map refers to it', () => {
     const { last } = runClean(pointMap);
     const key = target(last, variable(last, 'names'))!.properties[0].keyValue;
     expect(key).toMatchObject({ type: 'ref' });
     expect(target(last, key)!.properties.map(p => p.key)).toEqual(['x', 'y']);
   });
 
-  it.fails('tells apart keys that print alike: "1", 1, \'1\' and 1L', () => {
-    const { last } = runClean(program('Map<Object, Integer> m = new LinkedHashMap<>(); m.put("1", 1); m.put(1, 2); m.put(\'1\', 3); m.put(1L, 4);'));
-    expect(new Set(target(last, variable(last, 'm'))!.properties.map(p => p.key)).size).toBe(4);
+  it('tells apart keys that print alike, and shows them so', () => {
+    const { last } = runClean(program(`Map<Object, Integer> m = new LinkedHashMap<>();
+    m.put("1", 1); m.put(1, 2); m.put('1', 3); m.put(1L, 4); m.put(1.0, 5); m.put(null, 6); m.put("null", 7); m.put("", 8); m.put("a b\\n", 9); m.put(1.0f, 10); m.put((short) 1, 11);`));
+    const { properties } = target(last, variable(last, 'm'))!;
+    const shown = properties.map(p => primitiveText(p.keyValue as PrimitiveValue));
+    expect(shown).toEqual(['"1"', '1', "'1'", '1L', '1.0', 'null', '"null"', '""', String.raw`"a b\n"`, '1.0f', '(short) 1']);
+    expect(properties.map(p => p.key)).toEqual(shown);
+  });
+
+  it('shows a number as every other value is, in a map with keys of one number type', () => {
+    const { last } = runClean(program('Map<Long, String> m = new TreeMap<>(); m.put(5L, "five");'));
+    expect(target(last, variable(last, 'm'))!.properties[0]).toMatchObject({ key: '5L', keyValue: { type: 'bigint', value: '5' } });
+  });
+
+  it('shows a key changed after it was put, and draws the map again only when it changes', () => {
+    const { snapshots, last } = runClean(program(`Map<Point, String> names = new HashMap<>();
+    Point p = new Point(3, 4);
+    names.put(p, "home");
+    p.x = 9;
+    names.size();`, '  static class Point { int x, y; Point(int x, int y) { this.x = x; this.y = y; } }'));
+    const map = (s: typeof last) => target(s, variable(s, 'names'))!;
+    expect(target(last, map(last).properties[0].keyValue)!.properties[0].value).toEqual({ type: 'number', value: 9 });
+    expect(map(snapshots.at(-2)!)).toBe(map(last));
   });
 });
 
@@ -306,14 +333,43 @@ describe('views', () => {
   });
 });
 
-describe('copies that stand in for views', () => {
-  it('refuse changes as an error, since a change would not reach the original', () => {
-    const result = run(program(`TreeMap<Integer, String> tm = new TreeMap<>(Map.of(1, "a", 2, "b"));
+describe('views of a TreeSet and a TreeMap (#117)', () => {
+  it('show what the tree has now, and are drawn so', () => {
+    const { snapshots } = runClean(program(`TreeSet<Integer> t = new TreeSet<>(List.of(5, 1, 9));
+    SortedSet<Integer> h = t.headSet(6);
+    NavigableSet<Integer> d = t.descendingSet();
+    t.add(3);
+    h.remove(5);
+    int done = 0;`));
+    const drawn = (name: string) => snapshots.map(s => {
+      const v = s.callStack[0].variables.find(x => x.name === name)?.value;
+      return v?.type === 'ref' ? s.heap.find(o => o.id === v.heapId)!.properties.map(p => (p.value as { value: unknown }).value).join() : '';
+    }).filter((text, i, all) => text && text !== all[i - 1]);
+    expect(drawn('h')).toEqual(['1,5', '1,3,5', '1,3']);
+    expect(drawn('d')).toEqual(['9,5,1', '9,5,3,1', '9,3,1']);
+  });
+
+  it("don't ask the program's comparator while a step is drawn", () => {
+    const { stdout } = runClean(program(`TreeSet<String> t = new TreeSet<>((a, b) -> { System.out.print("."); return a.compareTo(b); });
+    t.addAll(List.of("a", "c"));
+    SortedSet<String> h = t.headSet("d");
+    System.out.println();
+    t.add("b");
+    System.out.println();
+    int steps = 0;
+    steps++;
+    System.out.println(steps);
+    System.out.println(h.size());`));
+    expect(stdout.slice(1)).toEqual(['..', '1', expect.stringMatching(/^\.+3$/)]);
+  });
+
+  it('refuse a key outside their bounds', () => {
+    const { stdout } = runClean(program(`TreeMap<Integer, String> tm = new TreeMap<>(Map.of(1, "a", 2, "b"));
     SortedMap<Integer, String> head = tm.headMap(2);
-    System.out.println(head);
-    head.put(0, "z");`));
-    expect(result.stdout).toEqual(['{1=a}']);
-    expect(result.error).toBe("Line 8: Changing the result of headMap() isn't supported in JavaTutor yet, since it is a copy here, not a view");
+    head.put(0, "z");
+    System.out.println(tm);
+    try { head.put(2, "y"); } catch (IllegalArgumentException e) { System.out.println(e.getMessage()); }`));
+    expect(stdout).toEqual(['{0=z, 1=a, 2=b}', 'key out of range']);
   });
 });
 

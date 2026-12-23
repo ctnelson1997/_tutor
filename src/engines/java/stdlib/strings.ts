@@ -15,6 +15,7 @@ import {
   type JavaObject,
   type JavaObjectRef,
   isJavaObject,
+  isJavaArray,
   javaValueToBoolean,
   javaValueToNumber,
   javaValueToString,
@@ -29,8 +30,9 @@ import {
 import { convertNumber, isNumericType, numericValue, compareFloating, type NumericType } from '../numeric';
 import { type StdlibContext, StdlibError } from './context';
 import { charArrayText } from './util';
-import { javaRegex, javaReplacement, javaSplit, groupCount } from './regex';
+import { javaReplace, javaMatches, javaSplit } from './regex';
 import { javaFormat } from './format';
+import { formatHooks } from './hashing';
 import { charsStream, codePointsStream, streamOf } from './streams';
 import { isJavaWhitespace, toLowerCaseChar, toUpperCaseChar } from './characters';
 import { applyFunction, makeOptional } from './functional';
@@ -247,23 +249,11 @@ export function stringMethod(s: JavaString, method: string, args: JavaValue[], c
         return result(str.split(String.fromCharCode(javaValueToNumber(args[0]))).join(String.fromCharCode(javaValueToNumber(args[1]))));
       }
       const target = textOf(args[0], ctx), replacement = textOf(args[1], ctx);
-      // An empty target matches between every two chars, and at both ends.
-      return result(target === '' ? replacement + [...str].join(replacement) + replacement : str.split(target).join(replacement));
+      // An empty target matches before every char, and at the end.
+      return result(target === '' ? str.split('').map(c => replacement + c).join('') + replacement : str.split(target).join(replacement));
     }
-    case 'replaceAll': case 'replaceFirst': {
-      const re = javaRegex(textOf(args[0], ctx), method === 'replaceAll' ? 'g' : '');
-      const groups = groupCount(re);
-      const build = javaReplacement(textOf(args[1], ctx), groups);
-      return result(str.replace(re, (...m: unknown[]) => {
-        const named = typeof m[m.length - 1] === 'object' ? m[m.length - 1] as Record<string, string> : undefined;
-        return build(m.slice(0, groups + 1) as string[], named);
-      }));
-    }
-    case 'matches': {
-      // The whole string, whatever the pattern's flags: a lookbehind and a lookahead for no character, not ^ and $, which (?m) makes line anchors (#66).
-      const re = javaRegex(textOf(args[0], ctx));
-      return javaBool(new RegExp(`(?<![\\s\\S])(?:${re.source})(?![\\s\\S])`, re.flags).test(str));
-    }
+    case 'replaceAll': case 'replaceFirst': return result(javaReplace(str, textOf(args[0], ctx), textOf(args[1], ctx), method === 'replaceAll'));
+    case 'matches': return javaBool(javaMatches(str, textOf(args[0], ctx)));
     case 'split': {
       const parts = javaSplit(str, textOf(args[0], ctx), args.length > 1 ? int(1) : 0);
       const elements = parts.length === 1 && parts[0] === str ? [s] : parts.map(p => javaString(p));
@@ -284,10 +274,10 @@ export function stringMethod(s: JavaString, method: string, args: JavaValue[], c
     case 'hashCode': return javaInt(stringHashCode(str));
     case 'intern': return internedString(str);
     case 'toString': return s;
-    case 'formatted': return javaString(javaFormat(str, args, ctx.heap, ctx.stringify));
+    case 'formatted': return javaString(javaFormat(str, args, ctx.heap, formatHooks(ctx)));
     case 'chars': return charsStream(str, ctx);
     case 'codePoints': return codePointsStream(str, ctx);
-    case 'lines': return streamOf('ref', () => linesOf(str).map(l => javaString(l)), 'lines()', undefined, ctx);
+    case 'lines': return streamOf('ref', () => linesOf(str).map(l => javaString(l)), 'lines()', undefined, ctx, { sized: false });
     case 'regionMatches': {
       // (offset, other, otherOffset, length) or (ignoreCase, offset, other, otherOffset, length)
       const k = args.length === 5 ? 1 : 0;
@@ -351,6 +341,15 @@ export function charRange(chars: string, offsetValue: JavaValue, countValue: Jav
 /** `new String(…)`: from nothing, a String (a copy: a new object), a char[] (optionally a range of it), or a StringBuilder. */
 export function newString(args: JavaValue[], ctx: StdlibContext): JavaValue {
   if (args.length === 0) return javaString('');
+  const array = args[0].kind === 'arrayRef' ? ctx.heap.get(args[0].heapId) : undefined;
+  if (array && isJavaArray(array) && array.elementType === 'byte') {
+    // UTF-8, as getBytes() writes it; what isn't is U+FFFD, as Java's decoder gives (#109).
+    const [offset, count] = args.length >= 3 ? [javaValueToNumber(args[1]) | 0, javaValueToNumber(args[2]) | 0] : [0, array.elements.length];
+    if (offset < 0 || count < 0 || offset > array.elements.length - count) {
+      throw new StdlibError(`StringIndexOutOfBoundsException: Range [${offset}, ${offset} + ${count}) out of bounds for length ${array.elements.length}`);
+    }
+    return javaString(new TextDecoder('utf-8', { ignoreBOM: true }).decode(Uint8Array.from(array.elements.slice(offset, offset + count), b => javaValueToNumber(b) & 0xff)));
+  }
   const chars = charArrayText(args[0], ctx);
   if (chars !== undefined && args.length >= 3) return javaString(charRange(chars, args[1], args[2]));
   if (args[0].kind === 'null') throw new JavaRuntimeError('NullPointerException', 'Cannot read field "value" because "original" is null', 0);
@@ -456,7 +455,7 @@ export function stringBuilderMethod(ref: JavaObjectRef, method: string, args: Ja
     }
     case 'delete': case 'replace': {
       const start = int(0), end = Math.min(int(1), length);
-      if (start < 0 || start > length || start > end) throw rangeError(start, int(1), length);
+      if (start < 0 || start > length || start > end) throw rangeError(start, end, length); // the end is brought back to the length first
       set(text.slice(0, start) + (method === 'replace' ? textOf(args[2], ctx) : '') + text.slice(end));
       return ref;
     }

@@ -6,7 +6,8 @@
  * an int may group its digits by thousands (`1,234`), a double may also be
  * `NaN`, `Infinity` or a hex float but takes no `f`/`d` suffix, a boolean is
  * `true` or `false` in any case. A token that doesn't match stays unread,
- * with an InputMismatchException, as `hasNextX()` tells beforehand. (Java
+ * with an InputMismatchException, as `hasNextX()` tells beforehand, but the
+ * delimiters before it are read (#107), so nextLine() then returns it. (Java
  * also reads digits of other scripts, `٣`; these are ASCII digits only.)
  */
 
@@ -14,12 +15,16 @@ import { type JavaValue, type JavaObject, type ScannerState, javaBool, javaStrin
 import { numericValue, parseIntegerText, parseFloatingText } from '../numeric';
 import { type StdlibContext, StdlibError } from './context';
 import { javaRegex } from './regex';
+import { isJavaWhitespace } from './characters';
 
 /** An integer token: digits, or digits grouped by thousands with commas, with a sign. */
 const INTEGER = /^[+-]?(?:\d+|[1-9]\d?\d?(?:,\d{3})+)$/;
 /** A decimal token: an integer part (grouped or not) with a fraction and an exponent, NaN, Infinity, or a hex float. */
 const DECIMAL = /^(?:[+-]?(?:(?:\d+|[1-9]\d?\d?(?:,\d{3})+)(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[+-]?(?:NaN|Infinity)|[+-]?0[xX][0-9a-fA-F]*\.[0-9a-fA-F]+(?:[pP][+-]?\d+)?)$/;
 const BOOLEAN = /^(?:true|false)$/i;
+
+/** Where the next token starts, past the delimiters before it, and the token itself, unless the input has no more. */
+type Token = { start: number; token: string; end: number } | { start: number; token?: undefined };
 
 /** A token without its thousands separators, as Scanner reads its value. */
 const plainDigits = (token: string) => token.replace(/,/g, '');
@@ -61,7 +66,8 @@ export function scannerMethod(ref: JavaValue, method: string, args: JavaValue[],
   const buf = input.closed ? '' : input.text;
   const pos = Math.min(input.pos, buf.length);
 
-  const skipWs = (from: number) => { while (from < buf.length && /\s/.test(buf[from])) from++; return from; };
+  // The default delimiter is \p{javaWhitespace}+.
+  const isBlank = (i: number) => isJavaWhitespace(buf.charCodeAt(i));
   const delimiter = state.delimiter === undefined ? undefined : javaRegex(state.delimiter, 'g');
   /**
    * The next token with useDelimiter()'s pattern (#75), as
@@ -69,12 +75,12 @@ export function scannerMethod(ref: JavaValue, method: string, args: JavaValue[],
    * the start skipped, then everything up to the next match (an empty token
    * between two delimiters), or to the end.
    */
-  const delimitedToken = (re: RegExp): { token: string; end: number } | undefined => {
+  const delimitedToken = (re: RegExp): Token => {
     let start = pos;
     const leading = new RegExp(re.source, re.flags.replace('g', '') + 'y');
     leading.lastIndex = start;
     if (leading.exec(buf)) start = leading.lastIndex;
-    if (start >= buf.length) return undefined;
+    if (start >= buf.length) return { start };
     re.lastIndex = start;
     let m = re.exec(buf);
     // A zero-length delimiter where the token starts: the next one.
@@ -83,20 +89,26 @@ export function scannerMethod(ref: JavaValue, method: string, args: JavaValue[],
       m = re.exec(buf);
     }
     const end = m ? m.index : buf.length;
-    return { token: buf.slice(start, end), end };
+    return { start, token: buf.slice(start, end), end };
   };
-  const peekToken = (): { token: string; end: number } | undefined => {
+  const peekToken = (): Token => {
     if (delimiter) return delimitedToken(delimiter);
-    const start = skipWs(pos);
-    if (start >= buf.length) return undefined;
+    let start = pos;
+    while (start < buf.length && isBlank(start)) start++;
+    if (start >= buf.length) return { start };
     let end = start;
-    while (end < buf.length && !/\s/.test(buf[end])) end++;
-    return { token: buf.slice(start, end), end };
+    while (end < buf.length && !isBlank(end)) end++;
+    return { start, token: buf.slice(start, end), end };
   };
-  /** The next token, which must match `pattern` (it stays unread otherwise), read as `value` gives it. */
+  /**
+   * The next token, which must match `pattern`, read as `value` gives it. One
+   * that doesn't stays unread, but the delimiters before it are gone (#107):
+   * getCompleteTokenInBuffer moves past them before it looks at the token.
+   */
   const read = <T>(pattern: RegExp, value: (token: string) => T): T => {
     const next = peekToken();
-    if (next === undefined) throw new StdlibError('NoSuchElementException');
+    if (!input.closed) input.pos = next.start;
+    if (next.token === undefined) throw new StdlibError('NoSuchElementException');
     if (!pattern.test(next.token)) throw new StdlibError('InputMismatchException');
     const v = value(next.token);
     input.pos = next.end;
@@ -104,7 +116,7 @@ export function scannerMethod(ref: JavaValue, method: string, args: JavaValue[],
   };
   const hasNext = (pattern: RegExp, valid: (token: string) => unknown = () => true): boolean => {
     const next = peekToken();
-    if (next === undefined || !pattern.test(next.token)) return false;
+    if (next.token === undefined || !pattern.test(next.token)) return false;
     try {
       valid(next.token);
       return true;
@@ -132,20 +144,14 @@ export function scannerMethod(ref: JavaValue, method: string, args: JavaValue[],
   const intType: Record<string, IntType> = { Int: 'int', Long: 'long', Short: 'short', Byte: 'byte' };
 
   /** A whole token matching a Java pattern, as hasNext(String) and next(String) test it. */
-  const wholeMatch = (pattern: JavaValue | undefined) => new RegExp(`^(?:${javaRegex(pattern?.kind === 'string' ? pattern.value : '').source})$`, javaRegex(pattern?.kind === 'string' ? pattern.value : '').flags);
+  const wholeMatch = (pattern: JavaValue | undefined) => new RegExp(`^(?:${javaRegex(pattern?.kind === 'string' ? pattern.value : '').source})$`, 'v');
   switch (method) {
     case 'useDelimiter':
       // Checked as Pattern.compile checks it (a PatternSyntaxException for a bad one).
       javaRegex(args[0]?.kind === 'string' ? args[0].value : '');
       state.delimiter = args[0]?.kind === 'string' ? args[0].value : undefined;
       return ref;
-    case 'next': {
-      const next = peekToken();
-      if (next === undefined) throw new StdlibError('NoSuchElementException');
-      if (args.length === 1 && !wholeMatch(args[0]).test(next.token)) throw new StdlibError('InputMismatchException');
-      input.pos = next.end;
-      return javaString(next.token);
-    }
+    case 'next': return read(args.length === 1 ? wholeMatch(args[0]) : /^/, javaString);
     case 'nextInt': case 'nextLong': case 'nextShort': case 'nextByte':
       return read(INTEGER, integer(intType[method.slice(4)]));
     case 'nextDouble': return read(DECIMAL, floating('double'));
@@ -154,14 +160,15 @@ export function scannerMethod(ref: JavaValue, method: string, args: JavaValue[],
     case 'nextLine': {
       // Read to end of current line (Java semantics: consumes the newline).
       if (pos >= buf.length) throw new StdlibError('NoSuchElementException: No line found');
-      const nl = buf.indexOf('\n', pos);
-      if (nl < 0) { input.pos = buf.length; return javaString(buf.slice(pos)); }
-      input.pos = nl + 1;
-      return javaString(buf.slice(pos, nl).replace(/\r$/, ''));
+      const separator = /\r\n|[\n\r\u2028\u2029\u0085]/g;
+      separator.lastIndex = pos;
+      const m = separator.exec(buf);
+      input.pos = m ? separator.lastIndex : buf.length;
+      return javaString(buf.slice(pos, m ? m.index : undefined));
     }
     case 'hasNext': {
       const next = peekToken();
-      return javaBool(next !== undefined && (args.length === 0 || wholeMatch(args[0]).test(next.token)));
+      return javaBool(next.token !== undefined && (args.length === 0 || wholeMatch(args[0]).test(next.token)));
     }
     case 'hasNextLine': return javaBool(pos < buf.length);
     case 'hasNextInt': case 'hasNextLong': case 'hasNextShort': case 'hasNextByte':

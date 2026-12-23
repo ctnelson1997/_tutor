@@ -13,11 +13,9 @@
  *   [#111]    JavaTutor gets it wrong today, waiting on that issue. Its test is
  *             an `it.fails`, so a fix that makes it pass turns the suite red:
  *             delete the tag then.
- *   [first]   a syntax error javac recovers from and goes on to report more:
- *             JavaTutor lists javac's first error alone, on purpose (#74).
  *
- * javac's list of the candidates under `no suitable method found` isn't
- * compared: JavaTutor leaves it out, on purpose too.
+ * javac lists the candidates under a `no suitable method found`; JavaTutor
+ * leaves the library's out, as its stubs don't have every overload.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -34,8 +32,6 @@ export interface Snippet {
   text: string;
   /** The issue it waits on, if JavaTutor gets it wrong today. */
   issue?: number;
-  /** Only javac's first error is JavaTutor's too. */
-  firstOnly?: boolean;
   source: string;
 }
 
@@ -54,21 +50,23 @@ export function snippetSource(file: SnippetFile, text: string): string {
 export function loadSnippets(file: SnippetFile): Snippet[] {
   const lines = readFileSync(join(SNIPPETS_DIR, `${file}.txt`), 'utf8').split(/\r?\n/).filter(line => line.trim() !== '' && !line.startsWith('//'));
   return lines.map(line => {
-    const [, tag, text] = /^(?:\[(#\d+|first)\] )?(.*)$/.exec(line)!;
-    return { file, text, ...(tag === 'first' ? { firstOnly: true } : tag ? { issue: Number(tag.slice(1)) } : {}), source: snippetSource(file, text) };
+    const [, tag, text] = /^(?:\[#(\d+)\] )?(.*)$/.exec(line)!;
+    return { file, text, ...(tag ? { issue: Number(tag) } : {}), source: snippetSource(file, text) };
   });
 }
 
-/** A listing as the suite compares it: without the candidates of a `no suitable …`, and for `[first]` javac's first error alone. */
-export function comparableListing(listing: string, firstOnly = false): string {
-  const text = listing.replace(/^ {4}(?:method|constructor) .* is not applicable\n(?: {6}.*\n)+/gm, '');
-  if (!firstOnly) return text;
-  const errors = text.split(/^(?=Main\.java:\d+: error: )/m);
-  return `${errors[0].replace(/\n\d+ errors?$/, '').trimEnd()}\n1 error`;
+/**
+ * A listing as the suite compares it: without the candidates of a
+ * `no suitable …` that aren't the program's own, and the `where` clause that
+ * names their type variables.
+ */
+export function comparableListing(listing: string, source: string): string {
+  return listing.replace(/((?:^ {4}(?:method|constructor) .* is not applicable\n(?: {6}.*\n)+)+)(?:^ {2}where .*\n(?: {4}.*\n)+)?/gm, (all, candidates: string) =>
+    ([...candidates.matchAll(/^ {4}\w+ (\w+)\./gm)].every(([, owner]) => new RegExp(`\\b(?:class|record|enum|interface) ${owner}\\b`).test(source)) ? all : ''));
 }
 
-export function comparable(answer: SnippetGolden & { stopped?: string }, snippet: Snippet): object {
-  return answer.javac === undefined ? answer : { javac: comparableListing(answer.javac, snippet.firstOnly) };
+export function comparable(answer: SnippetGolden & { stopped?: string }, { source }: { source: string }): object {
+  return answer.javac === undefined ? answer : { javac: comparableListing(answer.javac, source) };
 }
 
 export function loadSnippetGoldens(): Record<SnippetFile, Record<string, SnippetGolden>> {

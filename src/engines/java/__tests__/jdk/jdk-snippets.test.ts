@@ -29,20 +29,13 @@ for (const file of SNIPPET_FILES) {
 }
 
 describe('comparableListing', () => {
-  const twoErrors = "Main.java:3: error: ';' expected\n    int x = 1\n             ^\nMain.java:4: error: not a statement\n    y;\n    ^\n2 errors";
-
-  it('keeps every error, or only the first', () => {
-    expect(comparableListing(twoErrors)).toBe(twoErrors);
-    expect(comparableListing(twoErrors, true)).toBe("Main.java:3: error: ';' expected\n    int x = 1\n             ^\n1 error");
-    const one = "Main.java:3: error: ';' expected\n    int x = 1\n             ^\n1 error";
-    expect(comparableListing(one, true)).toBe(one);
-  });
-
-  it("leaves out the candidates of a `no suitable method`, and nothing else", () => {
+  it("leaves out the library's candidates of a `no suitable method`, and nothing else", () => {
     const head = 'Main.java:3: error: no suitable method found for max(int)\n    Math.max(1);\n        ^\n';
     const candidates = '    method Math.max(int,int) is not applicable\n      (actual and formal argument lists differ in length)\n    method Math.max(long,long) is not applicable\n      (actual and formal argument lists differ in length)\n';
-    expect(comparableListing(`${head}${candidates}1 error`)).toBe(`${head}1 error`);
-    expect(comparableListing(`${head}  symbol:   method max(int)\n1 error`)).toBe(`${head}  symbol:   method max(int)\n1 error`);
+    expect(comparableListing(`${head}${candidates}1 error`, 'class Main { }')).toBe(`${head}1 error`);
+    expect(comparableListing(`${head}${candidates}  where T is a type-variable:\n    T extends Object declared in class Math\n1 error`, 'class Main { }')).toBe(`${head}1 error`);
+    expect(comparableListing(`${head}${candidates}1 error`, 'class Math { }')).toBe(`${head}${candidates}1 error`);
+    expect(comparableListing(`${head}  symbol:   method max(int)\n1 error`, '')).toBe(`${head}  symbol:   method max(int)\n1 error`);
   });
 });
 

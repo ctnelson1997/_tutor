@@ -1,54 +1,31 @@
 /**
  * Java regular expressions (java.util.regex) on JavaScript's RegExp, for
- * String.split, matches, replaceAll and replaceFirst (#20).
+ * String.split, matches, replaceAll and replaceFirst, and Scanner's (#20).
  *
- * Most syntax students use is the same in both: character classes,
- * \d \w \s, quantifiers, groups, alternation, anchors, backreferences and
- * named groups. Translated: leading inline flags ((?i) (?s) (?m)), \Q…\E
- * quoting, \A \Z \z, \h, \R (any line break), Java's ASCII-only \s, class
- * unions ([a-d[m-z]]), and the POSIX classes \p{Alpha} \p{Digit} \p{Alnum}
- * \p{Upper} \p{Lower} \p{Punct} \p{Space} (and \P{…}). Rejected with an
- * error rather than run differently: possessive quantifiers (a*+), atomic
- * groups ((?>…)), class intersections ([a-z&&[^aeiou]]), inline flags after
- * the start, and other \p{…} classes. A pattern Java's Pattern refuses is
+ * `Translator` reads a pattern as Java's Pattern does and writes it as one
+ * for JavaScript's `v` mode, which matches code points as Java does (#117: an
+ * emoji is one `.`). So everything the two languages write or mean
+ * differently is written out: `$` also matches before a final line break, `.`
+ * stops at Java's line terminators, `\s`, `\w` and `(?i)` are about ASCII,
+ * classes can be nested and intersected (`[a-z&&[^aeiou]]`), flags can change
+ * inside a pattern, quantifiers can be possessive. A pattern Java refuses is
  * its PatternSyntaxException, with Java's description, index and message
- * (#66: `split("+")` is "Dangling meta character '+' near index 0").
+ * (#66: `split("+")` is "Dangling meta character '+' near index 0"). What
+ * JavaScript can't match the same way is an UnsupportedFeatureError: `\G`,
+ * `\X`, Unicode blocks (`\p{InGreek}`), case-insensitive backreferences.
  */
 import { UnsupportedFeatureError } from '../errors';
 import { StdlibError } from './context';
 
-const POSIX: Record<string, string> = {
-  Alpha: 'a-zA-Z', Digit: '0-9', Alnum: 'a-zA-Z0-9', Upper: 'A-Z', Lower: 'a-z',
-  Punct: '!-\\/:-@\\[-`{-~', Space: ' \\t\\n\\x0B\\f\\r', XDigit: '0-9a-fA-F', Blank: ' \\t',
-};
-
 function unsupported(what: string): never {
   throw new UnsupportedFeatureError(`Regular expressions with ${what}`, 0);
 }
-
-/** Java's \s: the ASCII whitespace characters only (JavaScript's \s is any Unicode space). */
-const JAVA_SPACE = ' \\t\\n\\x0B\\f\\r';
 
 /** PatternSyntaxException.getMessage(): the description, ` near index n`, the pattern, and a caret under the index when it is inside the pattern. */
 export function patternSyntaxMessage(desc: string, pattern: string, index: number): string {
   const near = index >= 0 ? ` near index ${index}` : '';
   const caret = index >= 0 && index < pattern.length ? `\n${' '.repeat(index)}^` : '';
   return `${desc}${near}\n${pattern}${caret}`;
-}
-
-type PatternError = { desc: string; index: number };
-
-const CATEGORIES = new Set('L Lu Ll Lt Lm Lo LC M Mn Mc Me N Nd Nl No P Pc Pd Ps Pe Pi Pf Po S Sm Sc Sk So Z Zs Zl Zp C Cc Cf Co Cs Cn'.split(' '));
-
-/**
- * Whether Java knows a \p{…} name (only the POSIX ones are translated; the
- * rest are rejected as unsupported): a POSIX class, a general category, a
- * script, block or binary property (Is…, In…, script=…), or a java… method.
- */
-function isJavaProperty(name: string): boolean {
-  const bare = name.replace(/^Is/, '');
-  return POSIX[bare] !== undefined || CATEGORIES.has(bare) || /^(Is|In)\w+$|^java[A-Z]\w*$|^(script|sc|block|blk|general_category|gc)=\w+$/.test(name)
-    || ['ASCII', 'Graph', 'Print', 'Cntrl'].includes(bare);
 }
 
 /** A PatternSyntaxException the stdlib raises, with the parts its getDescription(), getIndex() and getPattern() return. */
@@ -64,313 +41,599 @@ export class PatternSyntaxError extends StdlibError {
   }
 }
 
-/** A character class from its `[` at `start`: the index of its `]`, or Java's error (an unclosed class, a range backwards). */
-function scanClass(p: string, start: number): { end: number } | PatternError {
-  let i = start + 1;
-  if (p[i] === '^') i++;
-  let first = true; // a ] right after [ or [^ is a literal
-  let prev: number | undefined; // the last single character, which a - may start a range from
-  for (; i < p.length; i++) {
-    const c = p[i];
-    if (c === ']' && !first) return { end: i };
-    first = false;
-    if (c === '[') {
-      const inner = scanClass(p, i);
-      if ('desc' in inner) return inner;
-      i = inner.end;
-      prev = undefined;
-    } else if (c === '\\') {
-      if (i + 1 >= p.length) return { desc: 'Unescaped trailing backslash', index: p.length };
-      const e = p[++i];
-      prev = /[a-zA-Z0-9]/.test(e) ? ({ t: 9, n: 10, r: 13, f: 12 } as Record<string, number>)[e] : e.charCodeAt(0);
-    } else if (c === '-' && prev !== undefined && p[i + 1] !== ']') {
-      if (i + 1 >= p.length) return { desc: 'Illegal character range', index: i + 1 };
-      let j = i + 1;
-      if (p[j] === '[') { prev = undefined; continue; }
-      let to = p.charCodeAt(j);
-      if (p[j] === '\\' && j + 1 < p.length && !/[a-zA-Z0-9]/.test(p[j + 1])) to = p.charCodeAt(++j);
-      if (to < prev) return { desc: 'Illegal character range', index: j };
-      i = j;
-      prev = undefined;
-    } else if (c === '&' && p[i + 1] === '&') {
-      i++;
-      prev = undefined;
-    } else {
-      prev = c.charCodeAt(0);
-    }
+/** What Java's Pattern refuses in a pattern, as it reports it (#66); undefined if Java compiles it. */
+export function patternError(pattern: string): { desc: string; index: number } | undefined {
+  try {
+    compile(pattern);
+  } catch (e) {
+    if (e instanceof PatternSyntaxError) return { desc: e.desc, index: e.index };
+    if (!(e instanceof UnsupportedFeatureError)) throw e;
   }
-  return { desc: 'Unclosed character class', index: p.length - 1 };
+  return undefined;
 }
 
-/**
- * What Java's Pattern refuses in a pattern, as it reports it (#66): a
- * quantifier with nothing to repeat, groups and classes left open or closed
- * too often, a range backwards, a bad counted repetition, a trailing
- * backslash, a bad group name; undefined if Java compiles it.
- */
-export function patternError(p: string): PatternError | undefined {
-  // (Also what a PatternSyntaxError carries.)
-  let depth = 0;
-  let atom = false; // what is before could be repeated
-  let quantified = false; // just after a quantifier, which one ? or + may make lazy or possessive
-  let modified = false;
-  for (let i = 0; i < p.length; i++) {
-    const c = p[i];
-    const wasQuantified = quantified;
-    quantified = false;
-    if (c === '\\') {
-      if (i + 1 >= p.length) return { desc: 'Unescaped trailing backslash', index: p.length };
-      const e = p[i + 1];
-      if (e === 'Q') {
-        const end = p.indexOf('\\E', i + 2);
-        i = end < 0 ? p.length : end + 1;
-      } else if (e === 'k' && p[i + 2] !== '<') {
-        return { desc: "\\k is not followed by '<' for named capturing group", index: i + 2 };
-      } else if (e === 'x' && !/^[0-9a-fA-F]{2}|^\{/.test(p.slice(i + 2))) {
-        return { desc: 'Illegal hexadecimal escape sequence', index: i + 2 };
-      } else if (e === 'u' && !/^[0-9a-fA-F]{4}/.test(p.slice(i + 2))) {
-        return { desc: 'Illegal Unicode escape sequence', index: i + 2 + /^[0-9a-fA-F]*/.exec(p.slice(i + 2))![0].length };
-      } else if (e === 'c' && i + 2 >= p.length) {
-        return { desc: 'Illegal control escape sequence', index: i + 1 };
-      } else if (/[pPxN]/.test(e) && p[i + 2] === '{') {
-        // A property or code point in braces: \p{Alpha}, \x{1F600}; a property Java doesn't have is its error.
-        const close = p.indexOf('}', i + 3);
-        const name = p.slice(i + 3, close < 0 ? p.length : close);
-        if ((e === 'p' || e === 'P') && close >= 0 && !isJavaProperty(name)) return { desc: `Unknown character property name {${name}}`, index: close };
-        i = close < 0 ? p.length : close;
-      } else if (e === 'k') {
-        const close = p.indexOf('>', i + 3);
-        i = close < 0 ? p.length : close;
-      } else {
-        i++;
-      }
-      atom = true;
-      continue;
-    }
-    if (c === '[') {
-      const cls = scanClass(p, i);
-      if ('desc' in cls) return cls;
-      i = cls.end;
-      atom = true;
-      continue;
-    }
-    if (c === '(') {
-      if (p[i + 1] === '?') {
-        const flags = /^\(\?[idmsuxU-]*\)/.exec(p.slice(i));
-        if (flags) {
-          i += flags[0].length - 1;
-          atom = false;
-          continue;
-        }
-        if (p[i + 2] === '<' && p[i + 3] !== '=' && p[i + 3] !== '!') {
-          const close = p.indexOf('>', i + 3);
-          if (!/[a-zA-Z]/.test(p[i + 3] ?? '')) return { desc: 'capturing group name does not start with a Latin letter', index: i + 3 };
-          if (close < 0) return { desc: "named capturing group is missing trailing '>'", index: p.length };
-          i = close;
-        } else {
-          // (?: (?= (?! (?> (?<= (?<! and a flags group (?i: … ): the header isn't something to repeat.
-          const header = /^\(\?(?:[:=!>]|<[=!]|[idmsuxU-]*:)/.exec(p.slice(i));
-          if (header) i += header[0].length - 1;
-        }
-      }
-      depth++;
-      atom = false;
-      continue;
-    }
-    if (c === ')') {
-      if (depth === 0) return { desc: "Unmatched closing ')'", index: i - 1 };
-      depth--;
-      atom = true;
-      continue;
-    }
-    if (c === '*' || c === '+' || c === '?') {
-      if (wasQuantified && !modified && c !== '*') {
-        modified = true;
-        quantified = true;
-        continue;
-      }
-      if (!atom || wasQuantified) return { desc: `Dangling meta character '${c}'`, index: i };
-      atom = false;
-      quantified = true;
-      modified = false;
-      continue;
-    }
-    if (c === '{' && (atom || wasQuantified)) {
-      if (wasQuantified) return { desc: `Dangling meta character '{'`, index: i };
-      let j = i + 1;
-      // A count's digits, and where one past an int's range is (Java's error there).
-      const count = (from: number): { end: number; value: number; overflow?: number } => {
-        let k = from, value = 0;
-        while (k < p.length && /[0-9]/.test(p[k])) {
-          value = value * 10 + Number(p[k]);
-          if (value > 0x7fffffff) return { end: k, value, overflow: k };
-          k++;
-        }
-        return { end: k, value };
-      };
-      const min = count(j);
-      if (min.end === j) return { desc: 'Illegal repetition', index: i + 1 };
-      if (min.overflow !== undefined) return { desc: 'Illegal repetition range', index: min.overflow };
-      j = min.end;
-      let max = min.value;
-      if (p[j] === ',') {
-        const upper = count(j + 1);
-        if (upper.overflow !== undefined) return { desc: 'Illegal repetition range', index: upper.overflow };
-        max = upper.end === j + 1 ? Infinity : upper.value;
-        j = upper.end;
-      }
-      if (p[j] !== '}') return { desc: 'Unclosed counted closure', index: j };
-      if (max < min.value) return { desc: 'Illegal repetition range', index: j };
-      i = j;
-      atom = false;
-      quantified = true;
-      modified = false;
-      continue;
-    }
-    atom = c !== '|' && c !== '^' && c !== '$';
+/** A compiled pattern: the RegExp (global, v mode), its number of groups, each of which is JavaScript's group `g1`, `g2`, …, and the named ones' numbers. */
+export interface JavaPattern {
+  re: RegExp;
+  groups: number;
+  names: Map<string, number>;
+}
+
+const compiled = new Map<string, JavaPattern>();
+
+export function compile(pattern: string): JavaPattern {
+  let result = compiled.get(pattern);
+  if (!result) {
+    result = new Translator(pattern).pattern();
+    if (compiled.size > 200) compiled.clear();
+    compiled.set(pattern, result);
   }
-  if (depth > 0) return { desc: 'Unclosed group', index: p.length };
-  return undefined;
+  return result;
 }
 
 /** A Java regex as a JavaScript RegExp; `extraFlags` are added (g for a global search). */
 export function javaRegex(pattern: string, extraFlags = ''): RegExp {
-  const error = patternError(pattern);
-  if (error) throw new PatternSyntaxError(error.desc, pattern, error.index);
-  let flags = '';
-  let source = pattern;
-  const inline = /^\(\?([imsx]+)\)/.exec(source);
-  if (inline) {
-    if (inline[1].includes('x')) unsupported('the comments flag (?x)');
-    flags = inline[1];
-    source = source.slice(inline[0].length);
+  return new RegExp(compile(pattern).re.source, `v${extraFlags}`);
+}
+
+/** Java's line terminators but \r\n, as members of a class. */
+const TERMINATORS = '\\n\\r\\u{85}\\u{2028}\\u{2029}';
+/** Before a final line break, or at the end: Java's $ and \Z (not between \r and \n). */
+const END = `(?:$|(?=(?:\\r\\n|[${TERMINATORS}])$)(?<!\\r(?=\\n)))`;
+/** (?m)'s $ and ^: before each line break or at the end, and after each but one that ends the text. */
+const LINE_END = `(?:$|(?=[${TERMINATORS}])(?<!\\r(?=\\n)))`;
+const LINE_START = `(?!$)(?:^|(?<=[${TERMINATORS}])(?<!\\r(?=\\n)))`;
+const LINE_BREAK = `(?:\\r\\n|[\\n\\v\\f\\r\\u{85}\\u{2028}\\u{2029}])`;
+
+/** The predefined classes, as classes. */
+const CLASSES: Record<string, string> = {
+  d: '\\d', D: '\\D', w: '\\w', W: '\\W',
+  s: '[ \\t\\n\\v\\f\\r]', S: '[^ \\t\\n\\v\\f\\r]',
+  h: '[ \\t\\u{a0}\\u{1680}\\u{180e}\\u{2000}-\\u{200a}\\u{202f}\\u{205f}\\u{3000}]', H: '[^ \\t\\u{a0}\\u{1680}\\u{180e}\\u{2000}-\\u{200a}\\u{202f}\\u{205f}\\u{3000}]',
+  v: '[\\n\\v\\f\\r\\u{85}\\u{2028}\\u{2029}]', V: '[^\\n\\v\\f\\r\\u{85}\\u{2028}\\u{2029}]',
+};
+const PUNCTUATION = '\\u{21}-\\u{2f}\\u{3a}-\\u{40}\\u{5b}-\\u{60}\\u{7b}-\\u{7e}';
+/** The POSIX classes (`\p{Alpha}`), ASCII only. */
+const POSIX: Record<string, string> = {
+  Lower: '[a-z]', Upper: '[A-Z]', ASCII: '[\\u{0}-\\u{7f}]', Alpha: '[a-zA-Z]', Digit: '[0-9]', Alnum: '[a-zA-Z0-9]', Punct: `[${PUNCTUATION}]`,
+  Graph: `[a-zA-Z0-9${PUNCTUATION}]`, Print: '[\\u{20}-\\u{7e}]', Blank: '[ \\t]', Cntrl: '[\\u{0}-\\u{1f}\\u{7f}]', XDigit: '[0-9a-fA-F]', Space: '[ \\t\\n\\v\\f\\r]',
+};
+const CATEGORIES = new Set('L Lu Ll Lt Lm Lo LC M Mn Mc Me N Nd Nl No P Pc Pd Ps Pe Pi Pf Po S Sm Sc Sk So Z Zs Zl Zp C Cc Cf Co Cs Cn'.split(' '));
+/** `\p{Is…}`'s binary properties, by Java's names without their underscores. */
+const PROPERTIES: Record<string, string> = {
+  ALPHABETIC: 'Alphabetic', LETTER: 'L', IDEOGRAPHIC: 'Ideographic', LOWERCASE: 'Lowercase', UPPERCASE: 'Uppercase', TITLECASE: 'Lt', WHITESPACE: 'White_Space', CONTROL: 'Cc',
+  PUNCTUATION: 'P', HEXDIGIT: 'Hex_Digit', DIGIT: 'Nd', EMOJI: 'Emoji', EMOJIPRESENTATION: 'Emoji_Presentation', EMOJIMODIFIER: 'Emoji_Modifier', JOINCONTROL: 'Join_Control',
+};
+/** `\p{java…}`: Character's tests. */
+const JAVA_TESTS: Record<string, string> = {
+  LowerCase: '\\p{Lowercase}', UpperCase: '\\p{Uppercase}', TitleCase: '\\p{Lt}', Digit: '\\p{Nd}', Letter: '\\p{L}', LetterOrDigit: '[\\p{L}\\p{Nd}]', Alphabetic: '\\p{Alphabetic}',
+  Ideographic: '\\p{Ideographic}', SpaceChar: '\\p{Z}', Whitespace: '[\\t-\\r\\u{1c}-\\u{1f}[\\p{Z}--[\\u{a0}\\u{2007}\\u{202f}]]]', Defined: '\\P{Cn}',
+};
+
+const isLetter = (c: number) => (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+/** A character as itself, in a pattern or a class: letters and digits as they are, others by number, as `v` mode refuses some of them bare. */
+const literal = (c: number) => (isLetter(c) || (c >= 48 && c <= 57) ? String.fromCharCode(c) : `\\u{${c.toString(16)}}`);
+const negate = (cls: string) => (cls.startsWith('\\p') ? `\\P${cls.slice(2)}` : cls.startsWith('\\P') ? `\\p${cls.slice(2)}` : `[^${cls}]`);
+
+interface Flags { i: boolean; m: boolean; s: boolean; x: boolean; u: boolean }
+
+class Translator {
+  private readonly p: string;
+  private i = 0;
+  private groups = 0;
+  private atomics = 0;
+  private readonly names = new Map<string, number>();
+  private flags: Flags = { i: false, m: false, s: false, x: false, u: false };
+
+  constructor(pattern: string) {
+    this.p = pattern;
   }
-  let out = '';
-  let inClass = 0;
-  let afterQuantifier = false; // the previous token was a quantifier (* + ? or {n,m})
-  for (let i = 0; i < source.length; i++) {
-    const c = source[i];
-    const quantified: boolean = afterQuantifier;
-    afterQuantifier = false;
-    if (c === '\\') {
-      const next = source[i + 1];
-      if (next === 'Q') {
-        const end = source.indexOf('\\E', i + 2);
-        const quoted = source.slice(i + 2, end < 0 ? source.length : end);
-        out += quoted.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&');
-        i = end < 0 ? source.length : end + 1;
-        continue;
-      }
-      if ((next === 'p' || next === 'P') && source[i + 2] === '{') {
-        const close = source.indexOf('}', i + 3);
-        const name = source.slice(i + 3, close).replace(/^Is/, '');
-        const set = POSIX[name];
-        if (!set || close < 0) unsupported(`the class \\${next}{${name}}`);
-        out += next === 'p' ? (inClass ? set : `[${set}]`) : inClass ? unsupported('\\P{…} inside a character class') : `[^${set}]`;
-        i = close;
-        continue;
-      }
-      if (next === 'A') { out += '^'; i++; continue; }
-      if (next === 'Z' || next === 'z') { out += '$'; i++; continue; }
-      if (next === 'h') { out += inClass ? ' \\t\\xA0' : '[ \\t\\xA0]'; i++; continue; }
-      if (next === 's') { out += inClass ? JAVA_SPACE : `[${JAVA_SPACE}]`; i++; continue; }
-      if (next === 'S' && !inClass) { out += `[^${JAVA_SPACE}]`; i++; continue; }
-      // \R: any line break, \r\n as one.
-      if (next === 'R' && !inClass) { out += '(?:\\r\\n|[\\n\\x0B\\f\\r\\x85\\u2028\\u2029])'; i++; continue; }
-      out += c + (next ?? '');
-      i++;
-      continue;
-    }
-    if (inClass) {
-      if (c === '&' && source[i + 1] === '&') unsupported('character class intersections (&&)');
-      // A class inside a class is their union, [a-d[m-z]]: its members join the outer class.
-      if (c === '[') {
-        if (source[i + 1] === '^') unsupported('a negated class inside a class');
-        inClass++;
-        continue;
-      }
-      if (c === ']') {
-        inClass--;
-        if (inClass > 0) continue;
-      }
-      out += c;
-      continue;
-    }
-    if (c === '[') {
-      inClass = 1;
-      out += c;
-      // A ] right after [ or [^ is a literal in Java, as in JavaScript.
-      if (source[i + 1] === '^') { out += '^'; i++; }
-      if (source[i + 1] === ']') { out += '\\]'; i++; }
-      continue;
-    }
-    if (c === '(' && source[i + 1] === '?') {
-      const kind = source[i + 2];
-      if (kind === '>') unsupported('atomic groups (?>…)');
-      if (/[imsx-]/.test(kind)) unsupported('inline flags inside the pattern');
-      out += '(?';
-      i++;
-      continue;
-    }
-    if (c === '+' && quantified) unsupported('possessive quantifiers (a*+)');
-    // A { with nothing before it to repeat is a literal { in Java (a syntax error in JavaScript).
-    if (c === '{' && (i === 0 || source[i - 1] === '(' || source[i - 1] === '|')) {
-      out += '\\{';
-      continue;
-    }
-    // A lazy ? after a quantifier is itself not one.
-    afterQuantifier = c === '*' || c === '+' || c === '}' || (c === '?' && !quantified);
-    out += c;
+
+  pattern(): JavaPattern {
+    const source = this.alternatives();
+    if (this.i < this.p.length) this.refuse("Unmatched closing ')'", this.i - 1);
+    return { re: new RegExp(source, 'gv'), groups: this.groups, names: this.names };
   }
-  try {
-    return new RegExp(out, flags + extraFlags);
-  } catch (e) {
-    // What Java accepts and the translation doesn't: the browser's reason, without its own wording around it.
-    const reason = (e as Error).message.replace(/^Invalid regular expression: \/.*\/[a-z]*: /s, '');
-    throw new PatternSyntaxError(reason, pattern, -1);
+
+  /** How much longer Java makes the pattern when it replaces \\Q…\\E by escapes, which its later indexes count. */
+  private shift = 0;
+
+  private refuse(desc: string, index: number): never {
+    throw new PatternSyntaxError(desc, this.p, index + this.shift);
+  }
+
+  /** What is left to read starts with this? */
+  private at(text: string): boolean {
+    return this.p.startsWith(text, this.i);
+  }
+
+  private take(regex: RegExp): string {
+    regex.lastIndex = this.i;
+    const m = regex.exec(this.p);
+    if (m) this.i += m[0].length;
+    return m ? m[0] : '';
+  }
+
+  /** With (?x), the spaces and comments between the parts of a pattern. */
+  private skipComments(): void {
+    if (this.flags.x) this.take(/(?:[ \t\n\v\f\r]|#[^\n\r\u0085\u2028\u2029]*)+/y);
+  }
+
+  /** `a|b|c`, to the end or the `)` that closes it; flags changed in it end with it. */
+  private alternatives(): string {
+    const saved = this.flags;
+    let out = '';
+    for (;;) {
+      this.skipComments();
+      if (this.i >= this.p.length || this.at(')')) break;
+      if (this.at('|')) {
+        out += '|';
+        this.i++;
+        continue;
+      }
+      out += this.repeated();
+    }
+    this.flags = saved;
+    return out;
+  }
+
+  /** An atom and the quantifier after it. */
+  private repeated(): string {
+    const c = this.p[this.i];
+    if (c === '*' || c === '+' || c === '?') this.refuse(`Dangling meta character '${c}'`, this.i);
+    // A { with nothing before it repeats nothing.
+    const { before = '', atom, assertion } = c === '{' ? { atom: '(?:)', assertion: false } : this.atom();
+    this.skipComments();
+    const quantifier = atom === undefined ? '' : this.quantifier();
+    if (!quantifier) return before + (atom ?? '');
+    const what = assertion ? `(?:${atom})` : atom;
+    const mode = this.p[this.i];
+    if (mode === '?') {
+      this.i++;
+      return `${before}${what}${quantifier}?`;
+    }
+    if (mode === '+') {
+      this.i++;
+      return before + this.atomic(`${what}${quantifier}`);
+    }
+    return `${before}${what}${quantifier}`;
+  }
+
+  /** What, once matched, isn't tried another way: a lookahead that captures it, then the same text. */
+  private atomic(source: string): string {
+    const name = `a${++this.atomics}`;
+    return `(?:(?=(?<${name}>${source}))\\k<${name}>)`;
+  }
+
+  private quantifier(): string {
+    const c = this.p[this.i];
+    if (c === '*' || c === '+' || c === '?') {
+      this.i++;
+      return c;
+    }
+    if (c !== '{') return '';
+    this.i++;
+    // A count's digits; Java stops where one is past an int's range.
+    const count = (): number | undefined => {
+      const start = this.i;
+      let value = 0;
+      for (; /[0-9]/.test(this.p[this.i] ?? ''); this.i++) {
+        value = value * 10 + Number(this.p[this.i]);
+        if (value > 0x7fffffff) this.refuse('Illegal repetition range', this.i);
+      }
+      return this.i > start ? value : undefined;
+    };
+    const min = count();
+    if (min === undefined) this.refuse('Illegal repetition', this.i);
+    let max: number | undefined = min;
+    if (this.at(',')) {
+      this.i++;
+      max = count();
+    }
+    if (!this.at('}')) this.refuse('Unclosed counted closure', this.i);
+    if (max !== undefined && max < min) this.refuse('Illegal repetition range', this.i);
+    this.i++;
+    return max === min ? `{${min}}` : `{${min},${max ?? ''}}`;
+  }
+
+  /** One thing a quantifier repeats; `before` is what comes before it (all but the last character of \Q…\E), and an `assertion` takes parentheses to be repeated. No atom after flags. */
+  private atom(): { before?: string; atom?: string; assertion?: boolean } {
+    const c = this.p.codePointAt(this.i)!;
+    switch (this.p[this.i]) {
+      case '.':
+        this.i++;
+        return { atom: this.flags.s ? '[^]' : `[^${TERMINATORS}]` };
+      case '^':
+        this.i++;
+        return { atom: this.flags.m ? LINE_START : '^', assertion: true };
+      case '$':
+        this.i++;
+        return { atom: this.flags.m ? LINE_END : END, assertion: true };
+      case '[': return { atom: this.characterClass() };
+      case '(': return this.group();
+      case '\\': return this.escape();
+    }
+    this.i += c > 0xffff ? 2 : 1;
+    return { atom: this.character(c) };
+  }
+
+  /** The other cases of a character: of an ASCII letter with (?i), of any with (?iu). */
+  private cases(c: number): number[] {
+    if (!this.flags.i) return [];
+    if (isLetter(c)) return [c ^ 32];
+    if (!this.flags.u || c < 128) return [];
+    const text = String.fromCodePoint(c);
+    return [...new Set([text.toLowerCase(), text.toUpperCase()])].filter(t => t !== text && [...t].length === 1).map(t => t.codePointAt(0)!);
+  }
+
+  private character(c: number): string {
+    const cases = this.cases(c);
+    return cases.length ? `[${[c, ...cases].map(literal).join('')}]` : literal(c);
+  }
+
+  private group(): { atom?: string; assertion?: boolean } {
+    const close = (source: string) => {
+      if (!this.at(')')) this.refuse('Unclosed group', this.p.length);
+      this.i++;
+      return source;
+    };
+    const saved = this.flags;
+    this.i++;
+    if (!this.at('?')) {
+      const n = ++this.groups;
+      return { atom: close(`(?<g${n}>${this.alternatives()})`) };
+    }
+    this.i++;
+    const kind = this.take(/<[=!]|[:=!><]/y);
+    switch (kind) {
+      case ':': return { atom: close(`(?:${this.alternatives()})`) };
+      case '=': case '!': case '<=': case '<!': return { atom: close(`(?${kind}${this.alternatives()})`), assertion: true };
+      case '>': return { atom: this.atomic(close(this.alternatives())) };
+      case '<': {
+        const name = this.groupName();
+        if (this.names.has(name)) this.refuse(`Named capturing group <${name}> is already defined`, this.i - 1);
+        const n = ++this.groups;
+        this.names.set(name, n);
+        return { atom: close(`(?<g${n}>${this.alternatives()})`) };
+      }
+    }
+    // (?i) changes the flags of what follows in this group, (?i:…) of its own part.
+    let on = true;
+    const flags = { ...this.flags };
+    for (; ; this.i++) {
+      const c = this.p[this.i];
+      if (c === '-' && on) on = false;
+      else if (c === 'i' || c === 'm' || c === 's' || c === 'x' || c === 'u') flags[c] = on;
+      else if (c === 'U' || c === 'd') unsupported(c === 'U' ? 'the flag (?U)' : 'the flag (?d)');
+      else break;
+    }
+    if (this.at(')')) {
+      this.i++;
+      this.flags = flags;
+      return {};
+    }
+    if (!this.at(':')) this.refuse('Unknown inline modifier', this.i);
+    this.i++;
+    this.flags = flags;
+    const source = this.alternatives();
+    this.flags = saved;
+    return { atom: close(`(?:${source})`) };
+  }
+
+  /** A group's name and the `>` after it. */
+  private groupName(): string {
+    if (!/[a-zA-Z]/.test(this.p[this.i] ?? '')) this.refuse('capturing group name does not start with a Latin letter', this.i);
+    const name = this.take(/[a-zA-Z0-9]+/y);
+    if (!this.at('>')) this.refuse("named capturing group is missing trailing '>'", this.i);
+    this.i++;
+    return name;
+  }
+
+  private escape(): { before?: string; atom?: string; assertion?: boolean } {
+    const start = this.i;
+    if (start + 1 >= this.p.length) this.refuse('Unescaped trailing backslash', this.p.length);
+    const c = this.p[start + 1];
+    if (c === 'Q') {
+      const quoted = [...this.quoted()].map(q => this.character(q.codePointAt(0)!));
+      return quoted.length ? { before: quoted.slice(0, -1).join(''), atom: quoted[quoted.length - 1] } : { atom: '(?:)' };
+    }
+    switch (c) {
+      case 'A': this.i += 2; return { atom: '^', assertion: true };
+      case 'z': this.i += 2; return { atom: '$', assertion: true };
+      case 'Z': this.i += 2; return { atom: END, assertion: true };
+      case 'b': case 'B':
+        this.i += 2;
+        if (this.at('{g}')) unsupported('\\b{g}');
+        return { atom: `\\${c}`, assertion: true };
+      case 'R': this.i += 2; return { atom: LINE_BREAK };
+      case 'G': case 'X': return unsupported(`\\${c}`);
+      case 'k': {
+        if (this.p[start + 2] !== '<') this.refuse("\\k is not followed by '<' for named capturing group", start + 2);
+        this.i += 3;
+        const name = this.groupName();
+        const n = this.names.get(name);
+        if (n === undefined) this.refuse(`named capturing group <${name}> does not exist`, this.i - 1);
+        return { atom: this.backreference(n) };
+      }
+    }
+    if (/[1-9]/.test(c)) {
+      // As many digits as still name a group; a group that isn't there never matches.
+      let n = Number(c);
+      for (this.i += 2; /[0-9]/.test(this.p[this.i] ?? '') && n * 10 + Number(this.p[this.i]) <= this.groups; this.i++) n = n * 10 + Number(this.p[this.i]);
+      return { atom: n <= this.groups ? this.backreference(n) : '(?!)' };
+    }
+    const e = this.classEscape();
+    return { atom: typeof e === 'string' ? e : this.character(e) };
+  }
+
+  private backreference(n: number): string {
+    if (this.flags.i) unsupported('case-insensitive backreferences');
+    return `\\k<g${n}>`;
+  }
+
+  /** \Q…\E's text, all of it literal. */
+  private quoted(): string {
+    const end = this.p.indexOf('\\E', this.i + 2);
+    const text = this.p.slice(this.i + 2, end < 0 ? this.p.length : end);
+    const start = this.i;
+    this.i = end < 0 ? this.p.length : end + 2;
+    // Every ASCII character but a letter or digit gets a backslash; a digit that comes first is written \\x3n.
+    this.shift += text.length + (text.match(/[\0-/:-@[-`{-\x7f]/g)?.length ?? 0) + (/^[0-9]/.test(text) ? 3 : 0) - (this.i - start);
+    return text;
+  }
+
+  /** An escape that a class can hold too: a character, by its number, or a class. */
+  private classEscape(): number | string {
+    const { p } = this;
+    const at = this.i + 1;
+    if (at >= p.length) this.refuse('Unescaped trailing backslash', p.length);
+    const c = p[at];
+    this.i += 2;
+    if (Object.hasOwn(CLASSES, c)) return CLASSES[c];
+    switch (c) {
+      case 't': return 9;
+      case 'n': return 10;
+      case 'f': return 12;
+      case 'r': return 13;
+      case 'a': return 7;
+      case 'e': return 27;
+      case '0': {
+        const digits = this.take(/[0-3][0-7]{0,2}|[4-7][0-7]?/y);
+        if (!digits) this.refuse('Illegal octal escape sequence', this.i);
+        return Number.parseInt(digits, 8);
+      }
+      case 'x': {
+        if (this.at('{')) {
+          this.i++;
+          const digits = this.take(/[0-9a-fA-F]+/y);
+          if (Number.parseInt(digits, 16) > 0x10ffff) this.refuse('Hexadecimal codepoint is too big', this.i - 1);
+          if (!digits || !this.at('}')) this.refuse(digits ? 'Unclosed hexadecimal escape sequence' : 'Illegal hexadecimal escape sequence', this.i);
+          this.i++;
+          return Number.parseInt(digits, 16);
+        }
+        const digits = this.take(/[0-9a-fA-F]{1,2}/y);
+        if (digits.length < 2) this.refuse('Illegal hexadecimal escape sequence', this.i);
+        return Number.parseInt(digits, 16);
+      }
+      case 'u': {
+        const unit = () => {
+          const digits = this.take(/[0-9a-fA-F]{1,4}/y);
+          if (digits.length < 4) this.refuse('Illegal Unicode escape sequence', this.i);
+          return Number.parseInt(digits, 16);
+        };
+        const high = unit();
+        // Two escapes can be one character's halves.
+        if (high >= 0xd800 && high < 0xdc00 && /\\u[dD][c-fC-F]/y.test(p.slice(this.i))) {
+          this.i += 2;
+          return ((high - 0xd800) << 10) + (unit() - 0xdc00) + 0x10000;
+        }
+        return high;
+      }
+      case 'c':
+        if (this.i >= p.length) this.refuse('Illegal control escape sequence', at);
+        return p.charCodeAt(this.i++) ^ 64;
+      case 'p': case 'P': {
+        const set = this.property();
+        return c === 'p' ? set : negate(set);
+      }
+      case 'N':
+        if (!this.at('{')) this.refuse('Illegal character name escape sequence', this.i);
+        return unsupported('\\N{…}');
+    }
+    if (/[a-zA-Z0-9]/.test(c)) this.refuse('Illegal/unsupported escape sequence', at);
+    const code = p.codePointAt(at)!;
+    if (code > 0xffff) this.i++;
+    return code;
+  }
+
+  /** What follows \p: a letter, or a name in braces. */
+  private property(): string {
+    const { p } = this;
+    if (!this.at('{')) {
+      const name = p[this.i] ?? '\0';
+      if (!CATEGORIES.has(name)) this.refuse(`Unknown character property name {${name}}`, this.i);
+      this.i++;
+      return `\\p{${name}}`;
+    }
+    const start = this.i + 1, close = p.indexOf('}', start);
+    if (close < 0) this.refuse('Unclosed character family', p.length);
+    if (close === start) this.refuse('Empty character family', close);
+    const name = p.slice(start, close);
+    this.i = close + 1;
+    const unknown = () => this.refuse(`Unknown character property name {${name}}`, close);
+    /** A script by its name, in any case: `\p{IsGreek}`. */
+    const script = (s: string): string | undefined => {
+      const set = `\\p{Script=${s.toLowerCase().replace(/(?:^|_)[a-z]/g, l => l.toUpperCase())}}`;
+      try {
+        new RegExp(set, 'v');
+        return set;
+      } catch {
+        return undefined;
+      }
+    };
+    const [key, value] = name.split('=');
+    if (value !== undefined) {
+      const found = /^(?:script|sc)$/i.test(key) ? script(value) : /^(?:general_category|gc)$/i.test(key) && CATEGORIES.has(value) ? `\\p{${value}}` : undefined;
+      if (/^(?:block|blk)$/i.test(key)) unsupported(`the class \\p{${name}}`);
+      return found ?? this.refuse(`Unknown Unicode property {name=<${key}>, value=<${value}>}`, close);
+    }
+    // With (?i), a class of one case has both.
+    if (this.flags.i && /^(?:Is)?(?:Lower|Upper)$/.test(name)) return POSIX.Alpha;
+    if (this.flags.i && /^(?:Is)?L[ult]$/.test(name)) return '\\p{LC}';
+    if (Object.hasOwn(POSIX, name)) return POSIX[name];
+    if (CATEGORIES.has(name)) return `\\p{${name}}`;
+    if (name.startsWith('java')) {
+      if (Object.hasOwn(JAVA_TESTS, name.slice(4))) return JAVA_TESTS[name.slice(4)];
+      return /^java(?:Mirrored|IdentifierIgnorable|(?:Java|Unicode)Identifier(?:Start|Part)|ISOControl)$/.test(name) ? unsupported(`the class \\p{${name}}`) : unknown();
+    }
+    if (name.startsWith('In')) return unsupported(`the class \\p{${name}}`);
+    if (!name.startsWith('Is')) return unknown();
+    const bare = name.slice(2), property = PROPERTIES[bare.toUpperCase().replace(/_/g, '')];
+    return property ? `\\p{${property}}` : CATEGORIES.has(bare) ? `\\p{${bare}}` : script(bare) ?? unknown();
+  }
+
+  /** `[…]` from its `[`: the union of its members, intersected at each && with what follows. */
+  private characterClass(): string {
+    this.i++;
+    const negated = this.at('^');
+    if (negated) this.i++;
+    const unclosed = () => this.refuse('Unclosed character class', this.p.length - 1);
+    let left: string | undefined;
+    let members = '';
+    let first = true; // a ] right after [ or [^ is itself
+    const intersect = () => {
+      if (members) left = left === undefined ? members : `[${left}]&&[${members}]`;
+      members = '';
+    };
+    for (; ; first = false) {
+      if (this.flags.x) this.skipComments();
+      if (this.i >= this.p.length) unclosed();
+      if (this.at(']') && !first) break;
+      if (this.at('&&')) {
+        this.i += 2;
+        // Before another & or the end it intersects nothing.
+        if (!this.at('&') && !this.at(']')) intersect();
+        continue;
+      }
+      if (this.at('[')) {
+        members += this.characterClass();
+        continue;
+      }
+      if (this.at('\\Q')) {
+        for (const q of this.quoted()) members += this.member(q.codePointAt(0)!, q.codePointAt(0)!);
+        continue;
+      }
+      const from = this.classCharacter();
+      if (typeof from === 'string') {
+        members += from;
+        continue;
+      }
+      // A - between two characters is a range; before the ] or another class it is itself.
+      if (this.at('-') && this.p[this.i + 1] !== ']' && this.p[this.i + 1] !== '[') {
+        this.i++;
+        if (this.i >= this.p.length) this.refuse('Illegal character range', this.i);
+        const to = this.classCharacter();
+        if (typeof to === 'string' || to < from) this.refuse('Illegal character range', this.i - 1);
+        members += this.member(from, to);
+      } else {
+        members += this.member(from, from);
+      }
+    }
+    this.i++;
+    intersect();
+    return `[${negated ? '^' : ''}${left ?? ''}]`;
+  }
+
+  /** A character of a class, or a class named in it. */
+  private classCharacter(): number | string {
+    if (this.at('\\')) return this.classEscape();
+    const c = this.p.codePointAt(this.i)!;
+    this.i += c > 0xffff ? 2 : 1;
+    return c;
+  }
+
+  /** A character or range of a class, with its other cases if they match. */
+  private member(from: number, to: number): string {
+    const range = (a: number, b: number) => (a > b ? '' : a === b ? literal(a) : `${literal(a)}-${literal(b)}`);
+    if (from === to) return [from, ...this.cases(from)].map(literal).join('');
+    if (!this.flags.i) return range(from, to);
+    return range(from, to) + range(Math.max(from, 65) + 32, Math.min(to, 90) + 32) + range(Math.max(from, 97) - 32, Math.min(to, 122) - 32);
   }
 }
 
+/** A match: where it is, and its groups (0 the whole; undefined for one that took no part). */
+export interface JavaMatch {
+  start: number;
+  end: number;
+  groups: (string | undefined)[];
+}
+
+/** The matches Matcher.find() finds, one after another: after an empty one, from the next char. */
+export function* findAll(pattern: JavaPattern, text: string): Generator<JavaMatch> {
+  const { re, groups } = pattern;
+  for (let from = 0; from <= text.length;) {
+    // In the middle of an emoji Java goes on with its second half, which v mode would never look at alone.
+    const inside = from > 0 && /[\ud800-\udbff]/.test(text[from - 1]) && /[\udc00-\udfff]/.test(text[from] ?? '');
+    re.lastIndex = from;
+    const m = re.exec(inside ? `${text.slice(0, from - 1)}\ue000${text.slice(from)}` : text);
+    if (!m) return;
+    const end = m.index + m[0].length;
+    yield { start: m.index, end, groups: [m[0], ...Array.from({ length: groups }, (_, i) => m.groups?.[`g${i + 1}`])] };
+    from = end > m.index ? end : end + 1;
+  }
+}
+
+/** String.replaceAll, or replaceFirst: each match replaced, which is where Java reads the replacement (#117: a wrong one is no error if nothing matches). */
+export function javaReplace(text: string, regex: string, replacement: string, all: boolean): string {
+  const pattern = compile(regex);
+  let out = '', last = 0;
+  for (const m of findAll(pattern, text)) {
+    out += text.slice(last, m.start) + expandReplacement(replacement, m.groups, pattern.names);
+    last = m.end;
+    if (!all) break;
+  }
+  return out + text.slice(last);
+}
+
+/** Does the whole text match? (String.matches; `(?m)` doesn't make it match a line.) */
+export function javaMatches(text: string, regex: string): boolean {
+  return new RegExp(`^(?:${compile(regex).re.source})$`, 'v').test(text);
+}
+
 /**
- * A Java replacement string (for replaceAll and replaceFirst) as a function
- * building each replacement: `$1` and `${name}` insert a group, `\x` is a
- * literal x, and any other `$` is Java's "Illegal group reference".
+ * A Java replacement string for one match: `$1` and `${name}` insert a group,
+ * `\x` is a literal x, and any other `$` is Java's "Illegal group reference".
  */
-export function javaReplacement(replacement: string, groupCount: number): (match: string[], groups?: Record<string, string>) => string {
-  const parts: (string | number | { name: string })[] = [];
-  let text = '';
+export function expandReplacement(replacement: string, groups: (string | undefined)[], names: Map<string, number> = new Map()): string {
+  let out = '';
   for (let i = 0; i < replacement.length; i++) {
     const c = replacement[i];
     if (c === '\\') {
       if (i + 1 >= replacement.length) throw new StdlibError('IllegalArgumentException: character to be escaped is missing');
-      text += replacement[++i];
-    } else if (c === '$') {
-      if (replacement[i + 1] === '{') {
-        const close = replacement.indexOf('}', i + 2);
-        if (close < 0) throw new StdlibError("IllegalArgumentException: named capturing group is missing trailing '}'");
-        parts.push(text, { name: replacement.slice(i + 2, close) });
-        text = '';
-        i = close;
-        continue;
-      }
-      if (!/[0-9]/.test(replacement[i + 1] ?? '')) throw new StdlibError('IllegalArgumentException: Illegal group reference');
-      let group = Number(replacement[++i]);
-      // Take more digits while they still name a group, as Java does.
-      while (/[0-9]/.test(replacement[i + 1] ?? '') && group * 10 + Number(replacement[i + 1]) <= groupCount) group = group * 10 + Number(replacement[++i]);
-      if (group > groupCount) throw new StdlibError(`IndexOutOfBoundsException: No group ${group}`);
-      parts.push(text, group);
-      text = '';
+      out += replacement[++i];
+    } else if (c !== '$') {
+      out += c;
+    } else if (i + 1 >= replacement.length) {
+      throw new StdlibError('IllegalArgumentException: Illegal group reference: group index is missing');
+    } else if (replacement[i + 1] === '{') {
+      const name = /^[a-zA-Z0-9]*/.exec(replacement.slice(i + 2))![0];
+      i += 2 + name.length;
+      if (!name) throw new StdlibError('IllegalArgumentException: named capturing group has 0 length name');
+      if (replacement[i] !== '}') throw new StdlibError("IllegalArgumentException: named capturing group is missing trailing '}'");
+      if (/^[0-9]/.test(name)) throw new StdlibError(`IllegalArgumentException: capturing group name {${name}} starts with digit character`);
+      const group = names.get(name);
+      if (group === undefined) throw new StdlibError(`IllegalArgumentException: No group with name {${name}}`);
+      out += groups[group] ?? '';
     } else {
-      text += c;
+      if (!/[0-9]/.test(replacement[i + 1])) throw new StdlibError('IllegalArgumentException: Illegal group reference');
+      let group = Number(replacement[++i]);
+      if (group >= groups.length) throw new StdlibError(`IndexOutOfBoundsException: No group ${group}`);
+      // Take more digits while they still name a group, as Java does.
+      while (/[0-9]/.test(replacement[i + 1] ?? '') && group * 10 + Number(replacement[i + 1]) < groups.length) group = group * 10 + Number(replacement[++i]);
+      out += groups[group] ?? '';
     }
   }
-  parts.push(text);
-  return (match, groups) => parts.map(p => (typeof p === 'string' ? p : typeof p === 'number' ? match[p] ?? '' : groups?.[p.name] ?? '')).join('');
-}
-
-/** The number of capturing groups in a RegExp. */
-export function groupCount(re: RegExp): number {
-  return new RegExp(`${re.source}|`, re.flags.replace('g', '')).exec('')!.length - 1;
+  return out;
 }
 
 /**
@@ -381,14 +644,10 @@ export function groupCount(re: RegExp): number {
  */
 export function javaSplit(text: string, pattern: string, limit = 0): string[] {
   // java.util.regex.Pattern.split, step for step.
-  const re = javaRegex(pattern, 'g');
   const limited = limit > 0;
   const parts: string[] = [];
   let index = 0, count = 0;
-  let match: RegExpExecArray | null;
-  while ((match = re.exec(text)) !== null) {
-    const start = match.index, end = start + match[0].length;
-    if (start === end) re.lastIndex++; // step past a zero-width match, as Matcher.find does
+  for (const { start, end } of findAll(compile(pattern), text)) {
     if (!limited || count < limit - 1) {
       if (index === 0 && start === 0 && end === 0) continue; // no empty leading part for a zero-width match at the start
       parts.push(text.slice(index, start));

@@ -17,7 +17,8 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { parseAst } from '../ast/convert';
-import { bindProgram, type Diagnostic } from '../semantic/binder';
+import { bindProgram, library, type Diagnostic } from '../semantic/binder';
+import { JDK_CLASSES, JDK_OVERLOADS } from '../semantic/jdkMembers';
 import type * as B from '../semantic/bound';
 import { typeName } from '../semantic/types';
 import { examples } from '../examples';
@@ -82,6 +83,14 @@ function shapes(body: string, members = '', extra = ''): string[] {
 }
 
 
+/** The type of the last initializer in main, before its conversion to the variable's type. */
+function initType(body: string, members = ''): string {
+  const last = mainOf(body, members).at(-1)!;
+  let init = last.kind === 'LocalDecl' ? last.declarators[0].init! : undefined;
+  while (init?.kind === 'Convert') init = init.expr;
+  return typeName(init!.type);
+}
+
 describe("#13's table, as binding decisions", () => {
   it('chooses overloads by argument type, not count', () => {
     const calls = shapes('describe(5); describe("hi"); describe(2.5); describe(\'c\'); describe(5L);',
@@ -93,6 +102,10 @@ describe("#13's table, as binding decisions", () => {
       "(call Main.describe(int) 99:int)", // 'c' widens to int, the most specific
       '(call Main.describe(double) 5:double)', // a long widens to double, not int
     ]);
+  });
+
+  it("passes a value whose type it doesn't know as an Object, never through a cast to another overload's type (#108)", () => {
+    expect(shapes('System.out.println("a".translateEscapes());')).toEqual(['(call PrintStream.println(Object) System.out (checkcast:Object (dynamic translateEscapes)))']);
   });
 
   it('chooses constructors by argument type', () => {
@@ -124,6 +137,30 @@ describe("#13's table, as binding decisions", () => {
     expect(y).toBe('y:Object = (widen:Object (box:Long (? false:boolean (widen:long (unbox:int i)) (unbox:long l)):long))');
     expect(z).toBe('z:Object = (widen:Object (box:Integer (? true:boolean (widen:int (unbox:char c)) (unbox:int i)):int))');
     expect(w).toBe('j:Integer = (? true:boolean i i):Integer'); // the same box: a reference conditional, no unboxing
+  });
+
+  it('types two classes by what they share, an interface too (JLS §4.10.4, #103), and a conditional by its target', () => {
+    const members = 'interface Shape { double area(); } interface Named { } static class Dog implements Shape, Named { public double area() { return 1; } } static class Cat implements Named, Shape { public double area() { return 2; } } record Circle(double r) implements Shape { public double area() { return r; } } record Square(double s) implements Shape { public double area() { return s; } }';
+    const type = (e: string) => initType(`boolean t = args.length > 0; var v = ${e};`, members);
+    expect(type('t ? new Dog() : new Circle(1)')).toBe('Shape');
+    // Record & Shape, Shape & Named: a type with the members of each part.
+    expect(type('t ? new Circle(1) : new Square(1)')).toMatch(/^INT#\d+$/);
+    expect(type('(t ? new Circle(1) : new Square(1)).area()')).toBe('double');
+    expect(type('List.of(new Dog(), new Cat())')).toMatch(/^List<INT#\d+>$/);
+    expect(type('t ? new ArrayList<Integer>() : new LinkedList<Integer>()')).toBe('List<Integer>');
+    expect(type('List.of(List.of(1), List.of("a"))')).toMatch(/^List<List<\? extends .+>>$/);
+    expect(type('List.of(new int[1], new int[2])')).toBe('List<int[]>');
+    expect(initType('Named n = args.length > 0 ? new Dog() : new Cat();', members)).toBe('Named');
+  });
+
+  it("infers a generic call's type arguments from its target too (JLS §18.5.2, #103), and binds one again as an argument", () => {
+    expect(initType('List<Object> l = List.of("a", "b");')).toBe('List<Object>');
+    expect(initType('Collection<? extends Number> l = List.of(1);')).toBe('List<Integer>');
+    expect(initType('Map<String, List<Object>> m = Map.of("a", List.of(1));')).toBe('Map<String,List<Object>>');
+    expect(initType('List<Object> l = args.length > 0 ? List.of("a") : List.of();')).toBe('List<Object>');
+    // A target that contradicts the arguments is dropped, and the assignment reports it.
+    const { diagnostics } = bind('import java.util.*; class M { public static void main(String[] a) { List<Integer> l = List.of("a"); } }');
+    expect(diagnostics.map(d => d.kind)).toEqual(['error']);
   });
 
   it("types a switch expression by its target in an assignment context, else by its values (JLS §15.28.1, #76)", () => {
@@ -290,6 +327,12 @@ describe('what javac rejects', () => {
     expect(firstLine(`class M { public static void main(String[] a) { ${body} } }`)).toEqual([message]);
   });
 
+  it("tries a method reference's first parameter as the receiver only when it is an object (JLS §15.13.1, #112)", () => {
+    const errors = (body: string) => bind(`import java.util.function.*; class M { public static void main(String[] x) { ${body} } }`).diagnostics.map(d => d.message.split('\n')[1]?.trim());
+    expect(errors('IntFunction<String> f = Integer::toString; IntFunction<String> g = Character::toString; ToIntFunction<Integer> h = Integer::intValue;')).toEqual([]);
+    expect(errors('Function<Integer, String> f = Integer::toString;')).toEqual(['reference to toString is ambiguous']);
+  });
+
   it('accepts what javac accepts (#70): yield of a variable, a diamond with comparingInt, comparingByValue() as an argument, while-pattern scoping, Void', () => {
     const errors = (body: string, members = '') => firstLine(`import java.util.*;\nimport java.util.function.*;\nclass M {\n${members}\n  public static void main(String[] a) {\n${body}\n  }\n}`);
     expect(errors('int n = 2; String s = switch (n) { case 1 -> "one"; default -> { String t = "few"; yield t; } };')).toEqual([]);
@@ -357,6 +400,45 @@ class M { public static void main(String[] a) { List<S> list = new ArrayList<>()
 });
 
 describe('constructs JavaTutor can\'t run yet', () => {
+  describe("tells JavaTutor's gaps from the program's mistakes (#109)", () => {
+    const imports = [...Object.keys(JDK_CLASSES), 'java.nio.channels'].map(pkg => `import ${pkg}.*;`).join(' ');
+    const errors = (source: string) => bind(source).diagnostics.filter(d => d.kind === 'error').map(d => d.message.split('\n').map(l => l.trim()).join(' '));
+
+    it('takes every public class of the packages courses use, supported or not', () => {
+      const declared = Object.entries(JDK_CLASSES).flatMap(([pkg, names]) => names.split(' ').map((name, i) => `${pkg}.${name} v${pkg.replace(/\./g, '_')}${i};`));
+      expect(declared.length).toBeGreaterThan(1000);
+      expect(errors(`class M { ${declared.join(' ')} }`)).toEqual([]);
+      const byImport = JDK_CLASSES['java.util'].split(' ').concat(JDK_CLASSES['java.util.function'].split(' ')).map((name, i) => `${name} v${i};`);
+      expect(errors(`import java.util.*; import java.util.function.*; class M { ${byImport.join(' ')} }`)).toEqual([]);
+    });
+
+    it('takes every public constructor of the classes it has', () => {
+      const wrong: string[] = [];
+      for (const [pkg, classes] of library().packages) {
+        for (const cls of classes.values()) {
+          if (cls.isAbstract) continue;
+          for (const signature of (JDK_OVERLOADS[`${pkg}.${cls.name}`] ?? '').split(' ').filter(s => s.startsWith('new('))) {
+            const params = signature.slice(4, -1).split(',').filter(Boolean);
+            const source = `${imports} class M { void m(${params.map((p, i) => `${p} a${i}`).join(', ')}) { Object o = new ${cls.name}(${params.map((_, i) => `a${i}`).join(', ')}); } }`;
+            for (const e of errors(source)) wrong.push(`${pkg}.${cls.name} ${signature}: ${e}`);
+          }
+        }
+      }
+      expect(wrong).toEqual([]);
+    });
+
+    it('needs an import for a class it lacks, as javac does, and names one the JDK lacks a mistake', () => {
+      expect(errors('class M { LocalDate d; }')).toEqual(['cannot find symbol symbol:   class LocalDate location: class M']);
+      expect(errors('import java.time.LocalDate; class M { LocalDate d; Object o = LocalDate.now(); }')).toEqual([]);
+      expect(errors('import java.util.*; class M { Object o = new Strin("a"); }')).toEqual(['cannot find symbol symbol:   class Strin location: class M']);
+      expect(errors('import java.util.*; class M { java.util.Lst<String> l; Map.Entri e; }')).toEqual([
+        'cannot find symbol symbol:   class Lst location: package java.util', 'cannot find symbol symbol:   class Entri location: interface Map',
+      ]);
+      // Exceptions have the JDK's constructors, not all of Throwable's.
+      expect(errors('class M { Object o = new ArithmeticException("a", new Exception()); }')).toEqual(['no suitable constructor found for ArithmeticException(String,Exception)']);
+    });
+  });
+
   it('rejects unsupported declarations before anything runs, with the old messages', () => {
     const messages = (s: string) => bind(s).diagnostics.filter(d => d.kind === 'unsupported').map(d => d.message);
     expect(messages('enum E { A } class M { public static void main(String[] a) {} }')).toEqual([]);

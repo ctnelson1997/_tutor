@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import { parseJava } from '../parser';
 import { JavaInterpreter } from '../interpreter';
-import { javaRegex, javaSplit, javaReplacement, groupCount, patternError, patternSyntaxMessage } from '../stdlib/regex';
+import { javaRegex, javaSplit, javaReplace, javaMatches, expandReplacement, patternError, patternSyntaxMessage } from '../stdlib/regex';
 import { CHARACTER_TESTS, toUpperCaseChar, toLowerCaseChar, numericValue } from '../stdlib/characters';
 import { compareStrings, compareIgnoringCase, stringHashCode, boxedHashCode } from '../stdlib/strings';
 import { javaString, internedString, sameString } from '../types';
@@ -41,12 +41,35 @@ describe('Java regular expressions', () => {
     expect(javaRegex('a*?b').exec('aab')?.[0]).toBe('aab'); // a lazy quantifier is fine
   });
 
+  it('match code points, and Java\'s ends of lines (#117)', () => {
+    expect(javaReplace('\u{1F600}ok', '.', '<$0>', true)).toBe('<\u{1F600}><o><k>');
+    expect(javaMatches('\u{1F600}', '.')).toBe(true);
+    expect(javaReplace('\u{1F600}x', '', '|', true)).toBe('|\ud83d|\ude00|x|'); // but an empty match goes from char to char
+    expect(javaSplit('TAB\tNL\n', '$')).toEqual(['TAB\tNL', '\n']);
+    expect(javaReplace('a\r\n', '$', '|', true)).toBe('a|\r\n|');
+    expect(javaReplace('a\nb\n', '(?m)^', '|', true)).toBe('|a\n|b\n');
+    expect(javaMatches('a\u0085', 'a.')).toBe(false);
+  });
+
+  it('translate classes in classes, possessive quantifiers and flags inside (#117)', () => {
+    expect(javaReplace('abcde', '[a-z&&[^aeiou]]', '-', true)).toBe('a---e');
+    expect(javaReplace('abcde', '[^a-c&&b-d]', '-', true)).toBe('-bc--');
+    expect(javaReplace('aab', 'a*+a', '-', true)).toBe('aab');
+    expect(javaReplace('aab', '(?>a+)b', '-', true)).toBe('-');
+    expect(javaReplace('aB AB ab', 'a(?i)b', '-', true)).toBe('- AB -');
+    expect(javaReplace('aB AB ab', '(?i:a)B', '-', true)).toBe('- - ab');
+    expect(javaReplace('a b', '(?x) a \\  b # with a comment', '-', true)).toBe('-');
+    expect(javaMatches('\u00c9', '(?i)\u00e9')).toBe(false); // (?i) is about ASCII letters
+    expect(javaMatches('\u00c9', '(?iu)\u00e9')).toBe(true);
+    expect(javaReplace('x\u03a9', '\\p{IsGreek}|\\p{Lower}', '-', true)).toBe('--');
+    expect(javaReplace('ba', '^*|$?', '', true)).toBe('ba'); // anchors can be repeated
+  });
+
   it("reject what JavaScript can't run the same way", () => {
-    expect(() => javaRegex('a*+')).toThrow("Regular expressions with possessive quantifiers (a*+) aren't supported");
-    expect(() => javaRegex('(?>ab)')).toThrow('atomic groups');
-    expect(() => javaRegex('[a-z&&[^aeiou]]')).toThrow('character class intersections');
-    expect(() => javaRegex('\\p{IsGreek}')).toThrow('the class');
-    expect(() => javaRegex('a(?i)b')).toThrow('inline flags inside the pattern');
+    expect(() => javaRegex('\\G\\d')).toThrow("Regular expressions with \\G aren't supported");
+    expect(() => javaRegex('\\p{InGreek}')).toThrow('the class \\p{InGreek}');
+    expect(() => javaRegex('(?i)(a)\\1')).toThrow('case-insensitive backreferences');
+    expect(() => javaRegex('(?U)\\w')).toThrow('the flag (?U)');
     expect(() => javaRegex('(')).toThrow('PatternSyntaxException');
   });
 
@@ -84,13 +107,17 @@ describe('Java regular expressions', () => {
   });
 
   it("build replacements with Java's $ and \\ rules", () => {
-    const re = javaRegex('(\\w+) (\\w+)');
-    const build = javaReplacement('$2, $1', groupCount(re));
-    expect(build(['John Smith', 'John', 'Smith'])).toBe('Smith, John');
-    expect(javaReplacement('\\$', 0)([''])).toBe('$');
-    expect(() => javaReplacement('$', 0)).toThrow('Illegal group reference');
-    expect(() => javaReplacement('$3', 2)).toThrow('No group 3');
-    expect(javaReplacement('${word}!', 1)(['x', 'x'], { word: 'hey' })).toBe('hey!');
+    expect(javaReplace('John Smith', '(\\w+) (\\w+)', '$2, $1', true)).toBe('Smith, John');
+    expect(expandReplacement('\\$', [''])).toBe('$');
+    expect(() => expandReplacement('$', [''])).toThrow('Illegal group reference: group index is missing');
+    expect(() => expandReplacement('$x', [''])).toThrow('Illegal group reference');
+    expect(() => expandReplacement('$3', ['', '', ''])).toThrow('No group 3');
+    expect(expandReplacement('$12', ['', 'x'])).toBe('x2'); // group 1, as there is no 12
+    expect(expandReplacement('${word}!', ['x', 'hey'], new Map([['word', 1]]))).toBe('hey!');
+    expect(() => expandReplacement('${1}', ['x', 'y'])).toThrow('capturing group name {1} starts with digit character');
+    expect(() => expandReplacement('${w}', ['x'])).toThrow('No group with name {w}');
+    // Read only where something matches (#117).
+    expect(javaReplace('aaa', 'b', '$1', true)).toBe('aaa');
   });
 });
 

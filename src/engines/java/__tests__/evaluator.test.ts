@@ -261,8 +261,8 @@ public class Main {
     expect(object(at(16), 'arr').properties[1].value).toEqual({ type: 'number', value: 7 });
     expect(object(at(16), 'list').properties).toEqual([]);
     expect(object(at(17), 'list').properties).toEqual([{ key: '0', value: { type: 'number', value: 3 } }]);
-    expect(object(at(18), 'map').properties).toEqual([{ key: 'k', value: { type: 'number', value: 1 } }]);
-    expect(object(at(19), 'map').properties).toEqual([{ key: 'k', value: { type: 'number', value: 2 } }]);
+    expect(object(at(18), 'map').properties).toEqual([{ key: '"k"', keyValue: { type: 'string', value: 'k', display: '"k"' }, value: { type: 'number', value: 1 } }]);
+    expect(object(at(19), 'map').properties).toEqual([{ key: '"k"', keyValue: { type: 'string', value: 'k', display: '"k"' }, value: { type: 'number', value: 2 } }]);
     expect(object(at(21), 'sb').properties).toEqual([{ key: 'value', value: expect.objectContaining({ value: 'hi' }) }]);
   });
 
@@ -315,7 +315,8 @@ describe('a step costs what changed, not the live heap (#98)', () => {
         const snapshots = steps(HEAVY_PROGRAMS[name]);
         expect(snapshots.length).toBeGreaterThan(4900);
         expect(snapshots.at(-1)!.heap.length).toBeGreaterThanOrEqual(3000);
-        expect(walk.mock.calls.length).toBeLessThan(20);
+        // Of some 4,900 steps: one or two for each group of 100 a frame comes to refer to.
+        expect(walk.mock.calls.length).toBeLessThan(100);
       } finally {
         walk.mockRestore();
       }

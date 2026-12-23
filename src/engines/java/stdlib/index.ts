@@ -7,7 +7,7 @@
 export type { StdlibContext } from './context';
 export { HaltSignal, StdlibError, StdlibThrow } from './context';
 export { callStaticMethod, getStaticField } from './statics';
-export { javaFormat } from './format';
+export { javaFormat, formatPieces } from './format';
 export {
   newBuiltin,
   callInstanceMethod,
@@ -18,7 +18,7 @@ export {
   tokenizerRemaining,
 } from './collections';
 export { LIST_LIKE, SET_LIKE, MAP_LIKE, VIEW_CLASSES, charArrayText, valuesEqual } from './util';
-export { hashCodeOf, identityHashCode } from './hashing';
+export { hashCodeOf, identityHashCode, formatHooks } from './hashing';
 export {
   isExceptionClass,
   newException,

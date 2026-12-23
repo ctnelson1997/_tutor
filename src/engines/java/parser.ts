@@ -1,11 +1,16 @@
 /**
  * Java Parser Wrapper
  *
- * Wraps the java-parser library (Chevrotain-based) to parse Java source code.
- * Provides utilities for navigating the CST (Concrete Syntax Tree).
+ * Reads a program's syntax as javac does (syntax.ts), then parses it with the
+ * java-parser library (Chevrotain-based). Provides utilities for navigating
+ * the CST (Concrete Syntax Tree).
  */
 
 import { parse as javaParse } from 'java-parser';
+import type { CompileError } from './compileErrors';
+import { readSyntax } from './syntax';
+import { modifierProblem } from './semantic/declarationChecks';
+import { UnsupportedFeatureError } from './errors';
 
 export interface CstNode {
   name: string;
@@ -67,9 +72,35 @@ export function has(node: CstNode, key: string): boolean {
 
 const sources = new WeakMap<CstNode, string>();
 
-/** Parse Java source code, returns the CST root (which remembers its source, for sourceOf). */
+/** A program javac's parser refuses: its errors, as javac lists them. */
+export class JavaSyntaxError extends Error {
+  readonly errors: CompileError[];
+  constructor(errors: CompileError[]) {
+    super(`Line ${errors[0].line}: ${errors[0].message}`);
+    this.errors = errors;
+  }
+}
+
+/**
+ * Parse Java source code, returns the CST root (which remembers its source, for sourceOf).
+ * A syntax error is javac's (`JavaSyntaxError`), never java-parser's (#116).
+ */
 export function parseJava(source: string): CstNode {
-  const cst = javaParse(maskPrimitiveTypeArguments(source)) as unknown as CstNode;
+  const { errors, declarations, later } = readSyntax(source);
+  if (errors.length) throw new JavaSyntaxError(errors);
+  let cst: CstNode;
+  try {
+    cst = javaParse(maskPrimitiveTypeArguments(source)) as unknown as CstNode;
+  } catch (e) {
+    // What javac refuses only after parsing, and java-parser can't read: `transient void f()`, a switch with `->` and `:`.
+    const refused = declarations.flatMap(({ place, modifiers, line, column }) => {
+      const message = modifierProblem(modifiers, place);
+      return message ? [{ message, line, column }] : [];
+    });
+    refused.push(...later);
+    if (refused.length) throw new JavaSyntaxError(refused);
+    throw new UnsupportedFeatureError('This syntax', Number(/line: (\d+)/.exec(e instanceof Error ? e.message : '')?.[1] ?? 1), true);
+  }
   sources.set(cst, source);
   return cst;
 }

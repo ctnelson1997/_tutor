@@ -25,7 +25,7 @@ import type { ConsoleLine, ExecutionSnapshot, StackFrame, Variable, RunError } f
 import { SnapshotSharer } from '../../../utils/snapshotSharing';
 import type * as B from '../semantic/bound';
 import type { ClassSymbol, MethodSymbol, FieldSymbol, LocalSymbol, ConstValue } from '../semantic/symbols';
-import { type JType, runtimeTypeName, unboxedType, erasure, asSuper, classType, substitute, typeArgMap, extendsInterface } from '../semantic/types';
+import { type JType, runtimeTypeName, unboxedType, UNBOX_OF, erasure, asSuper, classType, substitute, typeArgMap, extendsInterface } from '../semantic/types';
 import { library } from '../semantic/binder';
 import { InterpreterError, JavaRuntimeError, UnsupportedFeatureError, nullPointer } from '../errors';
 import { type Reference, type VariableSlot, assignmentConversion, slotReference, fieldReference, arrayElementReference } from '../references';
@@ -64,7 +64,7 @@ import {
   StdlibThrow,
   callStaticMethod,
   getStaticField,
-  javaFormat,
+  formatPieces,
   newBuiltin,
   callInstanceMethod,
   forEachIterator,
@@ -85,6 +85,7 @@ import {
   isBoxedInstanceOf,
   identityHashCode,
   hashCodeOf,
+  formatHooks,
   valuesEqual,
 } from '../stdlib';
 import { javaToRuntime, HeapDrawing } from './display';
@@ -454,6 +455,7 @@ export class Evaluator {
       invokeUserMethod: (ref, name, args) => this.invokeUser(ref, name, args),
       binaryName: className => this.binaryName(className),
       stringify: value => this.stringify(value),
+      className: value => this.runtimeClassName(value),
       functionShape: value => this.functionShape(value),
       storeCheck: (value, elementType) => this.unstorable(value, elementType),
     };
@@ -651,11 +653,14 @@ export class Evaluator {
       ? `${this.unshown.calls.toLocaleString('en-US')} deeper ${this.unshown.calls === 1 ? 'call' : 'calls'} ran without steps (${this.unshown.depth.toLocaleString('en-US')} frames deep)`
       : undefined;
     this.unshown = { calls: 0, depth: 0 };
+    this.ctx.drawing = true;
+    const heap = this.drawing.reachable(callStack, this.heapVersion, this.written);
+    this.ctx.drawing = false;
     const snapshot = this.sharer.share({
       step: this.step++,
       line,
       callStack,
-      heap: this.drawing.reachable(callStack, this.heapVersion, this.written),
+      heap,
       stdout: this.snapshotStdout(),
       ...(this.stderrUsed ? { console: this.snapshotConsole() } : {}),
       ...(label ? { label } : {}),
@@ -735,6 +740,7 @@ export class Evaluator {
    * JSTutor's console keeps (#91). A program printing more can't be shown.
    */
   private fitOutput(text: string): string {
+    if (text === '') return text;
     this.shownStdout = null;
     this.shownConsole = null;
     for (let i = 0; i < text.length; i++) {
@@ -749,18 +755,26 @@ export class Evaluator {
   /** Output past the cap: a last step shows what fitted, and the run stops there. */
   private outputCutOff(): never {
     const line = this.top()?.line ?? this.snapshots.at(-1)?.line ?? 0;
-    const last = this.snapshots.at(-1);
-    if (last && this.snapshots.length < this.limits.maxSteps) {
-      this.snapshots.push(this.sharer.share({
-        ...last,
-        step: this.step++,
-        stdout: this.snapshotStdout(),
-        ...(this.stderrUsed ? { console: this.snapshotConsole() } : {}),
-      }));
-    }
+    this.recordOutput();
     throw new ExecutionLimit(this.outputBreaks >= MAX_OUTPUT_LINES
       ? `Stopped after ${MAX_OUTPUT_LINES} lines of output, the most that can be shown.`
       : `Stopped after ${MAX_OUTPUT_CHARS} characters of output, the most that can be shown.`, line);
+  }
+
+  /**
+   * A last step for what was printed after the last one, which shows the
+   * output from before its line ran (#105): by a finally block or a
+   * resource's close() on an uncaught exception's way out, or on the line
+   * that ends the program (`System.out.println("bye"); System.exit(0);`).
+   * It is the last step again, with the output as it is now.
+   */
+  private recordOutput(): void {
+    const last = this.snapshots.at(-1);
+    if (!last || this.shownStdout !== null || this.snapshots.length >= this.limits.maxSteps) return;
+    const step: ExecutionSnapshot = { ...last, step: this.step++, stdout: this.snapshotStdout() };
+    if (this.stderrUsed) step.console = this.snapshotConsole();
+    delete step.label;
+    this.snapshots.push(this.sharer.share(step));
   }
 
   private writeConsole(text: string, stream: ConsoleLine['stream']): void {
@@ -826,6 +840,12 @@ export class Evaluator {
   // ── How a run ends ──
 
   private endedBy(thrown: unknown): ExecuteResult {
+    const result = this.ending(thrown);
+    this.recordOutput();
+    return result;
+  }
+
+  private ending(thrown: unknown): ExecuteResult {
     const snapshots = this.snapshots;
     if (thrown instanceof HaltSignal) return { snapshots };
     if (thrown instanceof ExecutionLimit) {
@@ -2743,7 +2763,14 @@ export class Evaluator {
   private classMethod(cls: JavaObjectRef, name: string): JavaValue | undefined {
     const fields = (this.heap.get(cls.heapId) as JavaObject).fields;
     switch (name) {
-      case 'getName': case 'getTypeName': return fields.get('name');
+      case 'getName': return fields.get('name');
+      case 'getTypeName': {
+        // As getName(), but an array as written: `int[]`, `java.lang.String[]`.
+        const name = javaValueToString(fields.get('name')!, this.heap);
+        const element = /^(\[+)(?:L(.*);|(.))$/.exec(name);
+        const primitives: Record<string, string> = { I: 'int', J: 'long', D: 'double', F: 'float', C: 'char', B: 'byte', S: 'short', Z: 'boolean' };
+        return javaString(element ? (element[2] ?? primitives[element[3]]) + '[]'.repeat(element[1].length) : name);
+      }
       case 'getSimpleName': return fields.get('__simpleName__');
       case 'toString': return javaString(classText(javaValueToString(fields.get('name')!, this.heap)));
     }
@@ -2781,8 +2808,10 @@ export class Evaluator {
       case 'printf': case 'format': {
         // printf(Locale, …) formats as the US does (#71).
         if (args[0]?.kind === 'objectRef' && args[0].className === 'Locale') args = args.slice(1);
-        const fmt = args.length > 0 ? javaValueToString(args[0], this.heap) : '';
-        write(this.stdlib(line, () => javaFormat(fmt, args.slice(1), this.heap, v => this.stringify(v)), false));
+        if (args[0].kind === 'null') throw nullPointer('Cannot invoke "String.length()" because "s" is null', line);
+        const fmt = javaValueToString(args[0], this.heap);
+        // Each piece is printed as it is made, so what comes before a bad argument shows (#114).
+        this.stdlib(line, () => { for (const piece of formatPieces(fmt, args.slice(1), this.heap, formatHooks(this.ctx))) write(piece); }, false);
         return javaNull();
       }
       case 'flush': return javaNull();
@@ -2842,6 +2871,12 @@ export class Evaluator {
     // A new object changes nothing a step draws, unless it is made from another (whose entries may be refreshed, #98).
     const changes = args.some(isReference);
     if (name === 'String') return this.stdlib(line, () => newString(args, this.ctx), changes);
+    // new Integer(5) (#109): a box of its own, which valueOf() never gives (`new Integer(5) == new Integer(5)` is false).
+    const wrapped = UNBOX_OF[name];
+    if (wrapped) {
+      const value = args[0].kind === 'primitive' ? args[0] : this.stdlib(line, () => callStaticMethod(name, 'valueOf', args, this.ctx));
+      return { ...castPrimitive(value as JavaPrimitive, wrapped), boxed: true };
+    }
     // With its capacity (#75): new StringBuilder('a') is an empty one of capacity 97, as in Java.
     if (name === 'StringBuilder' || name === 'StringBuffer') return this.stdlib(line, () => newStringBuilder(name, args, this.ctx), changes);
     const built = isExceptionClass(name)
@@ -2984,7 +3019,7 @@ export class Evaluator {
     if (!cls.superclass || cls.superclass.symbol.name === 'Object') return;
     if (!this.isThrowable(self)) return;
     this.heapVersion++;
-    (this.heap.get(self.heapId) as JavaObject).throwable = throwableFromArgs(args, this.ctx, ctor ? causeConstructor(ctor) : undefined);
+    (this.heap.get(self.heapId) as JavaObject).throwable = throwableFromArgs(args, this.ctx, ctor ? causeConstructor(ctor) : undefined, cls.superclass.symbol.name);
   }
 
   /**

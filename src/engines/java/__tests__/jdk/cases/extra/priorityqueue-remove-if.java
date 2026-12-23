@@ -10,7 +10,8 @@ public class Main {
         while (!queue.isEmpty()) System.out.print(queue.poll() + " ");
         System.out.println();
 
-        Map<String, Integer> counts = new HashMap<>(Map.of("one", 1, "two", 2, "three", 3, "four", 4));
+        Map<String, Integer> counts = new HashMap<>(); // (not from Map.of, whose order changes from run to run)
+        for (String word : List.of("one", "two", "three", "four")) counts.put(word, counts.size() + 1);
         counts.keySet().removeIf(k -> {
             System.out.println("testing " + k + " of " + counts.size());
             return k.length() == 3;

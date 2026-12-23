@@ -42,6 +42,22 @@ export class ClassSymbol {
   readonly captures = new Map<LocalSymbol, FieldSymbol>();
   /** The field holding the enclosing instance (`this$0`) of an inner class, or of a local or anonymous class that uses it. */
   outerField?: FieldSymbol;
+  /**
+   * An intersection type's components (JLS §4.9, #103): the type of
+   * `flag ? new Circle(1) : new Square(1)` for two records that implement
+   * Shape is `Record & Shape`. It is a class of no program, with the first
+   * component (if a class) as its superclass and the others as interfaces, so
+   * its members and supertypes are found as any class's.
+   */
+  intersection?: ClassT[];
+  /** A sealed class's permitted direct subclasses: its `permits` clause's, else those of its compilation unit (#111). */
+  permitted: ClassSymbol[] = [];
+  /** It extends or implements a class JavaTutor lacks, whose methods it doesn't know: `@Override` isn't checked (#111). */
+  extendsGap = false;
+  /** An anonymous class's body, at whose `{` javac points at the class. */
+  bodyRange?: A.Range;
+  /** An anonymous class made with `<>`: each of its methods that isn't private must override one (#111). */
+  fromDiamond = false;
   /** For naming the lambdas and anonymous classes declared in this class. */
   lambdaCount = 0;
   anonymousCount = 0;
@@ -94,6 +110,8 @@ export class FieldSymbol {
   enumOrdinal?: number;
   /** A record component's field. */
   recordComponent?: boolean;
+  /** Who can't see it (JLS §6.6, #110): a private field's other top-level classes, a library class's package-private field's every program. */
+  hidden?: 'private' | 'package';
 
   constructor(name: string, owner: ClassSymbol, type: JType, isStatic: boolean, isFinal: boolean, decl?: A.VarDeclarator) {
     this.name = name;
@@ -195,4 +213,14 @@ export class LocalSymbol {
     this.isFinal = isFinal;
     this.range = range;
   }
+}
+
+/** A class's name in javac's messages: `<anonymous Main$1>` for one that has none. */
+export function className(sym: ClassSymbol): string {
+  return sym.isAnonymous ? `<anonymous ${sym.binaryName}>` : sym.name;
+}
+
+/** How javac names a class's kind in messages: `class Main`, `enum Color`, `interface Shape`. */
+export function kindWord(sym: ClassSymbol): string {
+  return sym.kind === 'annotation' ? '@interface' : sym.kind;
 }

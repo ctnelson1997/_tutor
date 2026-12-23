@@ -336,11 +336,10 @@ describe('in programs', () => {
   const stdout = (body: string) => run(body).snapshots.at(-1)?.stdout.join('\n');
 
   it("rejects a literal out of range before running, with javac's error", () => {
-    expect(run('int x = 2147483649;').error).toBe('Line 3: integer number too large');
-    expect(run('long x = 0x1_0000_0000_0000_0000L;').error).toBe('Line 3: integer number too large');
-    expect(run('float f = 1e40f;').error).toBe('Line 3: floating-point number too large');
-    expect(run('float f = 1e-50f;').error).toBe('Line 3: floating-point number too small');
-    expect(run('int x = 2147483649;').snapshots).toEqual([]);
+    expect(() => run('int x = 2147483649;')).toThrow('Line 3: integer number too large');
+    expect(() => run('long x = 0x1_0000_0000_0000_0000L;')).toThrow('Line 3: integer number too large');
+    expect(() => run('float f = 1e40f;')).toThrow('Line 3: floating-point number too large');
+    expect(() => run('float f = 1e-50f;')).toThrow('Line 3: floating-point number too small');
   });
 
   it('allows the minimum int and long, written with a minus sign', () => {

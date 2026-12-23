@@ -6,7 +6,7 @@
  * (parsing + dispatch) lives in behavior-comparison.test.ts.
  */
 import { describe, it, expect } from 'vitest';
-import { javaFormat } from '../stdlib/format';
+import { javaFormat, formatPieces } from '../stdlib/format';
 import { callStaticMethod, getStaticField } from '../stdlib/statics';
 import { newBuiltin, callInstanceMethod, getIterableElements } from '../stdlib/collections';
 import type { StdlibContext } from '../stdlib/context';
@@ -142,10 +142,36 @@ describe('javaFormat', () => {
     expect(() => javaFormat('%5.2d', [javaInt(3)], H)).toThrow('IllegalFormatPrecisionException: 2');
   });
 
+  it("reads the whole format before it formats, and gives printf what comes before a bad argument (#114)", () => {
+    const pieces: string[] = [];
+    const print = (fmt: string, ...args: JavaValue[]) => {
+      pieces.length = 0;
+      for (const piece of formatPieces(fmt, args, H)) pieces.push(piece);
+    };
+    expect(() => print('%d and %d', javaInt(5))).toThrow("MissingFormatArgumentException: Format specifier '%d'");
+    expect(pieces.join('')).toBe('5 and ');
+    expect(() => print('%d %y', javaInt(5))).toThrow("UnknownFormatConversionException: Conversion = 'y'");
+    expect(pieces).toEqual([]);
+    expect(() => print('%tY', javaInt(5))).toThrow("The date and time format %tY isn't supported in JavaTutor yet");
+  });
+
+  it('refuses the flags Java refuses, with its exceptions (#114)', () => {
+    const refused = (fmt: string, message: string) => expect(() => javaFormat(fmt, [javaInt(5)], H), fmt).toThrow(message);
+    refused('%05s', 'FormatFlagsConversionMismatchException: Conversion = s, Flags = 0');
+    refused('%+,b', 'FormatFlagsConversionMismatchException: Conversion = b, Flags = +,');
+    refused('%-d', 'MissingFormatWidthException: %-d');
+    refused('%-05X', "IllegalFormatFlagsException: Flags = '-^0'");
+    refused('%--5d', "DuplicateFormatFlagsException: Flags = '-'");
+    refused('%5n', 'IllegalFormatWidthException: 5');
+    refused('%0$d', 'IllegalFormatArgumentIndexException: Illegal format argument index = 0');
+    expect(javaFormat('%#x %<#o %<5d|%-5%|', [javaInt(9)], H)).toBe('0x9 011     9|%    |');
+  });
+
   it('renders %s with the given stringify, and takes an Object[] as the arguments', () => {
-    expect(javaFormat('p=%s', [javaInt(1)], H, () => '(1, 2)')).toBe('p=(1, 2)');
+    expect(javaFormat('p=%s', [javaInt(1)], H, { stringify: () => '(1, 2)' })).toBe('p=(1, 2)');
     expect(javaFormat('%S|%.2s', [javaString('hi'), javaString('hello')], H)).toBe('HI|he');
-    expect(javaFormat('%h', [javaString('hi')], H)).toBe('d01');
+    expect(javaFormat('%h', [javaString('hi')], H, { hashCode: () => 0xd01 })).toBe('d01');
+    expect(() => javaFormat('%d', [javaString('hi')], H, { className: () => 'Main$Point' })).toThrow('IllegalFormatConversionException: d != Main$Point');
     const ctx = makeCtx();
     const objects = arrRef(ctx, [javaString('a'), javaInt(7)]);
     expect(javaFormat('%s %d %1$s', [objects], ctx.heap)).toBe('a 7 a');
@@ -373,6 +399,33 @@ describe('Scanner', () => {
     expect(() => callInstanceMethod(scan('99999999999'), 'nextInt', [], ctx)).toThrow('InputMismatchException: For input string: "99999999999"');
     expect(() => callInstanceMethod(scan(''), 'nextBoolean', [], ctx)).toThrow(/^NoSuchElementException$/);
     expect(() => callInstanceMethod(scan(''), 'nextLine', [], ctx)).toThrow('NoSuchElementException: No line found');
+  });
+
+  it("reads the delimiters before a token that doesn't match, so nextLine() returns the token (#107)", () => {
+    const call = (sc: JavaValue, method: string, ...args: JavaValue[]) => callInstanceMethod(sc, method, args, ctx)!;
+    const ctx = makeCtx();
+    const scan = (text: string) => newBuiltin('Scanner', [javaString(text)], ctx)!;
+    const rest = (sc: JavaValue) => javaValueToString(call(sc, 'nextLine'), ctx.heap);
+    for (const method of ['nextInt', 'nextDouble', 'nextBoolean']) {
+      const sc = scan('  \n abc def\n');
+      expect(() => call(sc, method)).toThrow(/^InputMismatchException$/);
+      expect(rest(sc)).toBe('abc def');
+    }
+    const big = scan(' \n99999999999 x');
+    expect(() => call(big, 'nextInt')).toThrow('InputMismatchException: For input string: "99999999999"');
+    expect(rest(big)).toBe('99999999999 x');
+    // hasNextInt() leaves them; next() at the end of the input reads them, so no line is left.
+    const blank = scan(' \n ');
+    expect(bool(call(blank, 'hasNextInt'))).toBe(false);
+    expect(bool(call(blank, 'hasNextLine'))).toBe(true);
+    expect(() => call(blank, 'next')).toThrow(/^NoSuchElementException$/);
+    expect(bool(call(blank, 'hasNextLine'))).toBe(false);
+    // A delimiter of its own: each refused token skips one more comma.
+    const commas = scan(',,x');
+    call(commas, 'useDelimiter', javaString(','));
+    expect(() => call(commas, 'nextInt')).toThrow(/^InputMismatchException$/);
+    expect(() => call(commas, 'nextInt')).toThrow(/^InputMismatchException$/);
+    expect(rest(commas)).toBe('x');
   });
 
   it('shares System.in between its Scanners, as typed input is (#65), and refuses a closed one', () => {

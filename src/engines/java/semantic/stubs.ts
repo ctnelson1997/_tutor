@@ -13,12 +13,17 @@
  */
 
 import { EXCEPTION_SUPER, exceptionPackage } from '../stdlib/exceptions';
+import { JDK_OVERLOADS } from './jdkMembers';
 
 const PRIMS = ['int', 'long', 'double', 'float', 'boolean', 'char', 'short', 'byte'];
 
 /** Map.of with 0 to 10 key/value pairs. */
 const mapOf = Array.from({ length: 11 }, (_, n) =>
   `  static <K, V> Map<K, V> of(${Array.from({ length: n }, (__, i) => `K k${i}, V v${i}`).join(', ')});`).join('\n');
+
+/** List.of and Set.of with 0 to 10 elements, as the JDK declares them beside the variable arity. */
+const elementsOf = (cls: string) => Array.from({ length: 11 }, (_, n) =>
+  `  static <E> ${cls}<E> of(${Array.from({ length: n }, (__, i) => `E e${i}`).join(', ')});`).join('\n');
 
 const arrayCopies = [...PRIMS, 'T'].map(t => {
   const g = t === 'T' ? '<T> ' : '';
@@ -68,6 +73,8 @@ ${appendOverloads(cls)}
 
 /** An integral wrapper: Integer, Long, Short, Byte. */
 const integralWrapper = (cls: string, p: string, parse: string) => `public final class ${cls} extends Number implements Comparable<${cls}> {
+  public ${cls}(${p} x) {}
+  public ${cls}(String s) throws NumberFormatException {}
   public static final ${p} MAX_VALUE;
   public static final ${p} MIN_VALUE;
   public static ${p} ${parse}(String s);
@@ -110,9 +117,13 @@ ${p === 'int' || p === 'long' ? `  public static String toBinaryString(${p} x);
   public static long toUnsignedLong(${p} x);
   public static int compareUnsigned(${p} a, ${p} b);`}
   public int compareTo(${cls} other);
+  public String toString();
 }`;
 
 const floatingWrapper = (cls: string, p: string, parse: string) => `public final class ${cls} extends Number implements Comparable<${cls}> {
+  public ${cls}(${p} x) {}
+  public ${cls}(String s) throws NumberFormatException {}${p === 'float' ? `
+  public Float(double x) {}` : ''}
   public static final ${p} MAX_VALUE;
   public static final ${p} MIN_VALUE;
   public static final ${p} POSITIVE_INFINITY;
@@ -149,6 +160,7 @@ const math = () => {
   const dd = ['sqrt', 'cbrt', 'exp', 'log', 'log10', 'floor', 'ceil', 'rint', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'toRadians', 'toDegrees']
     .map(n => `  public static double ${n}(double a);`).join('\n');
   return `public final class Math {
+  private Math() {}
   public static final double PI;
   public static final double E;
   public static final double TAU;
@@ -212,6 +224,7 @@ public class Object {
 public final class Class<T> {
   public String getName();
   public String getSimpleName();
+  public String getTypeName();
   public String toString();
 }
 public abstract class Enum<E extends Enum<E>> implements Comparable<E> {
@@ -249,16 +262,21 @@ public interface Iterable<T> {
   java.util.Iterator<T> iterator();
   default void forEach(java.util.function.Consumer<? super T> action) {}
 }
-public interface AutoCloseable { void close(); }
+public interface AutoCloseable { void close() throws Exception; }
 public interface Cloneable {}
 public interface Runnable { void run(); }
 public final class String implements CharSequence, Comparable<String> {
+  private byte[] value;
+  public Stream<String> lines();
   public static final java.util.Comparator<String> CASE_INSENSITIVE_ORDER;
   public String() {}
   public String(String s) {}
   public String(char[] chars) {}
   public String(char[] chars, int offset, int count) {}
   public String(StringBuilder sb) {}
+  public String(StringBuffer sb) {}
+  public String(byte[] bytes) {}
+  public String(byte[] bytes, int offset, int length) {}
   public int length();
   public boolean isEmpty();
   public boolean isBlank();
@@ -338,6 +356,8 @@ ${floatingWrapper('Double', 'double', 'parseDouble')}
 ${floatingWrapper('Float', 'float', 'parseFloat')}
 public final class Void {}
 public final class Boolean implements Comparable<Boolean> {
+  public Boolean(boolean b) {}
+  public Boolean(String s) {}
   public static final Boolean TRUE;
   public static final Boolean FALSE;
   public static boolean parseBoolean(String s);
@@ -353,6 +373,7 @@ public final class Boolean implements Comparable<Boolean> {
   public int compareTo(Boolean other);
 }
 public final class Character implements Comparable<Character> {
+  public Character(char c) {}
   public static final char MIN_VALUE;
   public static final char MAX_VALUE;
 ${['isDigit', 'isLetter', 'isLetterOrDigit', 'isWhitespace', 'isSpaceChar', 'isUpperCase', 'isLowerCase', 'isTitleCase', 'isJavaIdentifierStart', 'isJavaIdentifierPart', 'isISOControl']
@@ -391,6 +412,7 @@ ${['isDigit', 'isLetter', 'isLetterOrDigit', 'isWhitespace', 'isSpaceChar', 'isU
 }
 ${math()}
 public final class System {
+  private System() {}
   public static final java.io.PrintStream out;
   public static final java.io.PrintStream err;
   public static final java.io.InputStream in;
@@ -404,7 +426,7 @@ public final class System {
 
 const JAVA_IO = `
 public interface Serializable {}
-public interface Closeable extends AutoCloseable {}
+public interface Closeable extends AutoCloseable { void close() throws IOException; }
 public abstract class InputStream implements Closeable {}
 public class PrintStream implements Closeable {
   public void println();
@@ -451,7 +473,7 @@ public final class Optional<T> {
   public T orElse(T other);
   public T orElseGet(Supplier<? extends T> supplier);
   public T orElseThrow();
-  public <X extends Throwable> T orElseThrow(Supplier<? extends X> exceptionSupplier);
+  public <X extends Throwable> T orElseThrow(Supplier<? extends X> exceptionSupplier) throws X;
   public void ifPresent(Consumer<? super T> action);
   public <U> Optional<U> map(Function<? super T, ? extends U> f);
   public Optional<T> filter(Predicate<? super T> p);
@@ -468,6 +490,7 @@ public final class OptionalInt {
   public boolean isEmpty();
   public int orElse(int other);
   public int orElseThrow();
+  public <X extends Throwable> int orElseThrow(Supplier<? extends X> exceptionSupplier) throws X;
   public void ifPresent(IntConsumer action);
   public void ifPresentOrElse(IntConsumer action, Runnable emptyAction);
 }
@@ -479,6 +502,7 @@ public final class OptionalDouble {
   public boolean isEmpty();
   public double orElse(double other);
   public double orElseThrow();
+  public <X extends Throwable> double orElseThrow(Supplier<? extends X> exceptionSupplier) throws X;
   public void ifPresent(DoubleConsumer action);
   public void ifPresentOrElse(DoubleConsumer action, Runnable emptyAction);
 }
@@ -518,10 +542,12 @@ public interface List<E> extends Collection<E> {
   void addFirst(E e);
   void addLast(E e);
   default List<E> reversed() {}
+${elementsOf('List')}
   static <E> List<E> of(E... elements);
   static <E> List<E> copyOf(Collection<? extends E> c);
 }
 public class ArrayList<E> implements List<E> {
+  private int size;
   public ArrayList() {}
   public ArrayList(int capacity) {}
   public ArrayList(Collection<? extends E> c) {}
@@ -537,6 +563,9 @@ public class Vector<E> implements List<E> {
   public E lastElement();
   public void addElement(E e);
   public void insertElementAt(E e, int index);
+  public int capacity();
+  public void ensureCapacity(int minCapacity);
+  public void trimToSize();
   public void removeElementAt(int index);
   public void setElementAt(E e, int index);
   public void removeAllElements();
@@ -578,6 +607,7 @@ public interface Deque<E> extends Queue<E> {
   default Deque<E> reversed() {}
 }
 public class LinkedList<E> implements List<E>, Deque<E> {
+  int size;
   public LinkedList() {}
   public LinkedList(Collection<? extends E> c) {}
   public LinkedList<E> reversed();
@@ -588,6 +618,7 @@ public class ArrayDeque<E> implements Deque<E> {
   public ArrayDeque(Collection<? extends E> c) {}
 }
 public class PriorityQueue<E> implements Queue<E> {
+  int size;
   public PriorityQueue() {}
   public PriorityQueue(int capacity) {}
   public PriorityQueue(Comparator<? super E> c) {}
@@ -596,6 +627,7 @@ public class PriorityQueue<E> implements Queue<E> {
   public Comparator<? super E> comparator();
 }
 public interface Set<E> extends Collection<E> {
+${elementsOf('Set')}
   static <E> Set<E> of(E... elements);
   static <E> Set<E> copyOf(Collection<? extends E> c);
 }
@@ -696,6 +728,13 @@ public interface SortedMap<K, V> extends Map<K, V> {
   SortedMap<K, V> tailMap(K from);
   SortedMap<K, V> subMap(K from, K to);
   Comparator<? super K> comparator();
+  default Map.Entry<K, V> firstEntry() {}
+  default Map.Entry<K, V> lastEntry() {}
+  default Map.Entry<K, V> pollFirstEntry() {}
+  default Map.Entry<K, V> pollLastEntry() {}
+  default V putFirst(K key, V value) {}
+  default V putLast(K key, V value) {}
+  default SortedMap<K, V> reversed() {}
 }
 public interface NavigableMap<K, V> extends SortedMap<K, V> {
   Map.Entry<K, V> firstEntry();
@@ -719,6 +758,7 @@ public interface NavigableMap<K, V> extends SortedMap<K, V> {
   default NavigableMap<K, V> reversed() {}
 }
 public class HashMap<K, V> implements Map<K, V> {
+  int size;
   public HashMap() {}
   public HashMap(int capacity) {}
   public HashMap(int capacity, float loadFactor) {}
@@ -739,11 +779,13 @@ public class LinkedHashMap<K, V> extends HashMap<K, V> {
   public LinkedHashMap<K, V> reversed();
 }
 public class TreeMap<K, V> implements NavigableMap<K, V> {
+  private int size;
   public TreeMap() {}
   public TreeMap(Comparator<? super K> c) {}
   public TreeMap(Map<? extends K, ? extends V> m) {}
 }
 public final class Arrays {
+  private Arrays() {}
   public static String toString($any a);
   public static String deepToString(Object[] a);
   public static int hashCode($any a);
@@ -768,6 +810,7 @@ ${arrayCopies}
   public static java.util.stream.DoubleStream stream(double[] a, int from, int to);
 }
 public final class Collections {
+  private Collections() {}
   public static <T extends Comparable<? super T>> void sort(List<T> list);
   public static <T> void sort(List<T> list, Comparator<? super T> c);
   public static <T> Comparator<T> reverseOrder();
@@ -796,6 +839,10 @@ public final class Collections {
   public static <T> List<T> unmodifiableList(List<? extends T> list);
   public static <T> Set<T> unmodifiableSet(Set<? extends T> set);
   public static <K, V> Map<K, V> unmodifiableMap(Map<? extends K, ? extends V> map);
+  public static <T> SortedSet<T> unmodifiableSortedSet(SortedSet<T> set);
+  public static <T> NavigableSet<T> unmodifiableNavigableSet(NavigableSet<T> set);
+  public static <K, V> SortedMap<K, V> unmodifiableSortedMap(SortedMap<K, ? extends V> map);
+  public static <K, V> NavigableMap<K, V> unmodifiableNavigableMap(NavigableMap<K, ? extends V> map);
   public static <T> Collection<T> unmodifiableCollection(Collection<? extends T> c);
   public static <T> List<T> synchronizedList(List<T> list);
   public static <T> Set<T> synchronizedSet(Set<T> set);
@@ -803,6 +850,7 @@ public final class Collections {
   public static <T> boolean addAll(Collection<? super T> c, T... elements);
 }
 public final class Objects {
+  private Objects() {}
   public static boolean equals(Object a, Object b);
   public static int hashCode(Object o);
   public static int hash(Object... values);
@@ -834,6 +882,9 @@ public final class Scanner implements Iterator<String>, java.io.Closeable {
   public boolean hasNext();
   public boolean hasNextLine();
   public boolean hasNextInt();
+  public boolean hasNextShort();
+  public boolean hasNextByte();
+  public boolean hasNextBoolean();
   public boolean hasNextLong();
   public boolean hasNextDouble();
   public boolean hasNextFloat();
@@ -923,6 +974,25 @@ public interface DoubleUnaryOperator { double applyAsDouble(double operand); }
 public interface DoubleBinaryOperator { double applyAsDouble(double left, double right); }
 public interface DoubleConsumer { void accept(double value); }
 public interface BooleanSupplier { boolean getAsBoolean(); }
+public interface DoubleFunction<R> { R apply(double value); }
+public interface DoubleSupplier { double getAsDouble(); }
+public interface DoubleToIntFunction { int applyAsInt(double value); }
+public interface DoubleToLongFunction { long applyAsLong(double value); }
+public interface IntToLongFunction { long applyAsLong(int value); }
+public interface LongBinaryOperator { long applyAsLong(long left, long right); }
+public interface LongConsumer { void accept(long value); }
+public interface LongFunction<R> { R apply(long value); }
+public interface LongPredicate { boolean test(long value); }
+public interface LongSupplier { long getAsLong(); }
+public interface LongToDoubleFunction { double applyAsDouble(long value); }
+public interface LongToIntFunction { int applyAsInt(long value); }
+public interface LongUnaryOperator { long applyAsLong(long operand); }
+public interface ObjDoubleConsumer<T> { void accept(T t, double value); }
+public interface ObjIntConsumer<T> { void accept(T t, int value); }
+public interface ObjLongConsumer<T> { void accept(T t, long value); }
+public interface ToDoubleBiFunction<T, U> { double applyAsDouble(T t, U u); }
+public interface ToIntBiFunction<T, U> { int applyAsInt(T t, U u); }
+public interface ToLongBiFunction<T, U> { long applyAsLong(T t, U u); }
 `;
 
 /** java.util.stream: the subset of streams intro courses use (#16), evaluated lazily as Java does. */
@@ -1018,6 +1088,7 @@ public interface DoubleStream {
 }
 public interface Collector<T, A, R> {}
 public final class Collectors {
+  private Collectors() {}
   public static <T> Collector<T, ?, List<T>> toList();
   public static <T> Collector<T, ?, Set<T>> toSet();
   public static Collector<CharSequence, ?, String> joining();
@@ -1051,15 +1122,25 @@ public final class Collectors {
 }
 `;
 
-/** The exception classes, from the stdlib's hierarchy, each with Throwable's four constructors. */
+/** An exception class's constructors in the JDK (#109): Error has (String, Throwable), ArithmeticException hasn't, AssertionError takes any value. */
+function exceptionConstructors(pkg: string, name: string): string[] {
+  const known = new Set(['int', 'long', 'double', 'float', 'boolean', 'char', 'String', 'Object', ...Object.keys(EXCEPTION_SUPER)]);
+  const signatures = (JDK_OVERLOADS[`${pkg}.${name}`] ?? 'new() new(String) new(String,Throwable) new(Throwable)').split(' ').filter(s => s.startsWith('new('));
+  return signatures
+    .map(s => s.slice(4, -1).split(',').filter(Boolean))
+    .filter(params => params.every(p => known.has(p)))
+    .map(params => `  public ${name}(${params.map((p, i) => `${p} a${i}`).join(', ')}) {}`);
+}
+
+/** The exception classes, from the stdlib's hierarchy. */
 function exceptions(pkg: string): string {
   return Object.entries(EXCEPTION_SUPER)
     .filter(([name]) => exceptionPackage(name) === pkg)
     .map(([name, parent]) => {
       const head = name === 'Throwable' ? 'public class Throwable implements java.io.Serializable' : `public class ${name} extends ${parent}`;
-      const ctors = `  public ${name}() {}\n  public ${name}(String message) {}\n  public ${name}(String message, Throwable cause) {}\n  public ${name}(Throwable cause) {}`;
+      const ctors = exceptionConstructors(pkg, name).join('\n');
       const methods = name === 'PatternSyntaxException'
-        ? `\n  public PatternSyntaxException(String desc, String regex, int index) {}\n  public String getDescription();\n  public int getIndex();\n  public String getPattern();`
+        ? `\n  public String getDescription();\n  public int getIndex();\n  public String getPattern();`
         : name !== 'Throwable' ? '' : `
   public String getMessage();
   public String getLocalizedMessage();

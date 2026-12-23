@@ -1,34 +1,147 @@
 /**
- * Java `String.format` / `System.out.printf` (java.util.Formatter), for the
- * conversions coursework uses: %d %s %S %f %e %E %g %G %c %b %B %x %X %o %h
- * %n %%, with argument indexes (%1$s), width, precision, and the flags
- * - 0 + space , ( .
+ * Java `String.format` / `System.out.printf` (java.util.Formatter): %d %x %o,
+ * %f %e %g %a, %s %c %b %h, %n and %%, with argument indexes (%1$s, %<s),
+ * width, precision and flags. The date and time conversions (%tY) aren't
+ * supported.
+ *
+ * A format string is read whole before anything is formatted, so a specifier
+ * Java refuses (`%05s`, `%-d`, `%.2d`) throws first (#114); an argument it
+ * can't format throws when its turn comes, which printf shows after what came
+ * before it (`formatPieces`). Each exception has Java's class and message.
  *
  * The floating-point conversions round half up from the digits
  * Double.toString would print, as Java's Formatter does, so %.1f of 0.15 is
- * 0.2 (JavaScript's toFixed rounds the binary value and gives 0.1). A bad
- * specifier or argument throws the exception Java throws, with its message.
+ * 0.2 (JavaScript's toFixed rounds the binary value and gives 0.1).
  */
 
-import { type JavaValue, type JavaHeapEntry, isJavaArray, javaValueToString, javaValueToNumber } from '../types';
+import { type JavaValue, type JavaHeapEntry, isJavaArray, javaValueToString, javaValueToNumber, arrayClassName, qualifiedLibraryName } from '../types';
 import { shortestDouble } from '../numeric';
 import { StdlibError } from './context';
+import { UnsupportedFeatureError } from '../errors';
+import { hexString } from './numbers';
 
-const SPEC = /%(?:(\d+)\$)?([-#+ 0,(]*)(\d+)?(?:\.(\d+))?([a-zA-Z%])/g;
+/** What follows a %: an argument index, flags (`<` is the previous argument again), width, precision, a t of the dates' conversions, and the conversion. */
+const SPEC = /%(\d+\$)?([-#+ 0,(<]*)(\d+)?(\.\d+)?([tT])?([a-zA-Z%])/y;
 
 const BOXES: Record<string, string> = {
   int: 'Integer', long: 'Long', short: 'Short', byte: 'Byte', char: 'Character',
   float: 'Float', double: 'Double', boolean: 'Boolean',
 };
 
-/** The class Java names in IllegalFormatConversionException: `java.lang.Integer`. */
-function argClass(arg: JavaValue): string {
-  switch (arg.kind) {
-    case 'primitive': return `java.lang.${BOXES[arg.javaType]}`;
-    case 'string': return 'java.lang.String';
-    case 'objectRef': return arg.className;
-    default: return 'java.lang.Object';
+/** How the formatter shows and names the program's values; by default, as the library does. */
+export interface FormatHooks {
+  /** A value as String.valueOf gives it, with a user class's own toString(). */
+  stringify?(value: JavaValue): string;
+  hashCode?(value: JavaValue): number;
+  /** Its class, as an exception names it: `java.lang.Integer`, `Main$Point`. */
+  className?(value: JavaValue): string;
+}
+
+interface Specifier {
+  /** The argument it formats: 0 the next one, -1 the previous one again, else its number. */
+  index: number;
+  flags: string;
+  width: number;
+  precision: number;
+  /** The conversion in lower case, with `upper` if it was in upper case. */
+  conv: string;
+  upper: boolean;
+}
+
+/** A specifier as Java's exceptions write it: `%-5d`, its flags in one order. */
+const specText = (s: Specifier) =>
+  `%${flagText(s.flags)}${s.index > 0 ? `${s.index}$` : ''}${s.width >= 0 ? s.width : ''}${s.precision >= 0 ? `.${s.precision}` : ''}${s.upper ? s.conv.toUpperCase() : s.conv}`;
+/** `^` stands for a conversion in upper case, where Java shows it. */
+const flagText = (flags: string) => [...'-#^+ 0,(<'].filter(c => flags.includes(c)).join('');
+
+/** A width or precision; one past an int's range is refused as the least int. */
+function size(text: string | undefined, exception: string): number {
+  if (text === undefined) return -1;
+  const n = Number(text);
+  if (n > 0x7fffffff) throw new StdlibError(`${exception}: -2147483648`);
+  return n;
+}
+
+const flagMismatch = (conv: string, flag: string) => new StdlibError(`FormatFlagsConversionMismatchException: Conversion = ${conv}, Flags = ${flag}`);
+
+/** Java's checks of a specifier, in its order. */
+function check(s: Specifier): void {
+  const { conv, flags, width, precision } = s;
+  const has = (c: string) => flags.includes(c);
+  const refuse = (bad: string) => {
+    const refused = flagText(flags).replace(/./g, c => (bad.includes(c) ? c : ''));
+    if (refused) throw flagMismatch(conv, refused);
+  };
+  const needsWidth = (which: string) => {
+    if (width < 0 && [...which].some(has)) throw new StdlibError(`MissingFormatWidthException: ${specText(s)}`);
+  };
+  const noPrecision = () => {
+    if (precision >= 0) throw new StdlibError(`IllegalFormatPrecisionException: ${precision}`);
+  };
+  const badFlags = () => new StdlibError(`IllegalFormatFlagsException: Flags = '${flagText(s.upper ? `${flags}^` : flags)}'`);
+  switch (conv) {
+    case 's': case 'b': case 'h':
+      if (conv !== 's') refuse('#');
+      needsWidth('-');
+      refuse('+ 0,(');
+      break;
+    case 'c':
+      noPrecision();
+      refuse('#+ 0,(');
+      needsWidth('-');
+      break;
+    case 'n':
+      noPrecision();
+      if (width >= 0) throw new StdlibError(`IllegalFormatWidthException: ${width}`);
+      if (flags) throw badFlags();
+      break;
+    case '%':
+      noPrecision();
+      if (flags && flags !== '-') throw badFlags();
+      needsWidth('-');
+      break;
+    default:
+      needsWidth('-0');
+      if ((has('+') && has(' ')) || (has('-') && has('0'))) throw badFlags();
+      if ('dox'.includes(conv)) {
+        noPrecision();
+        refuse(conv === 'd' ? '#' : ',');
+      } else {
+        refuse(conv === 'a' ? '(,' : conv === 'e' ? ',' : conv === 'g' ? '#' : '');
+      }
   }
+}
+
+/** The text and specifiers of a format string. */
+function parse(fmt: string): (string | Specifier)[] {
+  const out: (string | Specifier)[] = [];
+  for (let at = 0; at < fmt.length;) {
+    const percent = fmt.indexOf('%', at);
+    if (percent < 0) {
+      out.push(fmt.slice(at));
+      break;
+    }
+    if (percent > at) out.push(fmt.slice(at, percent));
+    SPEC.lastIndex = percent;
+    const m = SPEC.exec(fmt);
+    const unknown = (c: string) => new StdlibError(`UnknownFormatConversionException: Conversion = '${c}'`);
+    if (!m) throw unknown(fmt[percent + 1] ?? '%');
+    at = SPEC.lastIndex;
+    const [, index, flags, width, precision, dates, letter] = m;
+    if (index && Number.parseInt(index, 10) === 0) throw new StdlibError('IllegalFormatArgumentIndexException: Illegal format argument index = 0');
+    const twice = [...flags].find((c, i) => flags.indexOf(c) < i);
+    if (twice) throw new StdlibError(`DuplicateFormatFlagsException: Flags = '${twice}'`);
+    if (dates) throw new UnsupportedFeatureError(`The date and time format %${dates}${letter}`, 0, true);
+    const conv = letter.toLowerCase();
+    if (!'dxofegasbhcn%'.includes(conv) || (letter !== conv && !'xegasbhc'.includes(conv))) throw unknown(letter);
+    const spec: Specifier = {
+      index: flags.includes('<') ? -1 : index ? Number.parseInt(index, 10) : 0,
+      flags, width: size(width, 'IllegalFormatWidthException'), precision: size(precision?.slice(1), 'IllegalFormatPrecisionException'), conv, upper: letter !== conv,
+    };
+    check(spec);
+    out.push(spec);
+  }
+  return out;
 }
 
 function group(intDigits: string): string {
@@ -81,113 +194,144 @@ function general(x: number, precision: number): string {
   return exponent >= -4 && exponent < p ? fixed(x, p - 1 - exponent) : scientific(x, p - 1);
 }
 
-/** Java's String.hashCode. */
-function stringHash(s: string): number {
-  let h = 0;
-  for (let i = 0; i < s.length; i++) h = (Math.imul(31, h) + s.charCodeAt(i)) | 0;
-  return h;
+/** %a: `x` (finite, not negative) in hexadecimal, `1.4p1`, its digits after the point rounded half to even to `precision` (at least one), if given. */
+function hexadecimal(x: number, precision: number): string {
+  if (precision < 0 || precision >= 13 || x === 0) {
+    const [digits, exponent] = hexString(x, false).slice(2).split('p');
+    return `${digits.padEnd(precision + 2, '0')}p${exponent}`;
+  }
+  const places = Math.max(precision, 1);
+  // A subnormal's digits are those of the same value scaled up into the normal range.
+  const subnormal = x < 2 ** -1022;
+  const [digits, power] = hexString(subnormal ? x * 2 ** 54 : x, false).slice(4).split('p');
+  const all = BigInt(`0x1${digits.padEnd(13, '0')}`), unit = 16n ** BigInt(13 - places);
+  let n = all / unit;
+  const rest = (all % unit) * 2n;
+  if (rest > unit || (rest === unit && n % 2n === 1n)) n++;
+  let exponent = Number(power) - (subnormal ? 54 : 0);
+  let text = n.toString(16);
+  if (text.startsWith('2')) {
+    text = `1${text.slice(1)}`;
+    exponent++;
+  }
+  return `1.${text.slice(1)}p${exponent}`;
 }
 
-/**
- * Format like String.format. `stringify` renders a value for %s the way
- * String.valueOf does (with a user class's own toString()); it defaults to
- * the library's rendering.
- */
-export function javaFormat(
-  fmt: string,
-  args: JavaValue[],
-  heap: Map<string, JavaHeapEntry>,
-  stringify: (value: JavaValue) => string = v => javaValueToString(v, heap),
-): string {
+/** Format like String.format: `fmt` with each specifier's argument in its place. */
+export function javaFormat(fmt: string, args: JavaValue[], heap: Map<string, JavaHeapEntry>, hooks: FormatHooks = {}): string {
+  return [...formatPieces(fmt, args, heap, hooks)].join('');
+}
+
+/** What printf prints, piece by piece: what comes before an argument that can't be formatted is printed (#114). */
+export function* formatPieces(fmt: string, args: JavaValue[], heap: Map<string, JavaHeapEntry>, hooks: FormatHooks = {}): Generator<string> {
   // One array of a reference type in the varargs position is the arguments
-  // themselves (String.format(fmt, objects)); an int[] stays one argument.
+  // themselves (String.format(fmt, objects)); an int[] stays one argument. A null array is null for each.
+  let missing: JavaValue | undefined;
   if (args.length === 1 && args[0].kind === 'arrayRef') {
     const array = heap.get(args[0].heapId);
     if (array && isJavaArray(array) && !(array.elementType in BOXES)) args = array.elements;
+  } else if (args.length === 1 && args[0].kind === 'null') {
+    missing = args[0];
   }
-  let argIndex = 0;
-  return fmt.replace(SPEC, (spec, explicitIdx: string | undefined, flags: string, widthStr: string | undefined, precStr: string | undefined, conv: string) => {
-    if (conv === '%') return '%';
-    if (conv === 'n') return '\n';
-    const lower = conv.toLowerCase();
-    if (!'dsfegcbxoh'.includes(lower)) throw new StdlibError(`UnknownFormatConversionException: Conversion = '${conv}'`);
-
-    const width = widthStr ? parseInt(widthStr, 10) : 0;
-    const precision = precStr !== undefined ? parseInt(precStr, 10) : undefined;
-    const left = flags.includes('-');
-    const upper = conv !== lower;
-    if (precision !== undefined && 'dcxo'.includes(lower)) {
-      throw new StdlibError(`IllegalFormatPrecisionException: ${precision}`);
+  let next = 0, last = -1;
+  for (const piece of parse(fmt)) {
+    if (typeof piece === 'string') {
+      yield piece;
+      continue;
     }
-
-    const idx = explicitIdx ? parseInt(explicitIdx, 10) - 1 : argIndex++;
-    if (idx >= args.length) throw new StdlibError(`MissingFormatArgumentException: Format specifier '${spec}'`);
-    const arg = args[idx];
-
-    /** Pad text to the width with spaces (on the right with the - flag). */
-    const justify = (text: string) => {
-      const out = upper ? text.toUpperCase() : text;
-      return out.length >= width ? out : left ? out.padEnd(width) : out.padStart(width);
-    };
-    /** A number: its sign (or parentheses), grouping and zero padding, then justified. */
-    const number = (negative: boolean, digits: string) => {
-      let body = digits;
-      if (flags.includes(',')) {
-        const dot = body.indexOf('.');
-        body = dot < 0 ? group(body) : group(body.slice(0, dot)) + body.slice(dot);
-      }
-      const parens = negative && flags.includes('(');
-      const prefix = parens ? '(' : negative ? '-' : flags.includes('+') ? '+' : flags.includes(' ') ? ' ' : '';
-      const suffix = parens ? ')' : '';
-      if (flags.includes('0') && !left) body = body.padStart(width - prefix.length - suffix.length, '0');
-      return justify(prefix + body + suffix);
-    };
-    const mismatch = () => new StdlibError(`IllegalFormatConversionException: ${conv} != ${argClass(arg)}`);
-
-    if (arg.kind === 'null') return justify(lower === 'b' ? 'false' : 'null');
-
-    switch (lower) {
-      case 'd': {
-        if (arg.kind !== 'primitive' || !['int', 'long', 'short', 'byte'].includes(arg.javaType)) throw mismatch();
-        const n = typeof arg.value === 'bigint' ? arg.value : Math.trunc(javaValueToNumber(arg));
-        return number(n < 0, (n < 0 ? -n : n).toString());
-      }
-      case 'x': case 'o': {
-        if (arg.kind !== 'primitive' || !['int', 'long', 'short', 'byte'].includes(arg.javaType)) throw mismatch();
-        const radix = lower === 'x' ? 16 : 8;
-        let digits: string;
-        if (typeof arg.value === 'bigint') digits = BigInt.asUintN(64, arg.value).toString(radix);
-        else {
-          const n = arg.value as number;
-          digits = (arg.javaType === 'byte' ? n & 0xff : arg.javaType === 'short' ? n & 0xffff : n >>> 0).toString(radix);
-        }
-        return justify(flags.includes('0') && !left ? digits.padStart(width, '0') : digits);
-      }
-      case 'f': case 'e': case 'g': {
-        if (arg.kind !== 'primitive' || (arg.javaType !== 'double' && arg.javaType !== 'float')) throw mismatch();
-        const x = arg.value as number;
-        if (x !== x) return justify('NaN');
-        const negative = x < 0 || Object.is(x, -0);
-        if (!Number.isFinite(x)) return justify((negative ? (flags.includes('(') ? '(' : '-') : flags.includes('+') ? '+' : '') + 'Infinity' + (negative && flags.includes('(') ? ')' : ''));
-        const magnitude = Math.abs(x), p = precision ?? 6;
-        const digits = lower === 'f' ? fixed(magnitude, p) : lower === 'e' ? scientific(magnitude, p) : general(magnitude, p);
-        return number(negative, digits);
-      }
-      case 'c': {
-        if (arg.kind !== 'primitive' || !['char', 'int', 'short', 'byte'].includes(arg.javaType)) throw mismatch();
-        return justify(String.fromCodePoint(arg.value as number));
-      }
-      case 'b':
-        return justify(arg.kind === 'primitive' && typeof arg.value === 'boolean' ? String(arg.value) : 'true');
-      case 's': {
-        const text = stringify(arg);
-        return justify(precision !== undefined ? text.slice(0, precision) : text);
-      }
-      case 'h': {
-        const hash = arg.kind === 'string' ? stringHash(arg.value) : arg.kind === 'primitive' && typeof arg.value === 'number' ? arg.value | 0 : stringHash(stringify(arg));
-        return justify((hash >>> 0).toString(16));
-      }
+    if (piece.conv === 'n') yield '\n';
+    else if (piece.conv === '%') yield justified(piece, '%');
+    else {
+      if (piece.index >= 0) last = piece.index > 0 ? piece.index - 1 : next++;
+      const arg = last < 0 ? undefined : missing ?? args[last];
+      if (!arg) throw new StdlibError(`MissingFormatArgumentException: Format specifier '${specText(piece)}'`);
+      yield formatArgument(piece, arg, heap, hooks);
     }
-    return spec;
-  });
+  }
+}
+
+/** Text in upper case if the conversion is, padded to the width with spaces (on the right with the - flag). */
+function justified({ upper, width, flags }: Specifier, text: string): string {
+  const out = upper ? text.toUpperCase() : text;
+  return flags.includes('-') ? out.padEnd(width) : out.padStart(width);
+}
+
+function formatArgument(s: Specifier, arg: JavaValue, heap: Map<string, JavaHeapEntry>, hooks: FormatHooks): string {
+  const { conv, flags, width, precision } = s;
+  const has = (c: string) => flags.includes(c);
+  /** Text, cut to the precision. */
+  const text = (t: string) => justified(s, precision >= 0 ? t.slice(0, precision) : t);
+  /** A number: its sign (or parentheses), grouping and zero padding (after a hexadecimal's `0x`), then justified. */
+  const number = (negative: boolean, digits: string, zeros = true) => {
+    let body = digits;
+    if (has(',')) {
+      const dot = body.indexOf('.');
+      body = dot < 0 ? group(body) : group(body.slice(0, dot)) + body.slice(dot);
+    }
+    const parens = negative && has('(');
+    const prefix = parens ? '(' : negative ? '-' : has('+') ? '+' : has(' ') ? ' ' : '';
+    const suffix = parens ? ')' : '';
+    if (zeros && has('0')) {
+      const base = body.startsWith('0x') ? '0x' : '';
+      body = base + body.slice(base.length).padStart(width - prefix.length - base.length - suffix.length, '0');
+    }
+    return justified(s, prefix + body + suffix);
+  };
+  const className = (v: JavaValue): string => {
+    if (hooks.className) return hooks.className(v);
+    switch (v.kind) {
+      case 'primitive': return `java.lang.${BOXES[v.javaType]}`;
+      case 'string': return 'java.lang.String';
+      case 'arrayRef': {
+        const array = heap.get(v.heapId);
+        return array && isJavaArray(array) ? arrayClassName(array.elementType) : '[Ljava.lang.Object;';
+      }
+      default: return v.kind === 'objectRef' ? qualifiedLibraryName(v.className) : 'java.lang.Object';
+    }
+  };
+  const isOf = (types: string[]) => arg.kind === 'primitive' && types.includes(arg.javaType);
+  const only = (...types: string[]) => {
+    if (!isOf(types)) throw new StdlibError(`IllegalFormatConversionException: ${conv} != ${className(arg)}`);
+  };
+
+  if (conv === 'b') return text(arg.kind === 'null' ? 'false' : arg.kind === 'primitive' && typeof arg.value === 'boolean' ? String(arg.value) : 'true');
+  if (arg.kind === 'null') return text('null');
+  switch (conv) {
+    case 'd': {
+      only('int', 'long', 'short', 'byte');
+      const n = BigInt((arg as { value: number | bigint }).value);
+      return number(n < 0n, (n < 0n ? -n : n).toString());
+    }
+    case 'x': case 'o': {
+      only('int', 'long', 'short', 'byte');
+      const { value, javaType } = arg as { value: number | bigint; javaType: string };
+      for (const c of '( +') if (has(c)) throw flagMismatch(conv, c);
+      const bits = { byte: 8, short: 16, int: 32 }[javaType] ?? 64;
+      const digits = BigInt.asUintN(bits, BigInt(value)).toString(conv === 'x' ? 16 : 8);
+      return number(false, has('#') ? (conv === 'x' ? `0x${digits}` : `0${digits}`) : digits);
+    }
+    case 'f': case 'e': case 'g': case 'a': {
+      only('double', 'float');
+      const x = javaValueToNumber(arg);
+      if (x !== x) return justified(s, 'NaN');
+      const negative = x < 0 || Object.is(x, -0), magnitude = Math.abs(x), p = precision < 0 ? 6 : precision;
+      if (magnitude === Infinity) return number(negative, 'Infinity', false);
+      if (conv === 'a') return number(negative, `0x${hexadecimal(magnitude, precision)}`);
+      const digits = conv === 'f' ? fixed(magnitude, p) : conv === 'e' ? scientific(magnitude, p) : general(magnitude, p);
+      // The # flag keeps the point of a number without decimals.
+      return number(negative, has('#') && p === 0 ? digits.replace(/^\d+/, '$&.') : digits);
+    }
+    case 'c': {
+      only('char', 'int', 'short', 'byte');
+      const code = javaValueToNumber(arg);
+      if (code < 0 || code > 0x10ffff) throw new StdlibError(`IllegalFormatCodePointException: Code point = 0x${(code >>> 0).toString(16)}`);
+      return justified(s, String.fromCodePoint(code));
+    }
+    case 'h':
+      return text(((hooks.hashCode?.(arg) ?? 0) >>> 0).toString(16));
+    default: {
+      if (has('#')) throw flagMismatch('s', '#');
+      return text(hooks.stringify?.(arg) ?? javaValueToString(arg, heap));
+    }
+  }
 }

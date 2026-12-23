@@ -25,6 +25,7 @@ import { type JavaValue, type HashTable, isBuiltinObject, javaValueToNumber, ide
 import type { StdlibContext } from './context';
 import { stringHashCode, boxedHashCode } from './strings';
 import { collectionKind, valuesEqual } from './util';
+import type { FormatHooks } from './format';
 
 /** System.identityHashCode, matching the hex an object's toString() prints. */
 export function identityHashCode(heapId: string): number {
@@ -110,13 +111,12 @@ export function hashFind(table: HashTable, keys: JavaValue[], key: JavaValue, ha
  * the table as HashMap.putVal does.
  *
  * `compute` is HashMap's compute, computeIfAbsent and merge (#68), which
- * differ from putVal: they grow the table before inserting, when it is
- * already past its threshold, put the new key at the head of its bucket,
- * and treeify (on a small table, grow) a bucket one key sooner.
+ * differ from putVal: they grow the table before they look for the key
+ * (growForCompute), not after inserting it, put the new key at the head of
+ * its bucket, and treeify (on a small table, grow) a bucket one key sooner.
  */
 export function hashInsert(table: HashTable, arrays: JavaValue[][], items: JavaValue[], hash: number, bucketOrder: boolean, compute = false): void {
   if (table.capacity === 0) table.capacity = table.initialCapacity || 16;
-  else if (compute && table.hashes.length > threshold(table.capacity)) resize(table, arrays, bucketOrder);
   let pos = table.hashes.length;
   if (bucketOrder) {
     const b = bucket(hash, table.capacity);
@@ -131,6 +131,17 @@ export function hashInsert(table: HashTable, arrays: JavaValue[][], items: JavaV
     if (binCount >= (compute ? 8 : 9)) resize(table, arrays, bucketOrder); // treeifyBin on a small table
   }
   if (!compute && table.hashes.length > threshold(table.capacity)) resize(table, arrays, bucketOrder);
+}
+
+/**
+ * What HashMap's compute, computeIfAbsent and merge do before they look for
+ * the key: allocate the table, or grow one past its threshold. They leave it
+ * one key past it, so the next such call grows it even if its key is already
+ * there (#134).
+ */
+export function growForCompute(table: HashTable, arrays: JavaValue[][], bucketOrder: boolean): void {
+  if (table.capacity === 0) table.capacity = table.initialCapacity || 16;
+  else if (table.hashes.length > threshold(table.capacity)) resize(table, arrays, bucketOrder);
 }
 
 /** Remove the key at `index` (the table keeps its capacity, as HashMap's does). */
@@ -167,4 +178,9 @@ export function presize(table: HashTable, arrays: JavaValue[][], count: number, 
     return;
   }
   while (count > threshold(table.capacity) && table.capacity < MAXIMUM_CAPACITY) resize(table, arrays, bucketOrder);
+}
+
+/** What String.format needs to know of the program's values. */
+export function formatHooks(ctx: StdlibContext): FormatHooks {
+  return { stringify: ctx.stringify, hashCode: v => hashCodeOf(v, ctx), className: ctx.className };
 }
