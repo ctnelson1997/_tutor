@@ -1,0 +1,82 @@
+{
+ "stdout": "('Mia', 'Bo')\n3 Scores Scores\n[Scores, Pair]\n",
+ "stderr": "",
+ "console": [
+  {
+   "stream": "stdout",
+   "text": "('Mia', 'Bo')"
+  },
+  {
+   "stream": "stdout",
+   "text": "3 Scores Scores"
+  },
+  {
+   "stream": "stdout",
+   "text": "[Scores, Pair]"
+  }
+ ],
+ "exception": null,
+ "traceback": null,
+ "compileError": null,
+ "endless": false,
+ "events": [
+  {"event":"call","line":0,"stack":["<module>"],"locals":{}},
+  {"event":"line","line":2,"stack":["<module>"],"locals":{}},
+  {"event":"line","line":3,"stack":["<module>"],"locals":{"Scores":"<TypeAliasType #1>"},"objects":{"1":{"type":"TypeAliasType","library":true,"repr":"Scores"}}},
+  {"event":"call","line":3,"stack":["<module>","<generic parameters of Pair>"],"locals":{}},
+  {"event":"line","line":3,"stack":["<module>","<generic parameters of Pair>"],"locals":{}},
+  {"event":"return","line":3,"stack":["<module>","<generic parameters of Pair>"],"locals":{"T":"<TypeVar #2>"},"objects":{"2":{"type":"TypeVar","library":true,"repr":"T"},"3":{"type":"TypeAliasType","library":true,"repr":"Pair"}},"value":"<TypeAliasType #3>"},
+  {"event":"line","line":4,"stack":["<module>"],"locals":{"Scores":"<TypeAliasType #1>","Pair":"<TypeAliasType #3>"}},
+  {"event":"line","line":7,"stack":["<module>"],"locals":{"Scores":"<TypeAliasType #1>","Pair":"<TypeAliasType #3>","Later":"<TypeAliasType #4>"},"objects":{"4":{"type":"TypeAliasType","library":true,"repr":"Later"}}},
+  {"event":"call","line":7,"stack":["<module>","<generic parameters of Box>"],"locals":{}},
+  {"event":"line","line":7,"stack":["<module>","<generic parameters of Box>"],"locals":{}},
+  {"event":"call","line":7,"stack":["<module>","<generic parameters of Box>","Box"],"locals":{},"outer":{"1":{".generic_base":"<_GenericAlias #5>",".type_params":"<tuple #6>","T":"<TypeVar #7>"}},"objects":{"5":{"type":"_GenericAlias","library":true,"repr":"typing.Generic[T]"},"6":{"type":"tuple","items":["<TypeVar #7>"]},"7":{"type":"TypeVar","library":true,"repr":"T"}}},
+  {"event":"line","line":7,"stack":["<module>","<generic parameters of Box>","Box"],"locals":{}},
+  {"event":"line","line":8,"stack":["<module>","<generic parameters of Box>","Box"],"locals":{"__module__":"'__main__'","__qualname__":"'Box'","__type_params__":"<tuple #6>","__classdict__":"<dict #8>"},"objects":{"8":{"type":"dict","entries":[["'__module__'","'__main__'"],["'__qualname__'","'Box'"],["'__type_params__'","<tuple #6>"],["'__classdict__'","<dict #8>"]]}}},
+  {"event":"line","line":11,"stack":["<module>","<generic parameters of Box>","Box"],"locals":{"__module__":"'__main__'","__qualname__":"'Box'","__type_params__":"<tuple #6>","__classdict__":"<dict #8>","__init__":"<function #9>"},"objects":{"8":{"type":"dict","entries":[["'__module__'","'__main__'"],["'__qualname__'","'Box'"],["'__type_params__'","<tuple #6>"],["'__classdict__'","<dict #8>"],["'__init__'","<function #9>"]]},"9":{"type":"function","name":"Box.__init__(self, item)"}}},
+  {"event":"call","line":11,"stack":["<module>","<generic parameters of Box>","Box","<generic parameters of map>"],"locals":{"__classdict__":"<dict #8>"}},
+  {"event":"line","line":11,"stack":["<module>","<generic parameters of Box>","Box","<generic parameters of map>"],"locals":{"__classdict__":"<dict #8>"}},
+  {"event":"return","line":11,"stack":["<module>","<generic parameters of Box>","Box","<generic parameters of map>"],"locals":{"__classdict__":"<dict #8>","U":"<TypeVar #10>"},"objects":{"10":{"type":"TypeVar","library":true,"repr":"U"},"11":{"type":"function","name":"Box.map(self, f)"}},"value":"<function #11>"},
+  {"event":"return","line":11,"stack":["<module>","<generic parameters of Box>","Box"],"locals":{"__module__":"'__main__'","__qualname__":"'Box'","__type_params__":"<tuple #6>","__classdict__":"<dict #8>","__init__":"<function #9>","map":"<function #11>","__classdictcell__":"<cell #12>"},"objects":{"8":{"type":"dict","entries":[["'__module__'","'__main__'"],["'__qualname__'","'Box'"],["'__type_params__'","<tuple #6>"],["'__classdict__'","<dict #8>"],["'__init__'","<function #9>"],["'map'","<function #11>"],["'__classdictcell__'","<cell #12>"]]},"12":{"type":"cell","library":true,"data":{"cell_contents":"<dict #8>"},"repr":"<cell: dict object>"}},"value":"None","classBody":true},
+  {"event":"return","line":7,"stack":["<module>","<generic parameters of Box>"],"locals":{".generic_base":"<_GenericAlias #5>",".type_params":"<tuple #6>","T":"<TypeVar #7>"},"objects":{"13":{"type":"type","name":"Box","bases":["Generic"],"attrs":{"__init__":"<function #14>","map":"<function #15>"}},"14":{"type":"function","name":"Box.__init__(self, item)"},"15":{"type":"function","name":"Box.map(self, f)"}},"value":"<type #13>"},
+  {"event":"line","line":15,"stack":["<module>"],"locals":{"Scores":"<TypeAliasType #1>","Pair":"<TypeAliasType #3>","Later":"<TypeAliasType #4>","Box":"<type #13>"}},
+  {"event":"line","line":20,"stack":["<module>"],"locals":{"Scores":"<TypeAliasType #1>","Pair":"<TypeAliasType #3>","Later":"<TypeAliasType #4>","Box":"<type #13>","best":"<function #16>"},"objects":{"16":{"type":"function","name":"best(scores)"}}},
+  {"event":"line","line":21,"stack":["<module>"],"locals":{"Scores":"<TypeAliasType #1>","Pair":"<TypeAliasType #3>","Later":"<TypeAliasType #4>","Box":"<type #13>","best":"<function #16>","scores":"<dict #17>"},"objects":{"17":{"type":"dict","entries":[["'Mia'","<list #18>"],["'Bo'","<list #19>"]]},"18":{"type":"list","items":["9","8"]},"19":{"type":"list","items":["7","9"]}}},
+  {"event":"call","line":15,"stack":["<module>","best"],"locals":{"scores":"<dict #17>"}},
+  {"event":"line","line":16,"stack":["<module>","best"],"locals":{"scores":"<dict #17>"}},
+  {"event":"call","line":16,"stack":["<module>","best","<lambda>"],"locals":{"name":"'Mia'","scores":"<dict #17>"}},
+  {"event":"line","line":16,"stack":["<module>","best","<lambda>"],"locals":{"name":"'Mia'","scores":"<dict #17>"}},
+  {"event":"return","line":16,"stack":["<module>","best","<lambda>"],"locals":{"name":"'Mia'","scores":"<dict #17>"},"value":"17"},
+  {"event":"call","line":16,"stack":["<module>","best","<lambda>"],"locals":{"name":"'Bo'","scores":"<dict #17>"}},
+  {"event":"line","line":16,"stack":["<module>","best","<lambda>"],"locals":{"name":"'Bo'","scores":"<dict #17>"}},
+  {"event":"return","line":16,"stack":["<module>","best","<lambda>"],"locals":{"name":"'Bo'","scores":"<dict #17>"},"value":"16"},
+  {"event":"line","line":17,"stack":["<module>","best"],"locals":{"scores":"<dict #17>","ranked":"<list #20>"},"objects":{"20":{"type":"list","items":["'Bo'","'Mia'"]}}},
+  {"event":"return","line":17,"stack":["<module>","best"],"locals":{"scores":"<dict #17>","ranked":"<list #20>"},"objects":{"21":{"type":"tuple","items":["'Mia'","'Bo'"]}},"value":"<tuple #21>"},
+  {"event":"line","line":22,"stack":["<module>"],"locals":{"Scores":"<TypeAliasType #1>","Pair":"<TypeAliasType #3>","Later":"<TypeAliasType #4>","Box":"<type #13>","best":"<function #16>","scores":"<dict #17>"}},
+  {"event":"call","line":8,"stack":["<module>","__init__"],"locals":{"self":"<Box #22>","item":"3"},"objects":{"22":{"type":"Box"}}},
+  {"event":"line","line":9,"stack":["<module>","__init__"],"locals":{"self":"<Box #22>","item":"3"}},
+  {"event":"return","line":9,"stack":["<module>","__init__"],"locals":{"self":"<Box #22>","item":"3"},"objects":{"22":{"type":"Box","attrs":{"item":"3"}}},"value":"None"},
+  {"event":"call","line":11,"stack":["<module>","map"],"locals":{"self":"<Box #23>","f":"<type #24>"},"objects":{"23":{"type":"Box","attrs":{"item":"3"}},"24":{"type":"type","name":"str"}}},
+  {"event":"line","line":12,"stack":["<module>","map"],"locals":{"self":"<Box #23>","f":"<type #24>"}},
+  {"event":"call","line":8,"stack":["<module>","map","__init__"],"locals":{"self":"<Box #25>","item":"'3'"},"objects":{"25":{"type":"Box"}}},
+  {"event":"line","line":9,"stack":["<module>","map","__init__"],"locals":{"self":"<Box #25>","item":"'3'"}},
+  {"event":"return","line":9,"stack":["<module>","map","__init__"],"locals":{"self":"<Box #25>","item":"'3'"},"objects":{"25":{"type":"Box","attrs":{"item":"'3'"}}},"value":"None"},
+  {"event":"return","line":12,"stack":["<module>","map"],"locals":{"self":"<Box #23>","f":"<type #24>"},"objects":{"26":{"type":"Box","attrs":{"item":"'3'"}}},"value":"<Box #26>"},
+  {"event":"line","line":23,"stack":["<module>"],"locals":{"Scores":"<TypeAliasType #1>","Pair":"<TypeAliasType #3>","Later":"<TypeAliasType #4>","Box":"<type #13>","best":"<function #16>","scores":"<dict #17>"}},
+  {"event":"line","line":24,"stack":["<module>"],"locals":{"Scores":"<TypeAliasType #1>","Pair":"<TypeAliasType #3>","Later":"<TypeAliasType #4>","Box":"<type #13>","best":"<function #16>","scores":"<dict #17>","aliases":"<list #27>"},"objects":{"27":{"type":"list","items":["<TypeAliasType #1>","<TypeAliasType #3>"]}}},
+  {"event":"return","line":24,"stack":["<module>"],"locals":{"Scores":"<TypeAliasType #1>","Pair":"<TypeAliasType #3>","Later":"<TypeAliasType #4>","Box":"<type #13>","best":"<function #16>","scores":"<dict #17>","aliases":"<list #27>"},"value":"None"}
+ ],
+ "truncated": false,
+ "stepEvents": 45,
+ "finalGlobals": {
+  "Scores": "<TypeAliasType>",
+  "Pair": "<TypeAliasType>",
+  "Later": "<TypeAliasType>",
+  "Box": "<type>",
+  "best": "<function>",
+  "scores": "<dict>",
+  "aliases": "<list>"
+ },
+ "continuation": [],
+ "sourceSha256": "dbc9906f57a0511377af98464a43696832fd68c37807761c1e18dafdbde307ce"
+}

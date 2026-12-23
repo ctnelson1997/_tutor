@@ -117,15 +117,17 @@ npm run dev:py       # Python dev server
 
 The Java engine re-implements Java, so its main test compares it with the real thing. [`src/engines/java/__tests__/jdk/`](src/engines/java/__tests__/jdk/) holds a corpus of Java programs: typical CS1/CS2 programs, targeted checks, programs `javac` rejects, and every shipped example. Each program has a committed golden file that records what JDK 21's `java` printed (for a program `javac` rejects, plain `javac`'s errors). `npm test` runs each program through the interpreter and compares its stdout and any uncaught exception with the golden; for a program `javac` rejects, it checks that nothing runs and that the console lists javac's errors exactly as the golden recorded them. It also checks the snapshots: heap references are valid, line numbers are in the file, no JavaScript error text reaches the user, no stale block variables are shown, only objects the program can still reach are drawn, and the main class's static fields show at every step. No JDK is needed for any of this.
 
-Checks that fail today are listed in `known-failures.json`, each with the issue that should fix it (none today). They run as expected failures, so the suite stays green. When a fix makes one pass, the suite turns red, and you delete the entry. A known failure that waits on a construct JavaTutor rejects must still stop with an error; printing wrong output instead fails the suite. The test run ends with a summary: how many programs pass, how many print wrong output with no error, and how many fail with an error.
+Checks that fail today are listed in `known-failures.json`, each with the issue that should fix it. They run as expected failures, so the suite stays green. When a fix makes one pass, the suite turns red, and you delete the entry. A known failure that waits on a construct JavaTutor rejects must still stop with an error; printing wrong output instead fails the suite. The test run ends with a summary: how many programs pass, how many print wrong output with no error, and how many fail with an error.
 
-For breadth, [`snippets/`](src/engines/java/__tests__/jdk/snippets/) holds some 2,200 one-line programs with real Java's answer: 1,080 with a mistake or more each, whose javac listing JavaTutor must give, and the rest valid, whose output it must print. A line tagged `[#111]` is one JavaTutor gets wrong today, waiting on that issue.
+For breadth, [`snippets/`](src/engines/java/__tests__/jdk/snippets/) holds some 2,700 one-line programs with real Java's answer: 1,480 with a mistake or more each, whose javac listing JavaTutor must give, and the rest valid, whose output it must print. A line tagged `[#111]` is one JavaTutor gets wrong today, waiting on that issue.
 
 | Task | How |
 |---|---|
 | Add a snippet | Add a line to `snippets/compile-errors.txt` or `snippets/programs.txt`, then run `npm run test:java:snippets` |
 | Compare syntax errors on programs with random mistakes | `npx tsx scripts/java-syntax-fuzz.ts [seed] [programs]` (needs JDK 21) |
 | Look for new differences with random library calls | `npx tsx scripts/java-fuzz.ts [seed] [kinds] [programs of each]` (needs JDK 21) |
+| Look for new differences with random classes, expressions and generics | `npx tsx scripts/java-language-fuzz.ts [seed] [kinds] [programs of each]` (needs JDK 21) |
+| Compare every step's frames, variables and objects with a real JVM's debugger | `npx tsx scripts/java-steps.ts [filter \| file.java] [--show=n]` (needs JDK 21) |
 | Add a program | Put `<name>.java` (and optionally `<name>.stdin`) in `cases/<category>/`, then run `npm run test:java:golden -- <category>/<name>` and commit both |
 | Regenerate every golden | `npm run test:java:golden` (JDK 21's `java` on `PATH`, or set `JAVA_BIN`) |
 | Check goldens are current, writing nothing | `npm run test:java:golden -- --check` |
@@ -150,6 +152,7 @@ As for Java, checks that fail today are listed in `known-failures.json` with the
 | Regenerate every golden | `npm run test:js:golden` (with Node 24; other versions are refused) |
 | Check goldens are current, writing nothing | `npm run test:js:golden -- --check` |
 | See every difference from Node, case by case | `npx tsx scripts/js-diff.ts [filter] [--issue=<n>]` |
+| Compare every step's frames, variables and objects with V8's debugger | `npx tsx scripts/js-steps.ts [filter \| file.js] [--show=n]` |
 | Print each step's frames and heap, and what Node printed | `npx tsx scripts/js-viz.ts <case id \| file.js \| example:slug> [--final] [--steps=a-b]` |
 | Measure the reply's size and time | `npx tsx scripts/js-payload.ts [--quick]` |
 
@@ -282,7 +285,7 @@ src/
 .env.java                       # Java build branding (VITE_APP_NAME=JavaTutor, etc.)
 viewer.html                     # HTML entry for the viewer-<lang> build (contains the __EXAMPLES__ placeholder)
 vite.config.ts                  # Build config — mode-based outDir + language targeting + singlefile viewer mode
-scripts/                        # Dev tools, run with tsx: java-golden.ts (JDK goldens), java-diff.ts, java-viz.ts, java-payload.ts, java-snippets.ts (one-line programs against JDK 21), java-fuzz.ts (random library calls against JDK 21), java-batch.ts and java-batch/ (many Java programs in one JVM), js-golden.ts (Node goldens), js-diff.ts, js-viz.ts, js-payload.ts, py-golden.ts (CPython goldens), py-diff.ts, py-viz.ts, py-fuzz.ts (random programs, every object of every step against CPython), py-measure.ts, py-payload.ts, py-browser-memory.ts, export-browser-check.ts (exported files in a real browser), browser-corpus-check.ts (the corpora in a real browser), page-browser-check.ts (the page around the engines in a real browser), chromium.ts (the headless Chromium they drive)
+scripts/                        # Dev tools, run with tsx: java-golden.ts (JDK goldens), java-diff.ts, java-viz.ts, java-payload.ts, java-snippets.ts (one-line programs against JDK 21), java-fuzz.ts (random library calls against JDK 21), java-language-fuzz.ts (random classes, expressions and generics), java-steps.ts and java-steps/ (each step against a real JVM's debugger), java-batch.ts and java-batch/ (many Java programs in one JVM), js-golden.ts (Node goldens), js-diff.ts, js-viz.ts, js-payload.ts, js-steps.ts and js-steps/ (each step against V8's debugger), py-golden.ts (CPython goldens), py-diff.ts, py-viz.ts, py-fuzz.ts (random programs, every object of every step against CPython), py-measure.ts, py-payload.ts, py-browser-memory.ts, export-browser-check.ts (exported files in a real browser), browser-corpus-check.ts (the corpora in a real browser), page-browser-check.ts (the page around the engines in a real browser), chromium.ts (the headless Chromium they drive)
 ```
 
 ---

@@ -1,0 +1,8 @@
+{
+  "stdout": "Base 1\nMid 2\nLow 3\nMain static\nmain\nA static\nB static\nA init\nA()\nB init\nB()\nA init\nA()\nB init\nB()\nhi\nI.X\nImpl\nJ.Y\n1\n6\nP\n5\ns\n2\nR\n3\nQ\nQ\n4 {circle=0, square=4}\njava.lang.IllegalStateException: bad\nno NoClassDefFoundError\n",
+  "stderr": "",
+  "exitCode": 0,
+  "exception": null,
+  "compileError": null,
+  "sourceSha256": "a430c57e99c9c80a7cdb63a7c99eee4931847ee5cc0eaf8889b8707e9b748cfd"
+}
