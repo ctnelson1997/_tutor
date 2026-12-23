@@ -50,3 +50,58 @@ export function propertyKeyText(key: string): string {
   for (let i = 0; plain && i < key.length; i++) if (isControl(key.charCodeAt(i))) plain = false;
   return plain ? key : `"${escapeString(key)}"`;
 }
+
+/** How much of a long text is shown (#130): all of one up to `most` characters, else its first `head` and last `tail`. */
+export interface Cut {
+  most: number;
+  head: number;
+  tail: number;
+}
+
+/** A value: its start, and enough of its end that a string being built shows what was added. */
+export const VALUE_CUT: Cut = { most: 240, head: 160, tail: 40 };
+/** A map's key, a property's name, a card's title: beside something else, or above it. */
+export const NAME_CUT: Cut = { most: 60, head: 36, tail: 12 };
+/** A value opened with a click: as much as a page draws without stalling. */
+export const FULL_CUT: Cut = { most: 100_000, head: 90_000, tail: 5_000 };
+
+/** The length of what is at `i` in a text: an escape (`\n`, `\x1b`, `\u0001`), both halves of an emoji, or one character. */
+function unitAt(text: string, i: number): number {
+  const c = text.charCodeAt(i);
+  if (c === 0x5c) return text[i + 1] === 'x' ? 4 : text[i + 1] === 'u' ? 6 : 2;
+  const pair = c >= 0xd800 && c < 0xdc00 && (text.charCodeAt(i + 1) & 0xfc00) === 0xdc00;
+  return pair ? 2 : 1;
+}
+
+/** The parts of a text too long to show, and its length as the program sees it. */
+export interface CutText {
+  head: string;
+  tail: string;
+  length: number;
+}
+
+/**
+ * The start and end of a text too long to show in full (#130), or null for
+ * one that fits. A string's text is cut between its characters, never inside
+ * an escape or an emoji, and its length is the string's own (`s.length`,
+ * `s.length()`; `len(s)` with `codePoints`, which counts an emoji once),
+ * without the quotes and with an escape as the one character it stands for.
+ */
+export function cutText(text: string, { most, head, tail }: Cut, codePoints = false): CutText | null {
+  if (text.length <= most) return null;
+  if (text[0] !== '"' || text[text.length - 1] !== '"') {
+    return { head: text.slice(0, head), tail: text.slice(-tail), length: text.length };
+  }
+  const last = text.length - 1;
+  let length = 0;
+  let headEnd = 1;
+  let tailStart = last;
+  for (let i = 1; i < last;) {
+    const next = i + unitAt(text, i);
+    if (next <= head) headEnd = next;
+    if (tailStart === last && i >= text.length - tail) tailStart = i;
+    length += text.charCodeAt(i) !== 0x5c && !codePoints ? next - i : 1;
+    i = next;
+  }
+  return { head: text.slice(0, headEnd), tail: text.slice(tailStart), length };
+}

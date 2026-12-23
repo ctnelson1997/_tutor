@@ -83,6 +83,24 @@ describe('runCode', () => {
     expect(useStore.getState().error).toBeNull();
   });
 
+  it("drops the reply of a run whose code was edited meanwhile, and runs the new code (#122)", async () => {
+    const answer = heldRuns();
+    const old = runCode('old');
+    await Promise.resolve();
+    useStore.getState().editCode('new');
+    expect(useStore.getState().isRunning).toBe(false); // Visualize is there again
+    const next = runCode(useStore.getState().code);
+    await Promise.resolve();
+    answer('old', { type: 'result', snapshots: [step(1), step(2), step(3)] });
+    await old;
+    expect(useStore.getState().snapshots).toHaveLength(0);
+    expect(useStore.getState().isRunning).toBe(true);
+    answer('new', { type: 'result', snapshots: [step(1)] });
+    await next;
+    expect(executed).toEqual(['old', 'new']);
+    expect(useStore.getState().snapshots).toHaveLength(1);
+  });
+
   it('stores the steps of a run that finished', async () => {
     reply = { type: 'result', snapshots: [step(1), step(2)] };
     await runCode('code');

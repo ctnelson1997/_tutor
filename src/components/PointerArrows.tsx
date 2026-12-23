@@ -15,6 +15,11 @@ interface Arrow {
  *
  * Must be rendered inside the scrollable viz container so that
  * positions are relative to the same coordinate space.
+ *
+ * The SVG is a single pixel whose drawing overflows it (index.css), so it
+ * never takes part in the container's scroll area. Sized to that area, as it
+ * was, it held the area at the largest it had been, and a vertical scrollbar
+ * brought a horizontal one with it (#125).
  */
 export default memo(function PointerArrows({ containerRef }: { containerRef: React.RefObject<HTMLDivElement | null> }) {
   const svgRef = useRef<SVGSVGElement>(null);
@@ -55,12 +60,7 @@ export default memo(function PointerArrows({ containerRef }: { containerRef: Rea
 
   const draw = useCallback(() => {
     const svg = svgRef.current;
-    const container = containerRef.current;
-    if (!svg || !container) return;
-
-    // Size the SVG to cover the full scrollable area
-    svg.setAttribute('width', String(container.scrollWidth));
-    svg.setAttribute('height', String(container.scrollHeight));
+    if (!svg) return;
 
     const arrows = computeArrows();
 
@@ -90,7 +90,7 @@ export default memo(function PointerArrows({ containerRef }: { containerRef: Rea
       </defs>
       ${paths}
     `;
-  }, [computeArrows, containerRef]);
+  }, [computeArrows]);
 
   // RAF-gated redraw: deduplicates scroll, resize, and mutation events
   // so at most one draw() runs per animation frame.
@@ -115,6 +115,8 @@ export default memo(function PointerArrows({ containerRef }: { containerRef: Rea
     window.addEventListener('resize', scheduleRedraw);
     window.addEventListener('arrows:redraw', scheduleRedraw);
     container?.addEventListener('scroll', scheduleRedraw, { passive: true });
+    // A new card slides into place (index.css, heapFadeIn): its arrows are measured again once it is there.
+    container?.addEventListener('animationend', scheduleRedraw);
 
     let observer: MutationObserver | undefined;
     if (container) {
@@ -138,6 +140,7 @@ export default memo(function PointerArrows({ containerRef }: { containerRef: Rea
       window.removeEventListener('resize', scheduleRedraw);
       window.removeEventListener('arrows:redraw', scheduleRedraw);
       container?.removeEventListener('scroll', scheduleRedraw);
+      container?.removeEventListener('animationend', scheduleRedraw);
       observer?.disconnect();
       resizeObs?.disconnect();
       if (rafId.current) {
@@ -150,6 +153,8 @@ export default memo(function PointerArrows({ containerRef }: { containerRef: Rea
   return (
     <svg
       ref={svgRef}
+      width={1}
+      height={1}
       className="pointer-arrows-svg"
     />
   );

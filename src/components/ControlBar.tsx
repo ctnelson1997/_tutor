@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button, Form, Modal, Spinner } from 'react-bootstrap';
-import { useLocation } from 'react-router-dom';
 import { useStore } from '../store/useStore';
 import { runCode } from '../engine/executor';
-import { encodeShareCode } from '../utils/share';
+import { linkTo } from '../utils/share';
+import { isShareShortcut } from '../utils/shortcuts';
 import { useEngine } from '../engines/useEngine';
 import { runEndLabel } from '../utils/runError';
 import { branding } from '../config/branding';
@@ -44,12 +44,6 @@ function IconSkipEnd(props: React.SVGProps<SVGSVGElement>) {
 }
 
 export default function ControlBar({ embed = false, viewer = false }: { embed?: boolean; viewer?: boolean }) {
-  const location = useLocation();
-  const openInTutorUrl = viewer
-    ? `https://${branding.domain}`
-    : embed
-    ? `${window.location.origin}${window.location.pathname}#${location.pathname.replace('/embed/', '/share/')}`
-    : '';
   const hideShareEmbedExport = embed || viewer;
   const code = useStore((s) => s.code);
   const snapshots = useStore((s) => s.snapshots);
@@ -93,26 +87,34 @@ export default function ControlBar({ embed = false, viewer = false }: { embed?: 
   // The stdin panel's text goes with the code when the engine reads it (#59).
   const sharedStdin = engine?.stdin ? stdinText : '';
 
-  const handleShare = () => {
-    const encoded = encodeShareCode(code, sharedStdin);
-    const opts = hideFunctions ? '?hf=1' : '';
-    const url = `${window.location.origin}${window.location.pathname}#/share/${language}/${encoded}${opts}`;
-    setShareUrl(url);
+  /** A link to the program as it is now: Share's, Ctrl+S's, Embed's, and an embed's way to the full app. */
+  const linkUrl = useCallback(
+    (page: 'share' | 'embed') =>
+      window.location.origin + window.location.pathname + linkTo(page, { language, code, stdin: sharedStdin, hideFunctions }),
+    [language, code, sharedStdin, hideFunctions],
+  );
+  const openInTutorUrl = useMemo(
+    () => (viewer ? `https://${branding.domain}` : embed ? linkUrl('share') : ''),
+    [viewer, embed, linkUrl],
+  );
+
+  const handleShare = useCallback(() => {
+    setShareUrl(linkUrl('share'));
     setCopied(false);
     setShowShareModal(true);
-  };
+  }, [linkUrl]);
 
+  // Ctrl+S is the Share button's (#126): where there is none, it stays the browser's.
   useEffect(() => {
+    if (hideShareEmbedExport) return;
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 's' && (e.ctrlKey || e.metaKey)) {
-        e.preventDefault();
-        handleShare();
-      }
+      if (!isShareShortcut(e)) return;
+      e.preventDefault();
+      handleShare();
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [code, sharedStdin]);
+  }, [hideShareEmbedExport, handleShare]);
 
   const handleCopy = async () => {
     try {
@@ -126,9 +128,7 @@ export default function ControlBar({ embed = false, viewer = false }: { embed?: 
   };
 
   const handleEmbed = () => {
-    const encoded = encodeShareCode(code, sharedStdin);
-    const opts = hideFunctions ? '?hf=1' : '';
-    const embedUrl = `${window.location.origin}${window.location.pathname}#/embed/${language}/${encoded}${opts}`;
+    const embedUrl = linkUrl('embed');
     const lines = code.split('\n').length;
     const height = Math.min(900, Math.max(400, lines * 22 + 280));
     const maxWidth = Math.min(1200, height * 2);

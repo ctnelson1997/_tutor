@@ -11,11 +11,17 @@ export interface TutorState {
 
   // ── Editor ──
   code: string;
+  /** Load a program: an example, a shared link (its steps, if it has any, are set apart). */
   setCode: (code: string) => void;
+  /** The student's edit of the code. */
+  editCode: (code: string) => void;
 
-  // ── Standard input (consumed by Java's Scanner) ──
+  // ── Standard input (Java's Scanner, Python's input()) ──
   stdin: string;
+  /** Load a program's input with it: a shared link's, an exported file's. */
   setStdin: (stdin: string) => void;
+  /** The student's edit of the input. */
+  editStdin: (stdin: string) => void;
 
   // ── Execution state ──
   snapshots: ExecutionSnapshot[];
@@ -29,11 +35,6 @@ export interface TutorState {
   setHideFunctions: (hide: boolean) => void;
   showReferences: boolean;
   setShowReferences: (show: boolean) => void;
-
-  // ── Heap layout ──
-  heapPositions: Record<string, { x: number; y: number }>;
-  setHeapPosition: (heapId: string, x: number, y: number) => void;
-  clearHeapPositions: () => void;
 
   // ── Actions ──
   setSnapshots: (snapshots: ExecutionSnapshot[]) => void;
@@ -57,6 +58,15 @@ export const SANDBOX_CODE = SANDBOX_CODES[branding.languageId] || SANDBOX_CODES.
 
 const DEFAULT_CODE = SANDBOX_CODE;
 
+/**
+ * What an edit of the program or its input (#128) does to its run (#122): the
+ * steps shown, or the run in progress, belong to what it was, so they end, and
+ * the dispatcher drops the reply of a run ended this way. Without either,
+ * nothing: a compile error stays while the student fixes it.
+ */
+const endedByEdit = ({ snapshots, isRunning }: TutorState): Partial<TutorState> =>
+  snapshots.length > 0 || isRunning ? { snapshots: [], currentStep: 0, error: null, isRunning: false } : {};
+
 export const useStore = create<TutorState>((set, get) => ({
   // ── Language ──
   language: branding.languageId,
@@ -65,10 +75,12 @@ export const useStore = create<TutorState>((set, get) => ({
   // ── Editor ──
   code: DEFAULT_CODE,
   setCode: (code) => set({ code }),
+  editCode: (code) => set((state) => ({ ...endedByEdit(state), code })),
 
   // ── Standard input ──
   stdin: '',
   setStdin: (stdin) => set({ stdin }),
+  editStdin: (stdin) => set((state) => ({ ...endedByEdit(state), stdin })),
 
   // ── Execution state ──
   snapshots: [],
@@ -81,13 +93,6 @@ export const useStore = create<TutorState>((set, get) => ({
   setHideFunctions: (hide) => set({ hideFunctions: hide }),
   showReferences: false,
   setShowReferences: (show) => set({ showReferences: show }),
-
-  // ── Heap layout ──
-  heapPositions: {},
-  setHeapPosition: (heapId, x, y) => set((state) => ({
-    heapPositions: { ...state.heapPositions, [heapId]: { x, y } },
-  })),
-  clearHeapPositions: () => set({ heapPositions: {} }),
 
   // ── Actions ──
   // Clears the error: a run that stopped early sets its snapshots first, then its error.

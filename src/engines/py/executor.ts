@@ -77,26 +77,35 @@ interface RunReply {
 let lastRunId = 0;
 /** The runs asked for, one after another: the one worker runs one program at a time (#58). */
 let queue: Promise<unknown> = Promise.resolve();
+/** The latest run asked for. */
+let latest = 0;
+/** The reply of a run that never started, which no one waits for. */
+const SKIPPED: WorkerMessage = { type: 'error', message: 'Another run was asked for before this one started.' };
 
 /**
  * Execute user Python code through the Pyodide tracing pipeline, input()
  * reading `options.stdin`. Returns the raw WorkerMessage (snapshots or error).
  * A run asked for while another is in progress waits for it, and each run
- * takes only the reply with its own id.
+ * takes only the reply with its own id. A run is asked for only once the
+ * student has left the one before (an edit, another example), so one that
+ * hasn't started by then never does (#122): code edited while Pyodide still
+ * loads doesn't keep the new code waiting.
  */
 export function execute(source: string, options?: EngineExecuteOptions): Promise<WorkerMessage> {
-  const result = queue.then(() => runOnce(source, options));
+  const asked = ++latest;
+  const result = queue.then(() => runOnce(source, options, () => asked !== latest));
   queue = result.catch(() => {});
   return result;
 }
 
-async function runOnce(source: string, options?: EngineExecuteOptions): Promise<WorkerMessage> {
+async function runOnce(source: string, options: EngineExecuteOptions | undefined, abandoned: () => boolean): Promise<WorkerMessage> {
   try {
     await ensureWorker();
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     return { type: 'error', message };
   }
+  if (abandoned()) return SKIPPED;
 
   return new Promise((resolve) => {
     if (!worker) {

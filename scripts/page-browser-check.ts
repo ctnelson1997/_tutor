@@ -188,7 +188,16 @@ const CHECKS: Check[] = [
     },
   },
   {
-    name: 'no marker is left in the editor after Stop Visualization', lang: 'js', issue: 124,
+    name: 'the console follows its last line', lang: 'js',
+    async problem(app) {
+      await app.run('for (let i = 0; i < 40; i++) {\n  console.log(i);\n}');
+      const below = () => app.page.evaluate(`(() => { const p = document.querySelector('.console-panel'); return [p.scrollHeight > p.clientHeight + 100, Math.round(p.scrollHeight - p.clientHeight - p.scrollTop) < 2]; })()`);
+      await app.lastStep();
+      return same('more lines than fit, and the last one shown', await below(), [true, true]) ?? same('last line', (await app.console()).at(-1), '39');
+    },
+  },
+  {
+    name: 'no marker is left in the editor after Stop Visualization', lang: 'js',
     async problem(app) {
       await app.run(COUNT);
       await app.key('ArrowRight');
@@ -199,7 +208,7 @@ const CHECKS: Check[] = [
     },
   },
   {
-    name: "code edited during a run doesn't get the old program's steps", lang: 'js', issue: 122,
+    name: "code edited during a run doesn't get the old program's steps", lang: 'js',
     async problem(app) {
       // A regular expression over 64 MB keeps the worker busy for a second or so.
       await app.setCode("let big = 'x'.repeat(2 ** 26).replace(/x/g, 'yy').length;\nconsole.log('old program', big);");
@@ -213,7 +222,7 @@ const CHECKS: Check[] = [
     },
   },
   {
-    name: 'an embed leaves the page it is in where it is', lang: 'js', issue: 123,
+    name: 'an embed leaves the page it is in where it is', lang: 'js',
     async problem(app, server) {
       const src = `${server}${embedOf('for (let i = 0; i < 40; i++) {\n  console.log(i);\n}')}`;
       const host = createHttpServer((_request, response) => {
@@ -232,10 +241,11 @@ const CHECKS: Check[] = [
     },
   },
   {
-    name: "the drawing's scroll area shrinks again after a deep call", lang: 'js', issue: 125,
+    name: "the drawing's scroll area shrinks again after a deep call", lang: 'js',
     async problem(app) {
       await app.run('function f(n) {\n  if (n === 0) return 0;\n  return f(n - 1);\n}\nlet x = 1;\nf(30);\nlet y = 2;');
       const height = () => app.page.evaluate(`document.querySelector('.viz-scroll').scrollHeight`);
+      const sideways = () => app.page.evaluate(`(() => { const v = document.querySelector('.viz-scroll'); return v.scrollWidth - v.clientWidth; })()`);
       const before = await height();
       const slideTo = (step: number) => app.page.evaluate(`(() => {
         const slider = document.querySelector('.step-slider');
@@ -245,6 +255,8 @@ const CHECKS: Check[] = [
       await slideTo(60);
       await sleep(400);
       if ((await height()) <= before) throw new Error("the deep call's frames didn't need more room");
+      const wide = await sideways();
+      if (wide > 0) return `it scrolls ${wide}px sideways, though nothing is wider than it`;
       await app.lastStep();
       await sleep(400);
       const after = await height();
@@ -252,7 +264,28 @@ const CHECKS: Check[] = [
     },
   },
   {
-    name: 'Ctrl+S shares the current "Hide functions" setting', lang: 'js', issue: 126,
+    name: 'an arrow is drawn from each reference to its object, wherever the drawing is scrolled', lang: 'js',
+    async problem(app) {
+      await app.run('let rows = [];\nfor (let i = 0; i < 12; i++) {\n  rows.push([i, [i]]);\n}\nlet last = rows[11];');
+      await app.lastStep();
+      await app.page.evaluate(`document.querySelector('.viz-scroll').scrollTop = 300`);
+      await sleep(500); // the new cards have slid into place
+      // Each arrow's end is on its card's left edge, in the page's coordinates, and it is painted there.
+      const [arrows, off] = await app.page.evaluate(`(() => {
+        const paths = [...document.querySelectorAll('.pointer-arrow')];
+        const box = document.querySelector('.viz-scroll').getBoundingClientRect();
+        const wrong = paths.filter(path => {
+          const end = path.getPointAtLength(path.getTotalLength()).matrixTransform(path.getScreenCTM());
+          const card = document.getElementById('heap-' + path.dataset.heap).getBoundingClientRect();
+          return Math.abs(end.x - card.left) > 2 || Math.abs(end.y - (card.top + card.height / 2)) > 2;
+        });
+        return [paths.length, wrong.length, box.top];
+      })()`);
+      return same('arrows, and those that miss their card', [arrows, off], [26, 0]);
+    },
+  },
+  {
+    name: 'Ctrl+S gives the link the Share button gives', lang: 'js',
     async problem(app) {
       await app.run('function f() { return 1; }\nf();');
       const url = () => app.page.evaluate(`document.getElementById('share-url-input')?.value ?? ''`);
@@ -261,15 +294,58 @@ const CHECKS: Check[] = [
       await sleep(300);
       const link = await url();
       if (!link) throw new Error('Ctrl+S opened no share dialog');
-      return link.endsWith('hf=1') ? undefined : `the link ends in ${link.slice(-12)}`;
+      if (!link.endsWith('hf=1')) return `with functions hidden the link ends in ${link.slice(-12)}`;
+      await app.click('.modal .btn-close');
+      await sleep(500);
+      await app.click('button', 'Share');
+      await sleep(300);
+      return same("Ctrl+S's link", link, await url());
     },
   },
   {
-    name: 'picking the example that is open again restores it', lang: 'js', path: '#/examples/closures', issue: 127,
+    name: 'an embed leaves Ctrl+S to the browser, and links to what it shows', lang: 'js', path: `${embedOf('function f() { return 1; }\nf();')}?hf=1`,
+    async problem(app, server) {
+      if (!(await app.page.waitFor(`/Step 1 of/.test(${CONTROL_BAR})`, 10_000))) throw new Error('the embed never ran');
+      await app.key('s', true);
+      await sleep(300);
+      if (await app.page.evaluate(`!!document.querySelector('.modal')`)) return 'Ctrl+S opened a dialog';
+      const link = () => app.page.evaluate(`document.querySelector('.control-bar a').href`);
+      const linkOf = (code: string) => `${server}#/share/js/${encodeShareCode(code)}?hf=1`;
+      const before = same('the link', await link(), linkOf('function f() { return 1; }\nf();'));
+      await app.setCode('let edited = 1;');
+      return before ?? same('the link after an edit', await link(), linkOf('let edited = 1;'));
+    },
+  },
+  {
+    name: 'a long string is drawn as its start and end until it is clicked, and squeezes nothing', lang: 'js',
+    async problem(app) {
+      await app.run(`let dna = 'ACGT'.repeat(750);\nlet m = new Map([['k', 'v'.repeat(400)]]);\nlet words = ['apple', 'w'.repeat(400), 1234567];\nlet last = 1;`);
+      await app.lastStep();
+      // The lines a value takes, found by its text: how many heights its text's boxes have.
+      const lines = (text: string) => app.page.evaluate(`(() => {
+        const value = [...document.querySelectorAll('.value-text')].find(e => e.textContent === ${JSON.stringify(text)});
+        const range = document.createRange();
+        range.selectNodeContents(value);
+        return new Set([...range.getClientRects()].map(box => Math.round(box.top))).size;
+      })()`);
+      const squeezed = same('lines of "k", "apple" and 1234567', [await lines('"k"'), await lines('"apple"'), await lines('1234567')], [1, 1, 1]);
+      if (squeezed) return squeezed;
+      const dna = (): Promise<string> => app.page.evaluate(`document.querySelector('.frame-card .value-text').textContent`);
+      const cut = await dna();
+      if (!cut.includes('(3,000 characters)') || cut.length > 300) return `dna is drawn as ${cut.length} characters`;
+      await app.click('.frame-card button.value-cut');
+      const full = await dna();
+      if (!full.includes('ACGT'.repeat(750))) return `after a click dna is drawn as ${full.length} characters`;
+      await app.click('.frame-card button.value-cut', 'show less');
+      return same('dna after "show less"', await dna(), cut);
+    },
+  },
+  {
+    name: 'picking the example that is open again restores it', lang: 'js', path: '#/examples/closures',
     async problem(app) {
       await sleep(400);
       const original = await app.code();
-      await app.setCode('// a broken edit');
+      await app.run('// a broken edit\nlet x = 1;');
       await app.page.evaluate(`document.querySelector('#nav-examples').click()`);
       await sleep(150);
       const picked = await app.page.evaluate(`(async () => {
@@ -283,11 +359,11 @@ const CHECKS: Check[] = [
       })()`);
       if (!picked) throw new Error("the menu has no Closures example");
       await sleep(400);
-      return (await app.code()) === original ? undefined : `the editor still has ${JSON.stringify(await app.code())}`;
+      return (await app.code()) === original ? same('steps', await app.steps(), null) : `the editor still has ${JSON.stringify(await app.code())}`;
     },
   },
   {
-    name: 'editing the input after a run ends its steps', lang: 'java', issue: 128,
+    name: 'editing the input after a run ends its steps', lang: 'java',
     async problem(app) {
       await app.setCode('import java.util.Scanner;\npublic class Main {\n  public static void main(String[] args) {\n    Scanner in = new Scanner(System.in);\n    System.out.println(in.nextInt());\n  }\n}');
       await app.click('.stdin-panel button');
@@ -302,20 +378,26 @@ const CHECKS: Check[] = [
     },
   },
   {
-    name: 'a frame card stays where it was dragged when a function is called', lang: 'js', issue: 129,
+    name: 'a frame card stays where it was dragged when a function is called', lang: 'js',
     async problem(app) {
       await app.run('let a = 1;\nfunction g(q) {\n  let z = q;\n  return z;\n}\nlet r = g(5);\nlet t = 3;');
-      const x = () => app.page.evaluate(`Math.round(document.querySelector('.frame-card').getBoundingClientRect().x)`);
-      const start = await x();
+      // The Global card, wherever it is in the list: a call's card comes above it.
+      const xs = (): Promise<[number, number]> => app.page.evaluate(`(() => {
+        const cards = [...document.querySelectorAll('.frame-card')];
+        const x = card => Math.round(card.getBoundingClientRect().x);
+        return [x(cards.find(card => card.textContent.startsWith('Global'))), x(cards[0])];
+      })()`);
+      const [start] = await xs();
       await app.drag('.frame-card .card-header', 70, 40);
-      const dragged = await x();
+      const [dragged] = await xs();
       if (dragged - start < 50) throw new Error("the drag didn't move the card");
-      const after: number[] = [];
-      for (let i = 0; i < 4; i++) {
+      const after: [number, number][] = [];
+      for (let i = 0; i < 6; i++) {
         await app.key('ArrowRight');
-        after.push(await x());
+        after.push(await xs());
       }
-      return after.every(at => Math.abs(at - dragged) < 5) ? undefined : `dragged to x = ${dragged}, then ${after.join(', ')}`;
+      if (!after.some(([, top]) => top === start)) return "the called function's card isn't at its own place";
+      return after.every(([global]) => Math.abs(global - dragged) < 5) ? undefined : `dragged to x = ${dragged}, then ${after.map(([global]) => global).join(', ')}`;
     },
   },
 ];

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { escapeString, primitiveText, propertyKeyText } from '../valueDisplay';
+import { FULL_CUT, NAME_CUT, VALUE_CUT, cutText, escapeString, primitiveText, propertyKeyText } from '../valueDisplay';
+import { stringLiteral } from '../../engines/java/literals';
 
 describe('primitiveText', () => {
   it("uses the engine's own rendering when there is one", () => {
@@ -50,5 +51,65 @@ describe('strings told apart (#57)', () => {
     expect(propertyKeyText(' a')).toBe('" a"');
     expect(propertyKeyText('a\nb')).toBe(`"a${BS}nb"`);
     expect(propertyKeyText('\t')).toBe(`"${BS}t"`);
+  });
+});
+
+describe('cutText (#130)', () => {
+  const str = (value: string) => primitiveText({ type: 'string', value });
+
+  it('leaves a text that fits alone', () => {
+    expect(cutText(str('v'.repeat(238)), VALUE_CUT)).toBeNull();
+    expect(cutText('12345', VALUE_CUT)).toBeNull();
+    expect(cutText('a key', NAME_CUT)).toBeNull();
+  });
+
+  it("gives a long string's start and end, and its length as the program sees it", () => {
+    const cut = cutText(str(`${'a'.repeat(1500)}${'b'.repeat(1500)}`), VALUE_CUT)!;
+    expect(cut).toEqual({ head: `"${'a'.repeat(159)}`, tail: `${'b'.repeat(39)}"`, length: 3000 });
+    // a map's key, shorter
+    expect(cutText(str('k'.repeat(100)), NAME_CUT)).toEqual({ head: `"${'k'.repeat(35)}`, tail: `${'k'.repeat(11)}"`, length: 100 });
+  });
+
+  it('shows a difference at the end of two long strings', () => {
+    const shown = (s: string) => { const { head, tail } = cutText(str(s), VALUE_CUT)!; return head + tail; };
+    expect(shown('v'.repeat(400) + 'x')).not.toBe(shown('v'.repeat(400) + 'y'));
+  });
+
+  it('never cuts inside an escape, and counts one as the character it is', () => {
+    for (const [c, text] of [['\n', str], ['\x1b', str], ['"', str], ['\\', str], ['\u0001', stringLiteral]] as const) {
+      const escape = text(c).slice(1, -1);
+      for (const shift of ['', 'a', 'ab', 'abc', 'abcd', 'abcde']) {
+        const { head, tail, length } = cutText(text(shift + c.repeat(500)), VALUE_CUT)!;
+        expect(length).toBe(shift.length + 500);
+        expect(head.slice(1 + shift.length).replaceAll(escape, '')).toBe('');
+        expect(tail.slice(0, -1).replaceAll(escape, '')).toBe('');
+        expect(head.length).toBeGreaterThan(VALUE_CUT.head - 6);
+        expect(tail.length).toBeGreaterThan(VALUE_CUT.tail - 6);
+      }
+    }
+  });
+
+  it("keeps an emoji whole, and counts it as the language does (JavaScript's and Java's length 2, Python's 1)", () => {
+    const smile = '\u{1F600}';
+    for (const shift of ['', 'a']) {
+      const cut = cutText(str(shift + smile.repeat(300)), VALUE_CUT)!;
+      expect([...cut.head + cut.tail].every(c => c === smile || c === '"' || c === 'a')).toBe(true);
+      expect(cut.length).toBe(shift.length + 600);
+      expect(cutText(str(shift + smile.repeat(300)), VALUE_CUT, true)!.length).toBe(shift.length + 300);
+    }
+  });
+
+  it('cuts any other text by its characters: a big number, bytes, a lambda', () => {
+    const digits = '7'.repeat(5000);
+    expect(cutText(digits, VALUE_CUT)).toEqual({ head: '7'.repeat(160), tail: '7'.repeat(40), length: 5000 });
+    expect(cutText(`b'${'\\x00'.repeat(100)}'`, VALUE_CUT)!.length).toBe(403);
+  });
+
+  it('is quick on a string of millions of characters', () => {
+    const text = str('ACGT'.repeat(1_000_000));
+    const start = performance.now();
+    expect(cutText(text, VALUE_CUT)!.length).toBe(4_000_000);
+    expect(cutText(text, FULL_CUT)!.head).toHaveLength(FULL_CUT.head);
+    expect(performance.now() - start).toBeLessThan(1000);
   });
 });

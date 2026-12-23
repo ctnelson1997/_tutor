@@ -33,7 +33,7 @@ describe('ViewerRoot', () => {
     const { default: ViewerRoot } = await import('../ViewerRoot');
     loadExample(EXAMPLES[0]);
     const html = renderToStaticMarkup(<ViewerRoot examples={EXAMPLES} />);
-    // the app's control bar (which uses the router) and the viewer's link back
+    // the app's control bar and the viewer's link back
     expect(html).toContain('Visualize');
     expect(html).toContain('Open in JSTutor');
     // two examples: the picker, showing the first one's title

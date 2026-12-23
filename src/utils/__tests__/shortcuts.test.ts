@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { focusKind, shortcutFor, type FocusKind } from '../shortcuts';
+import { focusKind, isShareShortcut, shortcutFor, type FocusKind } from '../shortcuts';
 
 const key = (k: string, mods: { shift?: boolean; ctrl?: boolean; alt?: boolean; meta?: boolean } = {}) => ({
   key: k, shiftKey: !!mods.shift, ctrlKey: !!mods.ctrl, altKey: !!mods.alt, metaKey: !!mods.meta,
@@ -49,5 +49,19 @@ describe('focusKind', () => {
     expect(focusKind(inside())).toBe('other');
     expect(focusKind(null)).toBe('other');
     expect(focusKind({} as EventTarget)).toBe('other');
+  });
+});
+
+describe('isShareShortcut (#126)', () => {
+  it('is Ctrl+S or ⌘S, Caps Lock on or not', () => {
+    expect(isShareShortcut(key('s', { ctrl: true }))).toBe(true);
+    expect(isShareShortcut(key('s', { meta: true }))).toBe(true);
+    expect(isShareShortcut(key('S', { ctrl: true }))).toBe(true);
+  });
+
+  it('leaves an s typed and the other combinations alone', () => {
+    for (const press of [key('s'), key('S', { shift: true }), key('S', { ctrl: true, shift: true }), key('s', { ctrl: true, alt: true }), key('a', { ctrl: true })]) {
+      expect(isShareShortcut(press)).toBe(false);
+    }
   });
 });

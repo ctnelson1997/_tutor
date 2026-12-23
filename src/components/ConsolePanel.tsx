@@ -7,7 +7,7 @@ export default memo(function ConsolePanel() {
   const snapshots = useStore((s) => s.snapshots);
   const currentStep = useStore((s) => s.currentStep);
   const error = useStore((s) => s.error);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState(false);
 
@@ -28,8 +28,11 @@ export default memo(function ConsolePanel() {
     [atEnd, error],
   );
 
+  // Follow the last line by scrolling this box alone: scrollIntoView scrolls
+  // everything around it too, the page an embed is in included (#123).
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const panel = panelRef.current;
+    if (panel) panel.scrollTop = panel.scrollHeight;
   }, [lines, stderr]);
 
   // Drag-to-resize logic (pointer events work on both mouse and touch)
@@ -80,7 +83,7 @@ export default memo(function ConsolePanel() {
           }
         }}
       />
-      <div className="console-panel">
+      <div className="console-panel" ref={panelRef}>
         <div style={{ fontSize: '0.7rem', color: '#aaa', marginBottom: '0.25rem' }}>
           Console Output
         </div>
@@ -102,7 +105,6 @@ export default memo(function ConsolePanel() {
             ))}
           </>
         )}
-        <div ref={bottomRef} />
       </div>
     </div>
   );

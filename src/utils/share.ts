@@ -71,3 +71,14 @@ export function decodeShareCode(encoded: string): SharedProgram | null {
     return null;
   }
 }
+
+/** What a link says: the program, its language, and whether it is drawn without its functions. */
+export interface LinkedProgram extends SharedProgram {
+  language: LanguageId;
+  hideFunctions: boolean;
+}
+
+/** The part of a link after the site's address: `#/share/js/v1~…`, or `#/embed/…`, with `?hf=1` where functions are hidden. */
+export function linkTo(page: 'share' | 'embed', { language, code, stdin, hideFunctions }: LinkedProgram): string {
+  return `#/${page}/${language}/${encodeShareCode(code, stdin)}${hideFunctions ? '?hf=1' : ''}`;
+}
