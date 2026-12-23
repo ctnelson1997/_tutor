@@ -444,13 +444,14 @@ describe('constructs JavaTutor can\'t run yet', () => {
     expect(messages('enum E { A } class M { public static void main(String[] a) {} }')).toEqual([]);
     expect(messages('@interface Tag {} class M { public static void main(String[] a) {} }')).toEqual(["Annotation types (@interface) aren't supported in JavaTutor yet"]);
     expect(messages('class A {} class B extends A { public static void main(String[] a) {} }')).toEqual([]);
-    expect(messages('class N extends java.util.ArrayList<String> { public static void main(String[] a) {} }')).toEqual(["Inheritance (class N extends ArrayList) isn't supported in JavaTutor yet"]);
+    expect(messages('class N extends java.util.ArrayList<String> { public static void main(String[] a) {} }')).toEqual([]);
+    expect(messages('class N extends java.util.TimerTask { public void run() {} public static void main(String[] a) {} }')).toEqual(["Inheritance (class N extends TimerTask) isn't supported in JavaTutor yet"]);
     expect(messages('class E extends RuntimeException { public static void main(String[] a) {} }')).toEqual([]);
   });
 
   it('leaves unsupported expressions for when they are reached', () => {
-    const calls = shapes('Object t = new Thread(); Object o = new java.util.ArrayList<String>() {};');
-    expect(calls).toEqual(['t:Object = (unsupported The Thread class)', 'o:Object = (unsupported Anonymous subclasses of library classes (ArrayList))']);
+    const calls = shapes('Object t = new Thread(); Object o = new java.util.StringTokenizer("a") {};');
+    expect(calls).toEqual(['t:Object = (unsupported The Thread class)', 'o:Object = (unsupported Anonymous subclasses of library classes (StringTokenizer))']);
   });
 });
 

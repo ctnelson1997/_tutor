@@ -10,9 +10,12 @@ import {
   type JavaArray,
   type JavaType,
   type JavaObject,
+  type JavaObjectRef,
   isJavaArray,
   isJavaObject,
   isBuiltinObject,
+  isLibraryObject,
+  libraryClass,
   collectionElements,
   mapContents,
   javaValueToNumber,
@@ -43,20 +46,21 @@ const LIST_CLASSES = new Set(['ArrayList', 'LinkedList', 'Vector', 'Stack', 'Sub
 /** Classes that are a java.util.Set: their equals() compares contents. */
 const SET_CLASSES = new Set([...SET_LIKE, 'KeySet', 'EntrySet']);
 
-/** The library object a value refers to, if it is one. */
+/** The library object a value refers to, if it is one (or an object of a program's class that extends a library class). */
 export function builtinObject(value: JavaValue | undefined, ctx: Pick<StdlibContext, 'heap'>): JavaObject | undefined {
   if (value?.kind !== 'objectRef') return undefined;
   const obj = ctx.heap.get(value.heapId);
-  return isBuiltinObject(obj) ? obj : undefined;
+  return isLibraryObject(obj) ? obj : undefined;
 }
 
 /** What kind of collection a library object is, for equals() and hashCode(); undefined for other objects. */
 export function collectionKind(obj: JavaObject | undefined): 'list' | 'set' | 'map' | 'collection' | undefined {
-  if (!obj?.builtin) return undefined;
-  if (LIST_CLASSES.has(obj.className)) return 'list';
-  if (SET_CLASSES.has(obj.className)) return 'set';
-  if (MAP_LIKE.has(obj.className)) return 'map';
-  return obj.className === 'Values' || LIST_LIKE.has(obj.className) ? 'collection' : undefined;
+  if (!isLibraryObject(obj)) return undefined;
+  const cls = libraryClass(obj);
+  if (LIST_CLASSES.has(cls)) return 'list';
+  if (SET_CLASSES.has(cls)) return 'set';
+  if (MAP_LIKE.has(cls)) return 'map';
+  return cls === 'Values' || LIST_LIKE.has(cls) ? 'collection' : undefined;
 }
 
 /** The elements of any library collection or view, in iteration order (a live array, or a copy for a subList), or undefined. */
@@ -147,16 +151,24 @@ export function mapArrays(
 export function valuesEqual(a: JavaValue, b: JavaValue, ctx: StdlibContext): boolean {
   if (a.kind === 'objectRef') {
     const obj = ctx.heap.get(a.heapId);
-    if (isBuiltinObject(obj)) {
-      if (b.kind === 'objectRef' && b.heapId === a.heapId) return true;
-      const equal = collectionEquals(obj, b, ctx);
-      if (equal !== undefined) return equal;
-    } else {
+    if (!isBuiltinObject(obj)) {
       const r = ctx.invokeUserMethod(a, 'equals', [b]);
       if (r !== undefined) return javaValueToBoolean(r);
     }
+    if (isLibraryObject(obj)) {
+      if (b.kind === 'objectRef' && b.heapId === a.heapId) return true;
+      const equal = collectionEquals(obj, b, ctx);
+      if (equal !== undefined) return equal;
+    }
   }
   return javaEquals(a, b);
+}
+
+/** `super.equals(b)` in a program's class that extends a library class (#118): the library's own, whatever the class overrides. */
+export function libraryEquals(a: JavaObjectRef, b: JavaValue, ctx: StdlibContext): boolean {
+  if (b.kind === 'objectRef' && b.heapId === a.heapId) return true;
+  const obj = builtinObject(a, ctx);
+  return (obj && collectionEquals(obj, b, ctx)) ?? false;
 }
 
 /**
@@ -229,7 +241,8 @@ export function libraryComparator(
 /** Could this argument be a Comparator? A library Comparator, or an object of a user class (whose compare() is called); not a library collection. */
 export function isComparator(value: JavaValue | undefined, ctx: StdlibContext): boolean {
   if (value?.kind !== 'objectRef') return false;
-  return isBuiltinObject(ctx.heap.get(value.heapId)) ? value.className === 'Comparator' : true;
+  const obj = ctx.heap.get(value.heapId);
+  return isLibraryObject(obj) ? libraryClass(obj) === 'Comparator' : true;
 }
 
 /**

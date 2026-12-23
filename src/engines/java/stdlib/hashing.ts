@@ -21,7 +21,7 @@
  * hashes, and isn't modeled.
  */
 
-import { type JavaValue, type HashTable, isBuiltinObject, javaValueToNumber, identityHash, collectionElements, mapContents } from '../types';
+import { type JavaValue, type JavaObjectRef, type HashTable, isBuiltinObject, isLibraryObject, javaValueToNumber, identityHash, collectionElements, mapContents } from '../types';
 import type { StdlibContext } from './context';
 import { stringHashCode, boxedHashCode } from './strings';
 import { collectionKind, valuesEqual } from './util';
@@ -49,19 +49,26 @@ export function hashCodeOf(value: JavaValue, ctx: StdlibContext): number {
       const obj = ctx.heap.get(value.heapId);
       if (!isBuiltinObject(obj)) {
         const r = ctx.invokeUserMethod(value, 'hashCode', []);
-        return r !== undefined ? javaValueToNumber(r) | 0 : identityHashCode(value.heapId);
+        if (r !== undefined) return javaValueToNumber(r) | 0;
       }
-      if (obj.className === 'MapEntry') return hashCodeOf(obj.fields.get('key')!, ctx) ^ hashCodeOf(obj.fields.get('value')!, ctx);
-      const kind = collectionKind(obj);
-      if (kind === 'map') {
-        const { keys, values } = mapContents(obj, ctx.heap)!;
-        return keys.reduce((h, k, i) => (h + (hashCodeOf(k, ctx) ^ hashCodeOf(values[i], ctx))) | 0, 0);
-      }
-      if (kind === 'list') return collectionElements(obj, ctx.heap)!.reduce((h, e) => (Math.imul(31, h) + hashCodeOf(e, ctx)) | 0, 1);
-      if (kind === 'set') return collectionElements(obj, ctx.heap)!.reduce((h, e) => (h + hashCodeOf(e, ctx)) | 0, 0);
-      return identityHashCode(value.heapId);
+      return libraryHashCode(value, ctx);
     }
   }
+}
+
+/** A library object's own hashCode() (also `super.hashCode()` in a class that extends one, #118): a collection's, an entry's, or Object's. */
+export function libraryHashCode(value: JavaObjectRef, ctx: StdlibContext): number {
+  const obj = ctx.heap.get(value.heapId);
+  if (!isLibraryObject(obj)) return identityHashCode(value.heapId);
+  if (obj.className === 'MapEntry') return hashCodeOf(obj.fields.get('key')!, ctx) ^ hashCodeOf(obj.fields.get('value')!, ctx);
+  const kind = collectionKind(obj);
+  if (kind === 'map') {
+    const { keys, values } = mapContents(obj, ctx.heap)!;
+    return keys.reduce((h, k, i) => (h + (hashCodeOf(k, ctx) ^ hashCodeOf(values[i], ctx))) | 0, 0);
+  }
+  if (kind === 'list') return collectionElements(obj, ctx.heap)!.reduce((h, e) => (Math.imul(31, h) + hashCodeOf(e, ctx)) | 0, 1);
+  if (kind === 'set') return collectionElements(obj, ctx.heap)!.reduce((h, e) => (h + hashCodeOf(e, ctx)) | 0, 0);
+  return identityHashCode(value.heapId);
 }
 
 /** HashMap.hash: the hashCode with its high bits folded into the low ones. */

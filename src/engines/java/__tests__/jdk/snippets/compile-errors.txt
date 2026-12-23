@@ -970,3 +970,11 @@ double d = 0x1p; System.out.println(d);
 System.out.println(new C().hi()); ## ## interface A { default String hi() { return "A"; } } class B implements A {} class C extends B implements A { public String hi() { return A.super.hi() + "C"; } }
 System.out.println(new C().hi()); ## ## interface A { default String hi() { return "A"; } } class B implements A { public String hi() { return "B"; } } class C extends B implements A { public String hi() { return A.super.hi() + "C"; } }
 System.out.println(new C().hi()); ## ## interface A { default String hi() { return "A"; } } class C implements A { static String x() { return A.super.hi(); } }
+P p = new P(); p.add(1); ## static class P extends ArrayList<String> { }
+P p = new P(); ## static class P extends ArrayList<String> { P() { super("x"); } }
+P p = new P(); ## static class P extends String { }
+P p = new P(); ## static class P extends List<String> { }
+P p = new P(); ## static class P implements ArrayList<String> { }
+P p = new P(); p.put(1, 2); ## static class P extends HashMap<String, Integer> { @Override boolean removeEldestEntry(Map.Entry<String, Integer> e) { return true; } }
+List<Integer> a = new ArrayList<>(List.of(1, 2)); Object b = a.clone();
+Object o = new PriorityQueue<>(List.of(1)).clone();

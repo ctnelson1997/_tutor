@@ -12,6 +12,7 @@ import {
   type JavaArray,
   type JavaObject,
   isJavaArray,
+  libraryClass,
   javaValueToString,
   javaString,
   javaNull,
@@ -125,18 +126,21 @@ export function serializeObject(id: string, entry: JavaObject, heap: Heap): Heap
   if (entry.lambda) return { id, objectType: 'function', label: entry.lambda.text, properties: fields() };
   // An enum constant is labeled with its name.
   if (entry.enumConstant) return { id, objectType: 'object', label: `${entry.enumConstant.enumName}.${entry.enumConstant.name}`, properties: fields() };
-  if (!entry.builtin) return { id, objectType: 'object', label: cls, properties: fields() };
+  if (!entry.builtin && !entry.base) return { id, objectType: 'object', label: cls, properties: fields() };
+  const kind = libraryClass(entry);
+  // A program's class that extends a collection (#118): its contents, then the fields its own classes declare, as `.name`.
+  const own = entry.base ? fields().filter(p => !p.key.startsWith('__')).map(p => ({ ...p, key: `.${p.key}` })) : [];
   // One drawn in part is labeled with its size.
   const sized = (size: number, max: number) => (size > max ? `${cls}, size ${size}` : cls);
   const map = mapContents(entry, heap);
   if (map) {
-    return { id, objectType: 'map', label: sized(map.keys.length, MAX_ENTRIES), properties: mapEntries(map.keys, map.values, heap) };
+    return { id, objectType: 'map', label: sized(map.keys.length, MAX_ENTRIES), properties: [...mapEntries(map.keys, map.values, heap), ...own] };
   }
   const elements = collectionElements(entry, heap);
   if (elements) {
     return {
-      id, objectType: SET_LIKE.has(cls) || cls === 'KeySet' || cls === 'EntrySet' ? 'set' : 'list', label: sized(elements.length, MAX_ELEMENTS),
-      properties: firstElements(elements, heap),
+      id, objectType: SET_LIKE.has(kind) || kind === 'KeySet' || kind === 'EntrySet' ? 'set' : 'list', label: sized(elements.length, MAX_ELEMENTS),
+      properties: [...firstElements(elements, heap), ...own],
     };
   }
   if (cls === 'StringBuilder' || cls === 'StringBuffer') {
@@ -375,7 +379,7 @@ export class HeapDrawing {
   /** Does the object show the values it showed (compared without copying them)? */
   private unchanged(cached: { size: number; shows: JavaValue[] }, entry: JavaHeapEntry): boolean {
     const { size, shows } = cached;
-    if (!isJavaArray(entry) && !entry.builtin && !entry.throwable) {
+    if (!isJavaArray(entry) && !entry.builtin && !entry.base && !entry.throwable) {
       if (entry.fields.size !== size) return false;
       let i = 0;
       for (const value of entry.fields.values()) if (value !== shows[i++]) return false;
@@ -393,7 +397,7 @@ export class HeapDrawing {
   /** The values an object's drawing depends on alone, the first `max` of each list (live lists: copied when kept), or undefined to draw it every time. */
   private shown(entry: JavaHeapEntry): { lists: readonly (readonly JavaValue[])[]; max: number } | undefined {
     if (isJavaArray(entry)) return { lists: [entry.elements], max: MAX_ELEMENTS };
-    if (entry.throwable) return undefined;
+    if (entry.throwable || entry.base) return undefined;
     if (!entry.builtin) return { lists: [Array.from(entry.fields.values())], max: Infinity };
     const map = mapContents(entry, this.heap);
     if (map) return { lists: [map.keys, map.values], max: MAX_ENTRIES };

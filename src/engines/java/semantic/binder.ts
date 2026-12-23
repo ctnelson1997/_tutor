@@ -38,6 +38,7 @@ import {
   modifierProblem, annotationProblems, annotationNamed, sealedProblems, recordMemberProblems,
   type AnnotationTarget, type Place, type Problem,
 } from './declarationChecks';
+import { LIST_LIKE, SET_LIKE, MAP_LIKE } from '../stdlib/util';
 import { integerLiteralValue, floatingLiteralValue, stringLiteralValue, charLiteralValue, textBlockValue } from '../literals';
 import { binaryOperation, unaryOperation, castPrimitive, doubleToString, floatToString } from '../numeric';
 import type { JavaPrimitive, JavaPrimitiveType } from '../types';
@@ -273,8 +274,7 @@ class Declarer {
           } else if (!this.isLibrary && sup.symbol.isFinal) {
             this.error(`cannot inherit from final ${name}`, decl.superclass.range);
             sym.superclass = classType(object);
-          } else if (!this.isLibrary && sup.symbol.isLibrary && !isThrowableClass(sup.symbol) && sup.symbol !== object) {
-            // A program's class may extend its own classes, Object and the exceptions; the stdlib's objects can't be extended.
+          } else if (!this.isLibrary && !isExtensible(sup.symbol)) {
             this.unsupported(`Inheritance (class ${decl.name} extends ${name})`, decl.superclass.range, true);
             sym.superclass = classType(object);
           } else {
@@ -1489,7 +1489,10 @@ class Binder {
       return m.params.map(p => substitute(p.type, map));
     };
     const sameParams = (a: JType[], b: JType[]) => a.length === b.length && a.every((t, i) => sameType(erasure(t), erasure(b[i])));
+    // A library class it extends has what that class's interfaces declare (#118), which the stubs leave in them.
+    const concrete = supertypes.find(c => c.isLibrary && !c.isInterface && !c.isAbstract && c !== this.b.object);
     for (const owner of supertypes) {
+      if (concrete && isSubclassSym(concrete, owner)) continue;
       for (const list of owner.methods.values()) {
         for (const m of list) {
           if (!m.isAbstract || m.isStatic) continue;
@@ -2627,7 +2630,8 @@ class Binder {
       }
       const chosen = this.chooseMethod(candidates, args, this.selectRange(e.nameRange), e.name, self.type, expected, { ...options, viaSuper: true });
       if (!chosen) return this.errorExpr(range);
-      if (chosen.method.isAbstract) {
+      const superclass = (self.type as ClassT).symbol;
+      if (chosen.method.isAbstract && !(superclass.isLibrary && !superclass.isAbstract && !superclass.isInterface)) {
         this.error(`abstract method ${signatureText(chosen.method)} in ${chosen.method.owner.name} cannot be accessed directly`, this.selectRange(e.nameRange));
         return this.errorExpr(range);
       }
@@ -3903,7 +3907,7 @@ class Binder {
       this.error(`cannot inherit from final ${baseSym.name}`, e.type.range);
       return this.errorExpr(range);
     }
-    if (baseSym.isLibrary && !baseSym.isInterface && baseSym !== this.b.object && !isThrowableClass(baseSym)) {
+    if (!baseSym.isInterface && !isExtensible(baseSym)) {
       return this.unsupportedExpr(`Anonymous subclasses of library classes (${baseSym.name})`, range);
     }
     const args = e.args.map(a => this.argExpr(a));
@@ -4809,8 +4813,9 @@ function methodsNamed(cls: ClassSymbol, name: string, extra?: ClassSymbol): Meth
   visit(cls);
   if (extra) visit(extra);
   if (cls.isInterface) {
+    // An interface has Object's public methods (JLS §9.2), so no clone().
     const object = cachedLibrary?.byName('Object');
-    if (object) visit(object);
+    if (object) out.push(...(object.methods.get(name) ?? []).filter(m => !m.modifiers.has('protected')));
   }
   return out;
 }
@@ -4850,6 +4855,14 @@ function isStatementExpression(e: A.Expr): boolean {
 
 function isLValue(e: B.BExpr): e is B.BLValue {
   return e.kind === 'Local' || e.kind === 'StaticField' || e.kind === 'Field' || e.kind === 'ArrayElement';
+}
+
+/** The library classes a program's class may extend besides Object and the exceptions (#118): the collections, whose contents its objects then have too, and Number. */
+const EXTENSIBLE = new Set([...LIST_LIKE, ...SET_LIKE, ...MAP_LIKE, 'Random', 'Number']);
+
+/** May a program's class extend this one? Its own classes, and the library's that the stdlib can work on when extended. */
+function isExtensible(sym: ClassSymbol): boolean {
+  return !sym.isLibrary || sym.name === 'Object' || isThrowableClass(sym) || EXTENSIBLE.has(sym.name);
 }
 
 /** The names of the variables a pattern declares. */

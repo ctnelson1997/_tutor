@@ -341,10 +341,10 @@ ${['Object', 'char[]', ...PRIMS].map(t => `  public static String valueOf(${t} x
 ${stringBuilder('StringBuilder')}
 ${stringBuilder('StringBuffer')}
 public abstract class Number {
-  public int intValue();
-  public long longValue();
-  public double doubleValue();
-  public float floatValue();
+  public abstract int intValue();
+  public abstract long longValue();
+  public abstract double doubleValue();
+  public abstract float floatValue();
   public short shortValue();
   public byte byteValue();
 }
@@ -547,6 +547,7 @@ ${elementsOf('List')}
   static <E> List<E> copyOf(Collection<? extends E> c);
 }
 public class ArrayList<E> implements List<E> {
+  public Object clone();
   private int size;
   public ArrayList() {}
   public ArrayList(int capacity) {}
@@ -555,6 +556,7 @@ public class ArrayList<E> implements List<E> {
   public void trimToSize();
 }
 public class Vector<E> implements List<E> {
+  public Object clone();
   public Vector() {}
   public Vector(int capacity) {}
   public Vector(Collection<? extends E> c) {}
@@ -607,12 +609,14 @@ public interface Deque<E> extends Queue<E> {
   default Deque<E> reversed() {}
 }
 public class LinkedList<E> implements List<E>, Deque<E> {
+  public Object clone();
   int size;
   public LinkedList() {}
   public LinkedList(Collection<? extends E> c) {}
   public LinkedList<E> reversed();
 }
 public class ArrayDeque<E> implements Deque<E> {
+  public ArrayDeque<E> clone();
   public ArrayDeque() {}
   public ArrayDeque(int capacity) {}
   public ArrayDeque(Collection<? extends E> c) {}
@@ -661,6 +665,7 @@ public interface NavigableSet<E> extends SortedSet<E> {
   default NavigableSet<E> reversed() {}
 }
 public class HashSet<E> implements Set<E> {
+  public Object clone();
   public HashSet() {}
   public HashSet(int capacity) {}
   public HashSet(int capacity, float loadFactor) {}
@@ -680,6 +685,7 @@ public class LinkedHashSet<E> extends HashSet<E> {
   public LinkedHashSet<E> reversed();
 }
 public class TreeSet<E> implements NavigableSet<E> {
+  public Object clone();
   public TreeSet() {}
   public TreeSet(Comparator<? super E> c) {}
   public TreeSet(Collection<? extends E> c) {}
@@ -758,6 +764,7 @@ public interface NavigableMap<K, V> extends SortedMap<K, V> {
   default NavigableMap<K, V> reversed() {}
 }
 public class HashMap<K, V> implements Map<K, V> {
+  public Object clone();
   int size;
   public HashMap() {}
   public HashMap(int capacity) {}
@@ -777,8 +784,10 @@ public class LinkedHashMap<K, V> extends HashMap<K, V> {
   public V putFirst(K key, V value);
   public V putLast(K key, V value);
   public LinkedHashMap<K, V> reversed();
+  protected boolean removeEldestEntry(Map.Entry<K, V> eldest);
 }
 public class TreeMap<K, V> implements NavigableMap<K, V> {
+  public Object clone();
   private int size;
   public TreeMap() {}
   public TreeMap(Comparator<? super K> c) {}

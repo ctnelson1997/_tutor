@@ -252,6 +252,43 @@ describe('drawing collections', () => {
   });
 });
 
+describe('a class that extends a collection (#118)', () => {
+  it('is drawn with its contents, then the fields its own classes declare', () => {
+    const { last } = runClean(program(`Cache<String, Integer> c = new Cache<>(2);
+    c.put("a", 1); c.put("b", 2); c.get("a"); c.put("c", 3);
+    Team t = new Team(); t.add("Mia");
+    List<Integer> anonymous = new ArrayList<>() {{ add(4); }};
+    Tags tags = new Tags(); tags.add(9); tags.add(3);
+    System.out.println(c);`, `  static class Cache<K, V> extends LinkedHashMap<K, V> {
+    final int max;
+    Cache(int max) { super(16, 0.75f, true); this.max = max; }
+    @Override protected boolean removeEldestEntry(Map.Entry<K, V> e) { return size() > max; }
+  }
+  static class Team extends ArrayList<String> { String title = "T"; Team other; }
+  static class Tags extends TreeSet<Integer> { int k = 1; }`));
+    expect(last.stdout).toEqual(['{a=1, c=3}']);
+    expect(drawn(last, 'c')).toBe('Cache map ["a"=1, "c"=3, .max=2]');
+    expect(drawn(last, 't')).toBe('Team list [Mia, T, null]');
+    expect(target(last, variable(last, 't'))!.properties.map(p => p.key)).toEqual(['0', '.title', '.other']);
+    expect(drawn(last, 'anonymous')).toBe('Main$1 list [4]');
+    expect(drawn(last, 'tags')).toBe('Tags set [3, 9, 1]');
+  });
+
+  it("shows the frame of removeEldestEntry with the map's eldest entry, and of an override the library calls", () => {
+    const { snapshots } = runClean(program(`Loud s = new Loud(); s.addAll(List.of("x"));
+    new LinkedHashMap<String, Integer>() { protected boolean removeEldestEntry(Map.Entry<String, Integer> eldest) { return false; } }.put("k", 1);`, `  static class Loud extends HashSet<String> {
+    @Override public boolean add(String s) {
+      return super.add(s);
+    }
+  }`));
+    const frames = new Set(snapshots.map(s => s.callStack.map(f => f.name).join(' > ')));
+    expect([...frames]).toEqual(['main', 'main > add', 'main > removeEldestEntry']);
+    const step = snapshots.find(s => s.callStack.at(-1)!.name === 'removeEldestEntry')!;
+    const eldest = target(step, step.callStack.at(-1)!.variables[0].value)!;
+    expect(eldest.properties.map(p => p.key)).toEqual(['key', 'value']);
+  });
+});
+
 describe("a map's keys (#113)", () => {
   const pointMap = program(`Map<Point, String> names = new HashMap<>();
     names.put(new Point(3, 4), "home");`, '  static class Point { int x, y; Point(int x, int y) { this.x = x; this.y = y; } }');

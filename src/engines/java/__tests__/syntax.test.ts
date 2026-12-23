@@ -44,8 +44,8 @@ describe('unsupported constructs stop the program with a clear message', () => {
   it.each([
     ['a lambda passed to a library method JavaTutor lacks', program('java.util.List<String> l = new java.util.ArrayList<>();\n    l.stream().mapMulti((s, sink) -> {});'), "Line 4: Stream.mapMulti() isn't supported in JavaTutor yet"],
     ['a lambda for a class JavaTutor lacks', program('java.util.concurrent.Callable<Integer> c = () -> 5;'), "Line 3: Lambda expressions for a class JavaTutor lacks aren't supported in JavaTutor yet"],
-    ['an anonymous subclass of a collection class', program('Object o = new java.util.ArrayList<String>() { };'), "Line 3: Anonymous subclasses of library classes (ArrayList) aren't supported in JavaTutor yet"],
-    ['extending a collection class', program('', '  static class Names extends java.util.ArrayList<String> {}'), "Line 5: Inheritance (class Names extends ArrayList) isn't supported in JavaTutor yet"],
+    ['an anonymous subclass of a library class that isn\'t a collection', program('Object o = new java.util.StringTokenizer("a b") { };'), "Line 3: Anonymous subclasses of library classes (StringTokenizer) aren't supported in JavaTutor yet"],
+    ['extending a library class that isn\'t a collection', program('', '  static class Words extends java.util.StringTokenizer { Words() { super("a b"); } }'), "Line 5: Inheritance (class Words extends StringTokenizer) isn't supported in JavaTutor yet"],
     ['extending a library class', program('', '  static class Worker extends Thread {}'), "Line 5: Inheritance (class Worker extends Thread) isn't supported in JavaTutor yet"],
     ['an annotation type', program('') + '\n@interface Tag {}', "Line 7: Annotation types (@interface) aren't supported in JavaTutor yet"],
     ['a library class JavaTutor lacks', program('Thread t = new Thread();'), "Line 3: The Thread class isn't supported in JavaTutor yet"],

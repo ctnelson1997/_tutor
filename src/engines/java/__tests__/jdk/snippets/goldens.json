@@ -2915,6 +2915,30 @@
   },
   "System.out.println(new C().hi()); ## ## interface A { default String hi() { return \"A\"; } } class C implements A { static String x() { return A.super.hi(); } }": {
    "javac": "Main.java:5: error: not an enclosing class: A\ninterface A { default String hi() { return \"A\"; } } class C implements A { static String x() { return A.super.hi(); } }\n                                                                                                       ^\n1 error"
+  },
+  "P p = new P(); p.add(1); ## static class P extends ArrayList<String> { }": {
+   "javac": "Main.java:9: error: incompatible types: int cannot be converted to String\n    P p = new P(); p.add(1);\n                         ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "P p = new P(); ## static class P extends ArrayList<String> { P() { super(\"x\"); } }": {
+   "javac": "Main.java:7: error: no suitable constructor found for ArrayList(String)\n  static class P extends ArrayList<String> { P() { super(\"x\"); } }\n                                                   ^\n    constructor ArrayList.ArrayList(int) is not applicable\n      (argument mismatch; String cannot be converted to int)\n    constructor ArrayList.ArrayList(Collection<? extends String>) is not applicable\n      (argument mismatch; String cannot be converted to Collection<? extends String>)\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "P p = new P(); ## static class P extends String { }": {
+   "javac": "Main.java:7: error: cannot inherit from final String\n  static class P extends String { }\n                         ^\n1 error"
+  },
+  "P p = new P(); ## static class P extends List<String> { }": {
+   "javac": "Main.java:7: error: no interface expected here\n  static class P extends List<String> { }\n                         ^\n1 error"
+  },
+  "P p = new P(); ## static class P implements ArrayList<String> { }": {
+   "javac": "Main.java:7: error: interface expected here\n  static class P implements ArrayList<String> { }\n                            ^\n1 error"
+  },
+  "P p = new P(); p.put(1, 2); ## static class P extends HashMap<String, Integer> { @Override boolean removeEldestEntry(Map.Entry<String, Integer> e) { return true; } }": {
+   "javac": "Main.java:7: error: method does not override or implement a method from a supertype\n  static class P extends HashMap<String, Integer> { @Override boolean removeEldestEntry(Map.Entry<String, Integer> e) { return true; } }\n                                                    ^\nMain.java:9: error: incompatible types: int cannot be converted to String\n    P p = new P(); p.put(1, 2);\n                         ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n2 errors"
+  },
+  "List<Integer> a = new ArrayList<>(List.of(1, 2)); Object b = a.clone();": {
+   "javac": "Main.java:9: error: cannot find symbol\n    List<Integer> a = new ArrayList<>(List.of(1, 2)); Object b = a.clone();\n                                                                  ^\n  symbol:   method clone()\n  location: variable a of type List<Integer>\n1 error"
+  },
+  "Object o = new PriorityQueue<>(List.of(1)).clone();": {
+   "javac": "Main.java:9: error: clone() has protected access in Object\n    Object o = new PriorityQueue<>(List.of(1)).clone();\n                                              ^\n1 error"
   }
  },
  "programs": {
@@ -4639,6 +4663,120 @@
   },
   "enum E implements A { X, Y { public String hi() { return \"Y\" + super.hi(); } }; public String hi() { return A.super.hi() + name(); } } System.out.println(E.X.hi() + E.Y.hi()); ## ## interface A { default String hi() { return \"A\"; } }": {
    "stdout": "AXYAY"
+  },
+  "LRU<String, Integer> c = new LRU<>(2); c.put(\"a\", 1); c.put(\"b\", 2); c.get(\"a\"); c.put(\"c\", 3); System.out.println(c + \" \" + c.size() + c.containsKey(\"b\")); ## static class LRU<K, V> extends LinkedHashMap<K, V> { private final int max; LRU(int max) { super(16, 0.75f, true); this.max = max; } @Override protected boolean removeEldestEntry(Map.Entry<K, V> e) { return size() > max; } }": {
+   "stdout": "{a=1, c=3} 2false"
+  },
+  "Map<Integer, String> m = new LinkedHashMap<>(16, 0.75f, true) { @Override protected boolean removeEldestEntry(Map.Entry<Integer, String> e) { System.out.println(\"eldest \" + e); return size() > 2; } }; for (int i = 0; i < 4; i++) { m.put(i, \"v\" + i); m.get(0); } System.out.println(m);": {
+   "stdout": "eldest 0=v0\neldest 0=v0\neldest 1=v1\neldest 2=v2\n{3=v3, 0=v0}"
+  },
+  "Counting<String> s = new Counting<>(); s.addAll(List.of(\"a\", \"b\", \"c\")); System.out.println(s.count + \" \" + s.size()); s.add(\"a\"); System.out.println(s.count + \"\" + s); ## static class Counting<E> extends HashSet<E> { int count = 0; @Override public boolean add(E e) { count++; return super.add(e); } @Override public boolean addAll(Collection<? extends E> c) { count += c.size(); return super.addAll(c); } }": {
+   "stdout": "6 3\n7[a, b, c]"
+  },
+  "Counting<String> s = new Counting<>(); s.addAll(List.of(\"a\", \"b\", \"c\")); System.out.println(s.count + \" \" + s.size()); s.add(\"a\"); System.out.println(s.count + \"\" + s); ## static class Counting<E> extends ArrayList<E> { int count = 0; @Override public boolean add(E e) { count++; return super.add(e); } @Override public boolean addAll(Collection<? extends E> c) { count += c.size(); return super.addAll(c); } }": {
+   "stdout": "3 3\n4[a, b, c, a]"
+  },
+  "List<String> l = new ArrayList<>() {{ add(\"x\"); add(\"y\"); }}; System.out.println(l + \" \" + l.getClass().getName() + \" \" + (l instanceof ArrayList) + l.equals(List.of(\"x\", \"y\")) + (l.hashCode() == List.of(\"x\", \"y\").hashCode()));": {
+   "stdout": "[x, y] Main$1 truetruetrue"
+  },
+  "Map<String, Integer> l = new HashMap<>() {{ put(\"x\", 1); put(\"y\", 2); }}; System.out.println(l + \"\" + l.get(\"y\") + l.keySet() + l.entrySet() + l.values());": {
+   "stdout": "{x=1, y=2}2[x, y][x=1, y=2][1, 2]"
+  },
+  "Names n = new Names(); n.add(\"Bo\"); n.add(\"Al\"); Collections.sort(n); System.out.println(n + n.first() + n.getClass().getSimpleName()); for (String s : n) System.out.print(s + \";\"); System.out.println(n.stream().map(String::length).toList()); ## static class Names extends ArrayList<String> { String first() { return get(0) + size() + isEmpty() + this.contains(\"Al\"); } }": {
+   "stdout": "[Al, Bo]Al2falsetrueNames\nAl;Bo;[2, 2]"
+  },
+  "Names n = new Names(List.of(\"q\", \"r\")); System.out.println(n + \" \" + n.size() + new ArrayList<>(n) + n.clone() + n.subList(0, 1) + String.join(\"-\", n)); ## static class Names extends ArrayList<String> { Names(Collection<String> c) { super(c); } }": {
+   "stdout": "[q, r] 2[q, r][q, r][q]q-r"
+  },
+  "Upper u = new Upper(); u.add(\"a\"); u.addAll(List.of(\"b\", \"c\")); u.add(0, \"z\"); u.set(1, \"k\"); System.out.println(u); ## static class Upper extends ArrayList<String> { @Override public boolean add(String s) { return super.add(s.toUpperCase()); } }": {
+   "stdout": "[z, k, b, c]"
+  },
+  "Upper u = new Upper(); u.push(\"a\"); u.push(\"b\"); System.out.println(u.pop() + u.peek() + u + u.empty() + u.search(\"A\")); ## static class Upper extends Stack<String> { @Override public String push(String s) { System.out.println(\"push \" + s); return super.push(s.toUpperCase()); } @Override public String pop() { System.out.println(\"pop\"); return super.pop(); } @Override public String peek() { System.out.println(\"peek\"); return super.peek(); } }": {
+   "stdout": "push a\npush b\npop\npeek\npeek\nBA[A]false1"
+  },
+  "MaxStack s = new MaxStack(); for (int x : new int[]{3, 1, 5, 2}) s.push(x); System.out.println(s.max() + \" \" + s); s.pop(); s.pop(); System.out.println(s.max() + \" \" + s); ## static class MaxStack extends Stack<Integer> { private Stack<Integer> maxes = new Stack<>(); @Override public Integer push(Integer x) { if (maxes.isEmpty() || x >= maxes.peek()) maxes.push(x); return super.push(x); } @Override public Integer pop() { Integer x = super.pop(); if (x.equals(maxes.peek())) maxes.pop(); return x; } int max() { return maxes.peek(); } }": {
+   "stdout": "5 [3, 1, 5, 2]\n3 [3, 1]"
+  },
+  "Q q = new Q(); q.add(3); q.offer(1); q.addAll(List.of(2)); System.out.println(q + \"\" + q.poll() + q.remove() + q.size()); ## static class Q extends PriorityQueue<Integer> { Q() { super(Comparator.reverseOrder()); } @Override public boolean offer(Integer x) { System.out.println(\"offer \" + x); return super.offer(x); } @Override public Integer poll() { System.out.println(\"poll\"); return super.poll(); } }": {
+   "stdout": "offer 3\noffer 1\noffer 2\npoll\npoll\n[3, 1, 2]321"
+  },
+  "T t = new T(); t.addAll(List.of(\"b\", \"a\")); System.out.println(t + t.first() + t.headSet(\"b\") + t.contains(\"a\")); ## static class T extends TreeSet<String> { @Override public boolean add(String s) { System.out.println(\"add \" + s); return super.add(s); } }": {
+   "stdout": "add b\nadd a\n[a, b]a[a]true"
+  },
+  "D t = new D(); t.add(\"b\"); t.push(\"a\"); t.offer(\"c\"); t.addAll(List.of(\"d\")); System.out.println(t + t.pop() + t.poll() + t.peek()); ## static class D extends ArrayDeque<String> { @Override public void addLast(String s) { System.out.println(\"last \" + s); super.addLast(s); } @Override public void addFirst(String s) { System.out.println(\"first \" + s); super.addFirst(s); } @Override public String pollFirst() { System.out.println(\"pollFirst\"); return super.pollFirst(); } }": {
+   "stdout": "last b\nfirst a\nlast c\nlast d\npollFirst\npollFirst\n[a, b, c, d]abc"
+  },
+  "L t = new L(List.of(\"p\")); t.add(\"b\"); t.push(\"a\"); t.offer(\"c\"); t.addAll(List.of(\"d\")); System.out.println(t + t.pop() + t.poll() + t.peek() + t.remove(0) + t.indexOf(\"c\")); ## static class L extends LinkedList<String> { L(Collection<String> c) { super(c); } @Override public boolean add(String s) { System.out.println(\"add \" + s); return super.add(s); } @Override public void addFirst(String s) { System.out.println(\"first \" + s); super.addFirst(s); } }": {
+   "stdout": "add b\nfirst a\nadd c\n[a, p, b, c, d]apbb0"
+  },
+  "S s = new S(List.of(\"p\", \"q\")); System.out.println(s.size() + \" \" + s.n + s.containsAll(List.of(\"p\"))); ## static class S extends HashSet<String> { int n; S(Collection<String> c) { super(c); } @Override public boolean add(String x) { n++; System.out.println(\"add \" + x + n); return super.add(x); } @Override public boolean contains(Object o) { System.out.println(\"contains \" + o); return super.contains(o); } }": {
+   "stdout": "add p1\nadd q2\ncontains p\n2 2true"
+  },
+  "D m = new D(); m.put(\"b\", 1); m.putAll(Map.of(\"a\", 2)); m.merge(\"b\", 5, Integer::sum); System.out.println(m + \" \" + m.get(\"zz\") + m.getOrDefault(\"zz\", 9)); ## static class D extends TreeMap<String, Integer> { @Override public Integer put(String k, Integer v) { System.out.println(\"put \" + k + v); return super.put(k, v); } @Override public Integer get(Object k) { return containsKey(k) ? super.get(k) : -1; } }": {
+   "stdout": "put b1\nput a2\n{a=2, b=6} -1-1"
+  },
+  "D m = new D(); m.put(\"b\", 1); m.putAll(Map.of(\"a\", 2)); m.merge(\"b\", 5, Integer::sum); m.computeIfAbsent(\"q\", k -> 4); System.out.println(m + \" \" + m.get(\"zz\") + m.getOrDefault(\"zz\", 9)); ## static class D extends HashMap<String, Integer> { @Override public Integer put(String k, Integer v) { System.out.println(\"put \" + k + v); return super.put(k, v); } @Override public Integer get(Object k) { return containsKey(k) ? super.get(k) : -1; } }": {
+   "stdout": "put b1\n{q=4, a=2, b=6} -19"
+  },
+  "P p = new P(); p.add(1); System.out.println(p + \" \" + p.equals(List.of(1)) + p.hashCode() + \" \" + List.of(1).equals(p)); ## static class P extends ArrayList<Integer> { @Override public String toString() { return \"P\" + super.toString(); } @Override public boolean equals(Object o) { return super.equals(o) && o != null; } @Override public int hashCode() { return super.hashCode() + 1; } }": {
+   "stdout": "P[1] true33 true"
+  },
+  "P p = new P(); p.add(p); p.add(null); System.out.println(p); ## static class P extends ArrayList<Object> { }": {
+   "stdout": "[(this Collection), null]"
+  },
+  "P p = new P(); p.add(3); p.add(4); for (int x : p) System.out.print(x + \" \"); System.out.println(p + \" \" + p.stream().count()); ## static class P extends ArrayList<Integer> { @Override public Iterator<Integer> iterator() { return List.of(7, 8, 9).iterator(); } }": {
+   "stdout": "7 8 9 [7, 8, 9] 2"
+  },
+  "F f = new F(3, 4); System.out.println(f.intValue() + \" \" + f.doubleValue() + \" \" + f.byteValue() + f + \" \" + (f instanceof Number)); Number n = f; System.out.println(n.longValue()); ## static class F extends Number implements Comparable<F> { int a, b; F(int a, int b) { this.a = a; this.b = b; } public int intValue() { return a / b; } public long longValue() { return a / b; } public float floatValue() { return (float) a / b; } public double doubleValue() { return (double) a / b; } public int compareTo(F o) { return a * o.b - b * o.a; } public String toString() { return a + \"/\" + b; } }": {
+   "stdout": "0 0.75 03/4 true\n0"
+  },
+  "R r = new R(); System.out.println(r.nextInt(10) + \" \" + r.nextInt(10) + \" \" + r.nextBoolean()); ## static class R extends Random { R() { super(42); } @Override public int nextInt(int n) { return n - 1; } }": {
+   "stdout": "9 9 true"
+  },
+  "P p = new P(); try { p.get(3); } catch (IndexOutOfBoundsException e) { System.out.println(e.getMessage()); } p.add(\"a\"); try { for (String s : p) p.add(\"b\"); } catch (ConcurrentModificationException e) { System.out.println(e); } Iterator<String> it = p.iterator(); it.next(); it.remove(); System.out.println(p); ## static class P extends ArrayList<String> { }": {
+   "stdout": "Index 3 out of bounds for length 0\njava.util.ConcurrentModificationException\n[b]"
+  },
+  "A a = new A(); a.add(\"x\"); B b = new B(); b.add(\"y\"); b.hi(); System.out.println(a + \"\" + b + (b instanceof A) + b.k + a.equals(b)); ## static class A extends ArrayList<String> { int k = 3; void hi() { System.out.println(\"hi \" + this + super.size()); } } static class B extends A { B() { add(\"in B\"); } }": {
+   "stdout": "hi [in B, y]2\n[x][in B, y]true3false"
+  },
+  "P p = new P(); System.out.println(p.eldest()); ## static class P extends LinkedHashMap<String, Integer> { String eldest() { return isEmpty() ? \"none\" : keySet().iterator().next(); } }": {
+   "stdout": "none"
+  },
+  "C c = new C(); System.out.println(c + \" \" + c.inc() + \" \" + c); ## static class C { int n; int inc() { return ++n; } public String toString() { return \"n\" + n; } }": {
+   "stdout": "n0 1 n1"
+  },
+  "C c = new C(); String s = c + \" \" + c.inc() + \" \" + c; System.out.println(s); ## static class C { int n; C inc() { n++; return this; } public String toString() { System.out.println(\"ts\" + n); return \"n\" + n; } }": {
+   "stdout": "ts0\nts1\nts1\nn0 n1 n1"
+  },
+  "List<Integer> c = new ArrayList<>(List.of(1, 2)); System.out.println(c + \" \" + c.remove(0) + \" \" + c);": {
+   "stdout": "[1, 2] 1 [2]"
+  },
+  "StringBuilder c = new StringBuilder(\"ab\"); System.out.println(c + \" \" + c.append(\"c\") + \" \" + c);": {
+   "stdout": "ab abc abc"
+  },
+  "C c = new C(); String s = \"x\"; s += c + \"\" + c.inc(); System.out.println(s); s += c; s += c.inc(); System.out.println(s); ## static class C { int n; int inc() { return ++n; } public String toString() { return \"n\" + n; } }": {
+   "stdout": "xn01\nxn01n12"
+  },
+  "Object[] c = {new C()}; System.out.println(\"\" + c[0] + ((C) c[0]).inc() + c[0]); ## static class C { int n; int inc() { return ++n; } public String toString() { return \"n\" + n; } }": {
+   "stdout": "n01n1"
+  },
+  "int i = 1; System.out.println(i + \" \" + i++ + \" \" + i + ++i);": {
+   "stdout": "1 1 23"
+  },
+  "ArrayList<Integer> a = new ArrayList<>(List.of(1, 2)); Object b = a.clone(); a.add(3); System.out.println(b + \"\" + a + b.getClass().getSimpleName() + (b instanceof ArrayList)); LinkedList<String> l = new LinkedList<>(List.of(\"p\")); System.out.println(((LinkedList<String>) l.clone()).peek());": {
+   "stdout": "[1, 2][1, 2, 3]ArrayListtrue\np"
+  },
+  "HashMap<String, Integer> m = new HashMap<>(Map.of(\"a\", 1)); HashMap<String, Integer> k = (HashMap<String, Integer>) m.clone(); k.put(\"b\", 2); System.out.println(m + \"\" + k); TreeMap<String, Integer> t = new TreeMap<>(Comparator.reverseOrder()); t.put(\"a\", 1); t.put(\"b\", 2); System.out.println(((TreeMap<String, Integer>) t.clone()).firstKey());": {
+   "stdout": "{a=1}{a=1, b=2}\nb"
+  },
+  "HashSet<Integer> h = new HashSet<>(); for (int i = 0; i < 12; i++) h.add(i * 16 + i); System.out.println(h + \"\" + h.clone()); TreeSet<Integer> ts = new TreeSet<>(List.of(3, 1)); System.out.println(ts.clone()); ArrayDeque<Integer> d = new ArrayDeque<>(List.of(1, 2)); System.out.println(d.clone().pop() + \"\" + d);": {
+   "stdout": "[0, 17, 34, 51, 68, 85, 102, 119, 136, 153, 170, 187][0, 17, 34, 51, 68, 85, 102, 119, 136, 153, 170, 187]\n[1, 3]\n1[1, 2]"
+  },
+  "LinkedHashMap<String, Integer> m = new LinkedHashMap<>(16, .75f, true); m.put(\"a\", 1); m.put(\"b\", 2); LinkedHashMap<String, Integer> c = (LinkedHashMap<String, Integer>) m.clone(); c.get(\"a\"); System.out.println(c + \"\" + m); Vector<Integer> v = new Vector<>(List.of(1)); Stack<Integer> s = new Stack<>(); s.push(4); System.out.println(v.clone() + \"\" + s.clone() + ((Stack<Integer>) s.clone()).pop());": {
+   "stdout": "{b=2, a=1}{a=1, b=2}\n[1][4]4"
+  },
+  "int[] a = {1, 2}; int[] b = a.clone(); b[0] = 5; System.out.println(a[0] + b[0]);": {
+   "stdout": "6"
   }
  }
 }

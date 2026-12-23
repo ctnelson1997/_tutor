@@ -40,6 +40,7 @@ import {
   type LibraryState,
   type TreeView,
   isJavaArray,
+  libraryClass,
   collectionElements,
   mapContents,
   javaValueToNumber,
@@ -106,7 +107,7 @@ interface Coll {
 
 function collOf(value: JavaValue | undefined, ctx: StdlibContext): Coll | undefined {
   const obj = builtinObject(value, ctx);
-  return obj ? { ref: value as JavaObjectRef, obj, cls: obj.className, ctx } : undefined;
+  return obj ? { ref: value as JavaObjectRef, obj, cls: libraryClass(obj), ctx } : undefined;
 }
 
 /** A collection passed as an argument: null is a NullPointerException, as in Java. */
@@ -138,7 +139,7 @@ const modCountOf = (obj: JavaObject, ctx: StdlibContext) => rootOf(obj, ctx).sta
 /** Is this a TreeSet, or a TreeMap's keys, sorted by the elements' own order? What its stream knows of them (#115). */
 function inNaturalOrder(c: Coll): boolean {
   const tree = c.cls === 'KeySet' ? rootOf(c.obj, c.ctx) : c.obj;
-  return ['TreeSet', 'TreeMap'].includes(tree.className) && !tree.fields.has('__cmp__') && !tree.fields.has('__reversed__');
+  return ['TreeSet', 'TreeMap'].includes(libraryClass(tree)) && !tree.fields.has('__cmp__') && !tree.fields.has('__reversed__');
 }
 
 /** The elements of a collection or view in iteration order: live, except a subList's (a copy). */
@@ -304,7 +305,8 @@ export function callInstanceMethod(
   ctx: StdlibContext,
 ): JavaValue | undefined {
   if (ref.kind !== 'objectRef') return undefined;
-  const cls = ref.className;
+  const self = builtinObject(ref, ctx);
+  const cls = self ? libraryClass(self) : ref.className;
   if (cls === 'Scanner') return scannerMethod(ref, method, args, ctx);
   if (cls === 'StringTokenizer') return tokenizerMethod(ref, method, args, ctx);
   if (cls === 'Random') return randomMethod(ref, method, args, ctx);
@@ -333,6 +335,7 @@ export function callInstanceMethod(
     if (state?.snapshotOf) throw new StdlibError(`Changing the result of ${state.snapshotOf} isn't supported in JavaTutor yet, since it is a copy here, not a view`);
   }
   if (c.obj.fields.has('__reversed__')) return reversedMethod(c, method, args);
+  if (method === 'clone' && args.length === 0 && CLONEABLE.has(cls) && c.obj.fields.size > 0 && !state?.restriction && !state?.view) return cloneOf(c);
   if (cls === 'MapEntry') return entryMethod(c, method, args);
   if (method === 'stream' && args.length === 0 && collectionElements(c.obj, ctx.heap)) return collectionStream(ref, ctx, inNaturalOrder(c));
   if (FUNCTIONAL_METHODS.has(method)) {
@@ -352,6 +355,27 @@ export function callInstanceMethod(
   if (SET_LIKE.has(cls)) return setMethod(c, method, args);
   if (MAP_LIKE.has(cls)) return mapMethod(c, method, args);
   return undefined;
+}
+
+/** The collection classes with a public clone(). */
+const CLONEABLE = new Set(['ArrayList', 'LinkedList', 'Vector', 'Stack', 'ArrayDeque', ...SET_LIKE, ...MAP_LIKE]);
+
+/** clone(): another collection of the class with the same elements (a shallow copy), order and comparator. */
+function cloneOf(c: Coll): JavaValue {
+  const { ctx } = c;
+  const map = mapContents(c.obj, ctx.heap);
+  const tree = isTree(c.cls);
+  if (!map && !SET_LIKE.has(c.cls)) return newBuiltin(c.cls, [c.ref], ctx)!;
+  const copy = collOf(newBuiltin(c.cls, tree ? [comparatorOf(c.ref, ctx) ?? javaNull()].filter(x => x.kind !== 'null') : [], ctx), ctx)!;
+  if (c.obj.state?.accessOrder) stateOf(copy.obj).accessOrder = true;
+  if (map) putAll(copy, map.keys.slice(), map.values.slice());
+  else {
+    const els = elements(c).slice();
+    // HashSet.clone() copies its map, whose table is sized as putMapEntries sizes it.
+    if (!tree) presize(tableOf(copy), [data(copy)], els.length, bucketOrdered(c.cls));
+    for (const e of els) setAdd(copy, e);
+  }
+  return copy.ref;
 }
 
 /** Methods of a library comparator such as Collections.reverseOrder(). */
@@ -441,7 +465,7 @@ const TESTS_FIRST = new Set(['ArrayList', 'Vector', 'Stack', 'ArrayDeque', 'Prio
  * leaves, and a change it makes is a ConcurrentModificationException.
  */
 function removeWhere(c: Coll, test: (e: JavaValue) => boolean): boolean {
-  if (!TESTS_FIRST.has(rootOf(c.obj, c.ctx).className)) {
+  if (!TESTS_FIRST.has(libraryClass(rootOf(c.obj, c.ctx)))) {
     const it = startIteration(c);
     let removed = false;
     while (hasNext(c, it)) {
@@ -1386,7 +1410,19 @@ function mapPut(c: Coll, key: JavaValue, value: JavaValue, compute = false): Jav
     hashInsert(tableOf(c), [ks, vs], [key, value], hash, bucketOrdered(c.cls), compute);
   }
   modified(c.obj);
+  if (c.cls === 'LinkedHashMap' && c.obj.base) dropEldest(c);
   return javaNull();
+}
+
+/** After a new key goes into a LinkedHashMap, its eldest one goes if removeEldestEntry() says so, which a program's class may override (#118: an LRU cache). */
+function dropEldest(c: Coll): void {
+  const ks = keysOf(c), eldest = ks[0];
+  const entry = newEntry(eldest, valuesOf(c)[0], c.ref, c.ctx);
+  const drop = c.ctx.invokeUserMethod(c.ref, 'removeEldestEntry', [entry]);
+  if (!drop || !javaValueToBoolean(drop)) return;
+  // By its key: the method may have changed the map itself.
+  const i = mapFind(c, eldest);
+  if (i >= 0) mapRemoveAt(c, i);
 }
 
 /** Before a hash map's compute, computeIfAbsent or merge looks for its key (#134); a TreeMap has no table. */
@@ -1690,7 +1726,7 @@ function unmodifiableMethod(c: Coll, method: string, args: JavaValue[]): JavaVal
  * ArrayList ends the loop without ConcurrentModificationException.
  */
 function iterationStyle(c: Coll): 'index' | 'lessThan' | 'linked' {
-  const root = rootOf(c.obj, c.ctx).className;
+  const root = libraryClass(rootOf(c.obj, c.ctx));
   if (SET_LIKE.has(root) || MAP_LIKE.has(root)) return 'linked';
   return root === 'LinkedList' || root === 'PriorityQueue' || root === 'ArrayDeque' ? 'lessThan' : 'index';
 }

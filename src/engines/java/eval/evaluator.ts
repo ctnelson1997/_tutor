@@ -40,6 +40,8 @@ import {
   isJavaArray,
   isJavaObject,
   isBuiltinObject,
+  isLibraryObject,
+  libraryClass,
   identityHash,
   arrayClassName,
   classCastMessage,
@@ -86,7 +88,15 @@ import {
   identityHashCode,
   hashCodeOf,
   formatHooks,
+  libraryHashCode,
   valuesEqual,
+  libraryEquals,
+  elementsOf,
+  selfCalling,
+  FILLED_BY,
+  LIST_LIKE,
+  SET_LIKE,
+  MAP_LIKE,
 } from '../stdlib';
 import { javaToRuntime, HeapDrawing } from './display';
 import { functionalMethod, isOptionalClass, optionalText } from '../stdlib/functional';
@@ -1370,7 +1380,7 @@ export class Evaluator {
       const elements = arr && isJavaArray(arr) ? arr.elements : [];
       let i = 0;
       next = () => immediately(i < elements.length ? elements[i++] : undefined);
-    } else if (iterable.kind === 'objectRef' && isBuiltinObject(this.heap.get(iterable.heapId))) {
+    } else if (iterable.kind === 'objectRef' && isLibraryObject(this.heap.get(iterable.heapId)) && !this.libraryOverride(iterable, 'iterator', 0)) {
       const iterator = this.stdlib(line, () => forEachIterator(iterable, this.ctx));
       if (!iterator) throw new InterpreterError('Enhanced for loop requires an array or collection', line);
       // Taking the next element changes nothing a step draws (#98): the loop's iterator isn't an object of the program's.
@@ -1886,9 +1896,10 @@ export class Evaluator {
         return javaBool(refEquals(l, r) !== e.negate);
       }
       case 'Concat': {
-        const l = this.isPure(e.left) ? this.pv(e.left) : yield* this.gv(e.left);
-        const r = this.isPure(e.right) ? this.pv(e.right) : yield* this.gv(e.right);
-        return javaString((yield* this.stringOf(l)) + (yield* this.stringOf(r)));
+        // The left operand is printed before the right one is evaluated (JDK 19 on): `queue + queue.poll()` shows the whole queue.
+        const l = yield* this.stringOf(this.isPure(e.left) ? this.pv(e.left) : yield* this.gv(e.left));
+        const r = yield* this.stringOf(this.isPure(e.right) ? this.pv(e.right) : yield* this.gv(e.right));
+        return javaString(l + r);
       }
       case 'Assign': {
         if (e.target.kind === 'StaticField') {
@@ -2622,6 +2633,9 @@ export class Evaluator {
     return this.findOverride(cls, method);
   }
 
+  /** libraryOverride's answers, by `Class.method/arity`. */
+  private readonly libraryOverrides = new Map<string, MethodSymbol | null>();
+
   /** The library method a library callback by this name calls (CALLBACKS), if it is one. */
   private callbackMethod(name: string, arity: number): MethodSymbol | undefined {
     const owner = CALLBACKS[name];
@@ -2677,17 +2691,117 @@ export class Evaluator {
 
   /** A library class's own implementation of an instance method on a program's object: Object's and Throwable's. */
   private objectMethod(target: JavaObjectRef, name: string, args: JavaValue[], line: number): JavaValue {
+    const obj = this.heap.get(target.heapId) as JavaObject;
+    if (obj.base !== undefined) {
+      // `super.add(x)` in a class that extends a collection (#118): the collection's own method.
+      if (name === 'equals') return javaBool(this.stdlib(line, () => libraryEquals(target, args[0], this.ctx), false));
+      if (name === 'hashCode') return javaInt(this.stdlib(line, () => libraryHashCode(target, this.ctx), false));
+      if (name !== 'toString') return this.instanceCall(target, name, args, line);
+    }
     switch (name) {
       case 'toString': return javaString(this.ownString(target));
       case 'equals': return javaBool(args[0]?.kind === 'objectRef' && args[0].heapId === target.heapId);
       case 'hashCode': return javaInt(identityHashCode(target.heapId));
       case 'clone': {
         if (!this.isSubclass(target.className, 'Cloneable')) throw new JavaRuntimeError('CloneNotSupportedException', this.binaryName(target.className), line);
-        const obj = this.heap.get(target.heapId) as JavaObject;
         return { kind: 'objectRef', heapId: this.allocObject(target.className, new Map(obj.fields)), className: target.className };
       }
     }
     return this.instanceCall(target, name, args, line);
+  }
+
+  // ── Classes that extend a library class (#118) ──
+
+  /**
+   * The program's override of a method of the library class an object's class
+   * extends, if any: by the library's signature, so `add(int, String)` isn't
+   * taken for one of `add(E)`. Of `remove(int)` and `remove(Object)`, the
+   * latter.
+   */
+  private libraryOverride(value: JavaValue, name: string, arity: number): MethodSymbol | undefined {
+    if (value.kind !== 'objectRef' || (this.heap.get(value.heapId) as JavaObject | undefined)?.base === undefined) return undefined;
+    const key = `${value.className}.${name}/${arity}`;
+    const known = this.libraryOverrides.get(key);
+    if (known !== undefined) return known ?? undefined;
+    const cls = this.byName.get(value.className)!;
+    let found: MethodSymbol | undefined;
+    const seen = new Set<ClassSymbol>();
+    const visit = (c: ClassSymbol | undefined): void => {
+      if (!c || found || seen.has(c)) return;
+      seen.add(c);
+      if (c.isLibrary) {
+        for (const m of c.methods.get(name) ?? []) {
+          if (m.isStatic || m.arity !== arity || (name === 'remove' && arity === 1 && m.params[0].type.tag === 'primitive')) continue;
+          found ??= this.findOverride(cls, m);
+        }
+      }
+      visit(c.superclass?.symbol);
+      c.interfaces.forEach(i => visit(i.symbol));
+    };
+    visit(cls);
+    this.libraryOverrides.set(key, found ?? null);
+    return found;
+  }
+
+  /** A library method that calls others of the object's own (selfCalls.ts), when the program's class overrides any: run through them. */
+  private throughOverrides(target: JavaObjectRef, base: string, name: string, args: JavaValue[], line: number): JavaValue | undefined {
+    const run = selfCalling(base, name, args.length);
+    if (!run || !this.overridesLibrary(target.className)) return undefined;
+    return run((method, ...a) => {
+      if (method.endsWith('!')) return this.stdlib(line, () => callInstanceMethod(target, method.slice(0, -1), a, this.ctx)) ?? javaNull();
+      const own = this.libraryOverride(target, method, a.length);
+      return own ? this.runNow(this.methodFrame(own, target, a, line), false) : this.instanceCall(target, method, a, line);
+    }, args, this.ctx);
+  }
+
+  /** Does a class that extends a library class declare any method besides its own and Object's (which might be one the library calls)? */
+  private overridesLibrary(className: string): boolean {
+    for (let c = this.byName.get(className); c && !c.isLibrary; c = c.superclass?.symbol) if (c.methods.size > 0) return true;
+    return false;
+  }
+
+  /** What the program's own iterator() gives, for printing (AbstractCollection.toString). */
+  private iterated(value: JavaObjectRef): JavaValue[] {
+    const line = this.top()?.line ?? 0;
+    const it = this.callNow(value, 'iterator', [], line);
+    const out: JavaValue[] = [];
+    while (javaValueToBoolean(this.callNow(it, 'hasNext', [], line))) out.push(this.callNow(it, 'next', [], line));
+    return out;
+  }
+
+  /** A method by name, run now (for the library's own calls of an object's methods): the program's, or the library's. */
+  private callNow(target: JavaValue, name: string, args: JavaValue[], line: number): JavaValue {
+    const code = this.programCode(target, name, args, line);
+    if (code) return 'frame' in code ? this.runNow(code.frame, false) : code.value;
+    return this.instanceCall(target, name, args, line);
+  }
+
+  /** clone() of an object whose class extends a collection: the collection's own clone(), with the fields of its class. */
+  private cloneExtended(target: JavaObjectRef, obj: JavaObject, line: number): JavaValue {
+    const copy = this.stdlib(line, () => callInstanceMethod(target, 'clone', [], this.ctx));
+    const contents = copy?.kind === 'objectRef' ? this.heap.get(copy.heapId) as JavaObject : undefined;
+    if (!contents) throw new UnsupportedFeatureError(`${obj.base}.clone()`, line, true);
+    const heapId = this.allocObject(target.className, new Map([...obj.fields, ...contents.fields]));
+    Object.assign(this.heap.get(heapId)!, { base: obj.base, state: contents.state });
+    return { kind: 'objectRef', heapId, className: target.className };
+  }
+
+  /**
+   * `super(…)` of a class that extends a collection: what `new ArrayList<>(…)`
+   * would make becomes the object's own contents. A constructor that adds a
+   * collection's elements through its own addAll() runs the program's.
+   */
+  private extendLibrary(base: string, self: JavaObjectRef, args: JavaValue[], line: number): void {
+    const obj = this.heap.get(self.heapId) as JavaObject;
+    obj.base = base;
+    const fill = args[0]?.kind === 'objectRef' && this.overridesLibrary(self.className) && isLibraryObject(this.heap.get(args[0].heapId)) ? FILLED_BY[base] : undefined;
+    const size = fill === undefined ? undefined : elementsOf(args[0], this.ctx)?.length;
+    const made = this.stdlib(line, () => newBuiltin(base, fill === undefined ? args : base.endsWith('HashSet') ? [javaInt(Math.ceil(Math.max(size!, 12) / 0.75))] : [], this.ctx));
+    const contents = made?.kind === 'objectRef' ? this.heap.get(made.heapId) as JavaObject : undefined;
+    if (!contents) throw new UnsupportedFeatureError(`The ${base} class`, line, true);
+    for (const [k, v] of contents.fields) obj.fields.set(k, v);
+    obj.state = contents.state;
+    if (fill !== undefined) this.callNow(self, fill, args, line);
   }
 
   /**
@@ -2759,7 +2873,10 @@ export class Evaluator {
         const r = this.throwableMethod(target, name, args, line);
         if (r !== undefined) return r;
       }
-      if (isBuiltinObject(obj)) {
+      if (isLibraryObject(obj)) {
+        const through = obj.base === undefined ? undefined : this.throughOverrides(target, obj.base, name, args, line);
+        if (through) return through;
+        if (obj.base !== undefined && name === 'clone' && args.length === 0) return this.cloneExtended(target, obj, line);
         if (target.className === 'StringBuilder' || target.className === 'StringBuffer') {
           const r = this.stdlib(line, () => stringBuilderMethod(target, name, args, this.ctx), changes);
           if (r !== undefined) return r;
@@ -2784,6 +2901,10 @@ export class Evaluator {
           if (args[0].kind === 'null') throw nullPointer('', line);
           return javaInt(constant.ordinal - ((this.heap.get((args[0] as JavaObjectRef).heapId) as JavaObject).enumConstant?.ordinal ?? 0));
         }
+      }
+      // Number's own byteValue() and shortValue(), for a program's class that extends it (#118).
+      if ((name === 'byteValue' || name === 'shortValue') && args.length === 0 && this.isSubclass(target.className, 'Number')) {
+        return castPrimitive(this.callNow(target, 'intValue', [], line) as JavaPrimitive, name === 'byteValue' ? 'byte' : 'short');
       }
       if (name === 'equals' && args.length === 1) return javaBool(args[0].kind === 'objectRef' && args[0].heapId === target.heapId);
       if (name === 'hashCode' && args.length === 0) return javaInt(identityHashCode(target.heapId));
@@ -2913,9 +3034,10 @@ export class Evaluator {
   private mayChange(target: JavaValue, name: string): boolean {
     if (target.kind !== 'objectRef' || target.heapId === SYSTEM_OUT_ID || target.heapId === SYSTEM_ERR_ID) return false;
     const obj = this.heap.get(target.heapId);
-    if (!isBuiltinObject(obj)) return false;
-    if (IMMUTABLE_LIBRARY.has(obj.className)) return false;
-    if (!QUERIED.has(obj.className) || !QUERIES.has(name)) return true;
+    if (!isLibraryObject(obj)) return false;
+    const cls = libraryClass(obj);
+    if (IMMUTABLE_LIBRARY.has(cls)) return false;
+    if (!QUERIED.has(cls) || !QUERIES.has(name)) return true;
     return (name === 'get' || name === 'getOrDefault') && obj.state?.accessOrder === true;
   }
 
@@ -3079,7 +3201,11 @@ export class Evaluator {
    */
   private superConstructor(cls: ClassSymbol, self: JavaObjectRef, args: JavaValue[], ctor?: MethodSymbol): void {
     if (!cls.superclass || cls.superclass.symbol.name === 'Object') return;
-    if (!this.isThrowable(self)) return;
+    if (!this.isThrowable(self)) {
+      const { name } = cls.superclass.symbol;
+      if (LIST_LIKE.has(name) || SET_LIKE.has(name) || MAP_LIKE.has(name) || name === 'Random') this.extendLibrary(name, self, args, this.top().line);
+      return;
+    }
     this.heapVersion++;
     (this.heap.get(self.heapId) as JavaObject).throwable = throwableFromArgs(args, this.ctx, ctor ? causeConstructor(ctor) : undefined, cls.superclass.symbol.name);
   }
@@ -3195,9 +3321,14 @@ export class Evaluator {
    */
   private *stringOf(value: JavaValue): Gen<string> {
     if (value.kind === 'objectRef') {
-      // A library collection, map, entry or Optional prints its contents, each through stringOf too (#98).
       const obj = this.heap.get(value.heapId);
-      if (isBuiltinObject(obj) && !this.isThrowable(value)) {
+      const code = isBuiltinObject(obj) ? undefined : this.programCode(value, 'toString', [], this.top()?.line ?? 0, this.callbackMethod('toString', 0));
+      if (code) {
+        const result = 'frame' in code ? ((yield code.frame) ?? javaNull()) : code.value;
+        return result.kind === 'string' ? result.value : 'null';
+      }
+      // A library collection, map, entry or Optional prints its contents, each through stringOf too (#98).
+      if (isLibraryObject(obj) && !this.isThrowable(value)) {
         const parts: string[] = [];
         const element = function* (this: Evaluator, e: JavaValue, self: string): Gen<string> {
           return e.kind === 'objectRef' && e.heapId === value.heapId ? self : yield* this.stringOf(e);
@@ -3208,7 +3339,7 @@ export class Evaluator {
           for (let i = 0; i < keys.length; i++) parts.push(`${yield* element(keys[i], '(this Map)')}=${yield* element(values[i] ?? javaNull(), '(this Map)')}`);
           return `{${parts.join(', ')}}`;
         }
-        const elements = collectionElements(obj, this.heap);
+        const elements = this.libraryOverride(value, 'iterator', 0) ? this.iterated(value) : collectionElements(obj, this.heap);
         if (elements) {
           for (const e of [...elements]) parts.push(yield* element(e, '(this Collection)'));
           return `[${parts.join(', ')}]`;
@@ -3219,11 +3350,6 @@ export class Evaluator {
           return inner === undefined ? `${value.className}.empty` : `${value.className}[${yield* this.stringOf(inner)}]`;
         }
         return this.stringify(value);
-      }
-      const code = this.programCode(value, 'toString', [], this.top()?.line ?? 0, this.callbackMethod('toString', 0));
-      if (code) {
-        const result = 'frame' in code ? ((yield code.frame) ?? javaNull()) : code.value;
-        return result.kind === 'string' ? result.value : 'null';
       }
     }
     return this.stringify(value);
@@ -3240,11 +3366,11 @@ export class Evaluator {
         }
         if (obj.enumConstant) return obj.enumConstant.name;
         if (obj.lambda) return `${(obj.lambda.run as LambdaRun).node.owner.binaryName}$$Lambda@${identityHash(value.heapId)}`;
-        if (!obj.builtin) return `${this.binaryName(value.className)}@${identityHash(value.heapId)}`;
+        if (!isLibraryObject(obj)) return `${this.binaryName(value.className)}@${identityHash(value.heapId)}`;
         const element = (e: JavaValue, self: string) => (e.kind === 'objectRef' && e.heapId === value.heapId ? self : this.stringify(e));
         const map = mapContents(obj, this.heap);
         if (map) return '{' + map.keys.map((k, i) => element(k, '(this Map)') + '=' + element(map.values[i], '(this Map)')).join(', ') + '}';
-        const elements = collectionElements(obj, this.heap);
+        const elements = this.libraryOverride(value, 'iterator', 0) ? this.iterated(value) : collectionElements(obj, this.heap);
         if (elements) return '[' + elements.map(e => element(e, '(this Collection)')).join(', ') + ']';
         if (value.className === 'MapEntry') return this.stringify(obj.fields.get('key')!) + '=' + this.stringify(obj.fields.get('value')!);
         if (isOptionalClass(value.className)) return optionalText(obj, v => this.stringify(v));

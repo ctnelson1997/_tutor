@@ -65,6 +65,12 @@ export interface JavaObject {
    * LinkedList or Stack too.
    */
   builtin?: boolean;
+  /**
+   * The library class a program's class extends (`class LRU extends
+   * LinkedHashMap`, #118): the object is one of those too, with its contents
+   * (`__data__`, …) and state beside the fields its own classes declare.
+   */
+  base?: string;
   /** A library collection's or iterator's state that isn't drawn (#21). */
   state?: LibraryState;
   /** An enum constant's name and position (#16), drawn as `Color.RED`. */
@@ -192,6 +198,14 @@ export interface IterationState {
 export function isBuiltinObject(entry: JavaHeapEntry | undefined): entry is JavaObject {
   return entry !== undefined && isJavaObject(entry) && entry.builtin === true;
 }
+
+/** Is this heap entry what the standard library works on: one of its objects, or a program's object whose class extends one of its classes? */
+export function isLibraryObject(entry: JavaHeapEntry | undefined): entry is JavaObject {
+  return entry !== undefined && isJavaObject(entry) && (entry.builtin === true || entry.base !== undefined);
+}
+
+/** The library class an object is of: its own, or the one its class extends. */
+export const libraryClass = (obj: JavaObject): string => obj.base ?? obj.className;
 
 export type JavaHeapEntry = JavaArray | JavaObject;
 
@@ -356,7 +370,7 @@ export function javaValueToString(val: JavaValue, heap: Map<string, JavaHeapEntr
     case 'objectRef': {
       const obj = heap.get(val.heapId);
       // Only library objects have these forms; a user class named LinkedList prints as LinkedList@id.
-      if (isBuiltinObject(obj)) {
+      if (isLibraryObject(obj)) {
         // StringBuilder / StringBuffer -> their accumulated text
         if (val.className === 'StringBuilder' || val.className === 'StringBuffer') {
           const v = obj.fields.get('value');
