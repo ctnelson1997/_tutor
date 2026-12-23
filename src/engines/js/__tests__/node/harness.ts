@@ -293,7 +293,7 @@ function* valuesOf(s: ExecutionSnapshot): Generator<[string, RuntimeValue]> {
 }
 
 /** The runtime's own names, which the program must never see. */
-export const INSTRUMENTATION_TEXT = /__(capture|pushFrame|popFrame|popThrowingFrame|condition|runResult|serialize\w*|collectHeap|updateFrames|logOutput|snapshots|callStack|heap\w*|STOP|e)__|__loopCount|__MAX_LOOPS|__MAX_SNAPSHOTS/;
+export const INSTRUMENTATION_TEXT = /__(capture|pushFrame|popFrame|reads|scope|at|enter|entered|leave|suspend|resume|delegate|awaiting|condition|endScript|setGlobals|thisReady|privateNames|loop|fr|s\d+|c|e)__/;
 
 function firstViolations(snapshots: ExecutionSnapshot[], check: (s: ExecutionSnapshot) => string[]): string[] {
   const out: string[] = [];

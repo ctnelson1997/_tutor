@@ -3,9 +3,12 @@
  *
  * The JavaScript the worker runs before the program: the functions the
  * instrumented program calls, which record its steps.
- *  - __capture__(line, vars) — serialize state into a snapshot
- *  - __pushFrame__(name, params) — push a call stack frame
- *  - __popFrame__() — pop a call stack frame
+ *  - __capture__(line, scope) — serialize state into a snapshot
+ *  - __pushFrame__(name), __leave__(frame) — a call stack frame, from a
+ *    function's start until its code has ended
+ *  - __reads__(frame, reader), __scope__(parent, label, reader) — how a
+ *    frame's variables, and a block's, are read at each step
+ *  - __popFrame__(value, line) — a return's step
  *  - the program's console (inspect.ts: Node's format, #43), writing
  *    stdout and stderr lines that each snapshot carries
  *  - Serialization logic for primitives, objects, arrays, functions
@@ -77,6 +80,10 @@ var define = function (target, name, value) {
   ObjectDefineProperty(target, name, { value: value, writable: true, configurable: true, enumerable: false });
 };
 
+// The names the browser gives the program (more than the enumerable ones: a program may assign to any).
+var hostNames = ObjectCreate(null);
+(function () { for (var o = global; o !== null; o = ObjectGetPrototypeOf(o)) { var names = ObjectGetOwnPropertyNames(o); for (var i = 0; i < names.length; i++) hostNames[names[i]] = true; } })();
+
 // ── State ──
 
 var snapshots = [];
@@ -86,15 +93,16 @@ var stdout = [];
 var consoleLines = [];
 var stderrUsed = false;
 var outputChars = 0;
-var callStack = [{ name: 'Global', variables: [] }];
 var heapIds = new SafeWeakMap();      // object → heap id
 var heapRegistry = ObjectCreate(null); // heap id → its latest drawing
 var heapCounter = 0;
-// Since the last step: was a frame pushed (a call, a loop's block), and how
+// Since the last step: was a frame pushed (a call), and how
 // many loop iterations had begun. Either makes the next capture a step even
 // on the line the frame last stepped at, as a call or a loop's backward jump
 // is in CPython.
 var framePushed = false;
+// How many frames the last step showed, a loop's among them.
+var lastDepth = 0;
 var iterations = 0;
 var stepIterations = 0;
 // Loop iterations since the last step: a loop that takes no step (an empty
@@ -119,8 +127,6 @@ var busy = 0;
 var scriptDone = false;
 var scriptEndStep = 0;
 var nextLabel = null;
-// Reads the program's top-level names (the instrumenter's __setGlobals__).
-var globalsReader = null;
 // Set by the program's close() (#92): no timer or callback runs after it.
 var closed = false;
 
@@ -141,7 +147,16 @@ function going() {
 // frame, variable, heap object and console line once.
 ${SHARER_SOURCE}
 function record(snap) {
-  $push(snapshots, __shareSnapshot__(snap));
+  var shared = __shareSnapshot__(snap);
+  $push(snapshots, shared);
+  for (var i = 0; i < shownBlocks.length; i++) {
+    var shown = shownBlocks[i];
+    if (!shown || shared.callStack[i] === shown.block.entry) continue;
+    var entry = shown.block.entry = shared.callStack[i];
+    shown.block.variables = entry.variables;
+    if (shown.outer && entry.closureVars) shown.outer.variables = entry.closureVars;
+  }
+  shownBlocks = [];
   sinceStep = 0;
 }
 
@@ -272,11 +287,155 @@ function postable(msg) {
   return reply;
 }
 
-// The Global frame shows each top-level name's current value at every step,
-// inside functions too (a callback changing a global, #45): the reader the
-// instrumenter gives __setGlobals__ reads them all.
-function refreshGlobals(ctx) {
-  if (callStack.length > 1 && globalsReader !== null) callStack[0].variables = serializeVars(globalsReader(), ctx);
+// ── The frames and their variables ──
+//
+// The program never hands its variables over: each scope of its code has a
+// reader (instrumenter.ts), and a step reads those that can have changed.
+// A reader: { names, fill }, fill putting each variable's value at its name's
+// place in a list, or nothing for one in its temporal dead zone.
+//
+// A frame: { name, reader, scope, closure, rawThis, … }. reader is of the
+// variables of the function's own scope, closure of those it closes over;
+// scope is the innermost block the
+// function's code is in, { parent, label, reader, blocks }, or null outside all
+// of its blocks. A block's variables are shown with the function's, or in a
+// frame of their own where the block has a label (a loop, or a block with a
+// variable that hides another, #171).
+var NO_VARIABLES = { names: [], fill: function () {} };
+var callStack = [{ name: 'Global', reader: NO_VARIABLES, scope: null }];
+var nameLists = new SafeMap(); // 'a b' → ['a', 'b']
+function makeReader(names, fill) {
+  if (!names) return NO_VARIABLES;
+  if (!nameLists.has(names)) nameLists.set(names, $split(names, ' '));
+  return { names: nameLists.get(names), fill: fill };
+}
+function readVariables(reader) {
+  var values = [];
+  for (var i = 0; i < reader.names.length; i++) $push(values, ABSENT);
+  reader.fill(values);
+  return { names: reader.names, values: values };
+}
+// More variables beside those: one of the same name takes its place.
+function addVariables(vars, more) {
+  var names = $slice(vars.names, 0), values = vars.values;
+  for (var i = 0; i < more.names.length; i++) {
+    var at = $indexOf(names, more.names[i]);
+    if (at === -1) { $push(names, more.names[i]); $push(values, more.values[i]); }
+    else if (more.values[i] !== ABSENT) values[at] = more.values[i];
+  }
+  return { names: names, values: values };
+}
+
+// A block's scope. uncounted: a frame that isn't one the steps go by (depth).
+function scope(parent, label, names, fill, uncounted) {
+  return { parent: parent, label: label, reader: makeReader(names, fill), blocks: (parent ? parent.blocks : 0) + (label !== null && !uncounted ? 1 : 0) };
+}
+// Where the running code is, for code that runs before the next step says so (a loop's test, its update).
+function at(scope) {
+  if (!busy) callStack[callStack.length - 1].scope = scope || null;
+}
+// A function's reader, once its body begins. changes: another function assigns a variable its frame shows (#146).
+function reads(frame, names, fill, changes) {
+  if (frame === DETACHED) return;
+  frame.reader = makeReader(names, fill);
+  frame.changes = !!changes;
+}
+
+// The frames a step shows, a loop's included.
+function depth() {
+  var n = callStack.length;
+  for (var i = 0; i < callStack.length; i++) if (callStack[i].scope !== null) n += callStack[i].scope.blocks;
+  return n;
+}
+
+// Read a frame's variables: its blocks, the function's own first, then each
+// that is shown in a frame of its own; and outer, those it closes over.
+function readFrame(frame, ctx) {
+  var scopes = [];
+  for (var s = frame.scope; s !== null; s = s.parent) $push(scopes, s);
+  var own = readVariables(frame.reader);
+  if (frame === callStack[0]) own = addVariables(own, undeclaredGlobals(own.names));
+  var blocks = [{ name: frame.name, vars: own }];
+  for (var i = scopes.length - 1; i >= 0; i--) {
+    var vars = readVariables(scopes[i].reader);
+    var last = blocks[blocks.length - 1];
+    if (scopes[i].label !== null) $push(blocks, { name: scopes[i].label, vars: vars });
+    else last.vars = addVariables(last.vars, vars);
+  }
+  for (var b = 0; b < blocks.length; b++) blocks[b] = drawBlock(blocks[b], frame.blocks && frame.blocks[b], ctx);
+  frame.blocks = blocks;
+  if (frame.closure) {
+    // (The waiting frames of a recursive closure have the same one: one drawing for them all.)
+    var closed = { name: '', vars: readVariables(frame.closure) };
+    if (!ctx.outer || !sameVariables(closed, ctx.outer)) ctx.outer = drawBlock(closed, frame.outer, ctx);
+    frame.outer = ctx.outer;
+  }
+  frame.stale = false;
+}
+function sameVariables(block, last) {
+  var a = block.vars, b = last.vars;
+  if (block.name !== last.name || a.names.length !== b.names.length) return false;
+  for (var i = 0; i < a.names.length; i++) if (a.names[i] !== b.names[i] || !Object.is(a.values[i], b.values[i])) return false;
+  return true;
+}
+// A block with its variables drawn: the last drawing of it, if they have the
+// values they had, so that a thousand waiting frames cost little (the objects
+// among them are drawn again).
+function drawBlock(block, last, ctx) {
+  if (!last || !sameVariables(block, last)) { block.variables = serializeVars(block.vars, ctx); return block; }
+  var values = block.vars.values;
+  for (var i = 0; i < values.length; i++) {
+    if (values[i] !== null && values[i] !== ABSENT && (typeof values[i] === 'object' || typeof values[i] === 'function')) serializeValue(values[i], ctx);
+  }
+  return last;
+}
+
+// The call stack as a step shows it. Read now: the Global frame (a callback
+// changes a global, #45); the function that is running; and one waiting on a
+// call, if a variable of it can change meanwhile (#146), or if this is the
+// first step since it made the call, whose statement may have set some. Any
+// other has the variables it had, and the objects they refer to are as
+// whatever changed them drew them. returned: what the running function
+// returns, if it does.
+function readStack(ctx, returned) {
+  var out = [];
+  shownBlocks = [];
+  var top = callStack.length - 1;
+  for (var i = 0; i <= top; i++) {
+    var frame = callStack[i];
+    if (i === 0 || i === top || frame.changes || frame.stale || !frame.blocks) readFrame(frame, ctx);
+    // Its this, from the live reference, so mutations are visible.
+    var thisArg = frame.rawThis === undefined ? undefined : serializeValue(frame.rawThis, ctx);
+    var closureVars = frame.outer && frame.outer.variables.length > 0 ? frame.outer.variables : undefined;
+    for (var b = 0; b < frame.blocks.length; b++) {
+      var block = frame.blocks[b];
+      var entry = block.entry;
+      if (!entry || b === 0 && (entry.closureVars !== closureVars || (entry.thisArg && entry.thisArg.heapId) !== (thisArg && thisArg.heapId))) {
+        entry = block.entry = { name: block.name, variables: block.variables };
+        if (b > 0) entry.isBlockScope = true;
+        else {
+          if (closureVars) entry.closureVars = closureVars;
+          if (thisArg) entry.thisArg = thisArg;
+        }
+      }
+      if (b === 0 && i === top && returned) {
+        entry = ObjectAssign({}, entry, { variables: $slice(entry.variables, 0) });
+        $push(entry.variables, { name: 'return ↵', value: returned.value });
+        block = null;
+      }
+      $push(shownBlocks, block && { block: block, outer: b === 0 ? frame.outer : null });
+      $push(out, entry);
+    }
+  }
+  return out;
+}
+// What the call stack's entries were made from: each keeps the version its
+// step was recorded with, shared with the steps before it (record).
+var shownBlocks = [];
+
+// A frame pushed for a parameter's default value, whose evaluation threw: its function never began (#169).
+function dropEntered() {
+  while (callStack[callStack.length - 1].entering) callStack.length--;
 }
 
 // ── Drawing values (#48, #88, #93) ──
@@ -338,15 +497,18 @@ function drawObject(obj, heapId, ctx) {
   // The global object is a card of its own, not the browser's thousands of names (#87).
   if (obj === global) return card('object', 'globalThis');
   if (proxyTargets.has(obj)) return card('object', 'Revoked Proxy');
+  // A class that extends Array, Map or Set gives the card its name.
+  var subclass = function (base) { var name = constructorName(obj); return name && name !== base ? name : ''; };
   if (ArrayIsArray(obj)) {
     drawElements(obj, obj.length, properties, ctx);
-    return card('array', '');
+    drawNamedProperties(obj, properties, ctx);
+    return card('array', subclass('Array'));
   }
   if (typeof obj === 'function') {
     // A class's static members, and a function's own properties (fib.cache), are drawn on its card (#93).
     drawOwnProperties(obj, properties, ctx);
     drawPrivateFields(obj, obj, properties, ctx);
-    return card('function', functionName(obj) || 'anonymous');
+    return card(isClass(obj) ? 'classDefinition' : 'function', functionName(obj) || 'anonymous');
   }
   var kind = builtinKind(obj);
   // A typed array is drawn as an array, its first 100 elements: not every index at every step (#91).
@@ -396,7 +558,8 @@ function drawObject(obj, heapId, ctx) {
       });
     }
     moreMarker(mapSize(obj) - 50, properties);
-    return card('map', '');
+    drawNamedProperties(obj, properties, ctx);
+    return card('map', subclass('Map'));
   }
   if (kind === 'set') {
     var setIterator = setValues(obj);
@@ -406,7 +569,8 @@ function drawObject(obj, heapId, ctx) {
       $push(properties, { key: String(s), value: serializeValue(item.value, ctx) });
     }
     moreMarker(setSize(obj) - 50, properties);
-    return card('set', '');
+    drawNamedProperties(obj, properties, ctx);
+    return card('set', subclass('Set'));
   }
   // An object: its class if it has one, its own enumerable properties, and its private fields (#93).
   var name = constructorName(obj);
@@ -449,17 +613,32 @@ function moreMarker(more, properties) {
   if (more > 0) $push(properties, { key: '...', value: { type: 'string', value: '(' + more + ' more)' } });
 }
 
+// The properties an array, map or set has besides its elements (#160): a
+// match's index, input and groups, scores.max, the fields of a class that
+// extends one. Their keys start with a dot, which the page shows under the
+// elements. (Not of an array so long that listing its keys at every step would show.)
+function drawNamedProperties(obj, properties, ctx) {
+  if (ArrayIsArray(obj) && obj.length > 1000) return;
+  var named = [];
+  drawOwnProperties(obj, named, ctx);
+  drawPrivateFields(obj, obj, named, ctx);
+  for (var i = 0; i < named.length; i++) $push(properties, { key: '.' + named[i].key, value: named[i].value });
+}
+
 function accessorText(desc) { return desc.get && desc.set ? '<accessor>' : desc.get ? '<getter>' : '<setter>'; }
 
 // An object's own enumerable properties, Symbol keys included as [Symbol(id)]
 // (#48), the first 50, by their descriptors: a getter is drawn, never called.
+// An array's indices, first among its keys, are its elements, drawn as such.
 function drawOwnProperties(obj, properties, ctx, skip) {
   var keys = ObjectKeys(obj);
   var symbols = ObjectGetOwnPropertySymbols(obj);
   for (var sk = 0; sk < symbols.length; sk++) if (isEnumerable(obj, symbols[sk])) $push(keys, symbols[sk]);
   var shown = 0;
   var more = 0;
-  for (var k = 0; k < keys.length; k++) {
+  var k = 0;
+  if (ArrayIsArray(obj)) while (k < keys.length && String(keys[k] >>> 0) === keys[k]) k++;
+  for (; k < keys.length; k++) {
     var key = keys[k];
     if (skip && $indexOf(skip, key) !== -1) continue;
     if (shown === 50) { more++; continue; }
@@ -480,6 +659,13 @@ function dataProperty(obj, key) {
     return 'value' in d ? { found: true, value: d.value } : { found: false, accessor: true };
   }
   return { found: false, accessor: false };
+}
+
+// A class, by its text: a class to the student, though typeof says function (#161).
+var classes = new SafeWeakMap();
+function isClass(fn) {
+  if (!classes.has(fn)) classes.set(fn, $slice(functionToString(fn), 0, 5) === 'class');
+  return classes.get(fn);
 }
 
 // A function's name, unless a static getter computes it.
@@ -570,39 +756,16 @@ function collectHeap(stackSnapshot) {
 // Each variable of a { name: value } object, serialized.
 function serializeVars(vars, ctx) {
   var entries = [];
-  var keys = ObjectKeys(vars);
-  for (var i = 0; i < keys.length; i++) {
-    $push(entries, { name: keys[i], value: serializeValue(vars[keys[i]], ctx) });
+  for (var i = 0; i < vars.names.length; i++) {
+    if (vars.values[i] !== ABSENT) $push(entries, { name: vars.names[i], value: serializeValue(vars.values[i], ctx) });
   }
   return entries;
 }
 
-// Re-serialize every frame's this from its live reference, so mutations are visible.
-function refreshThis(ctx) {
-  for (var ti = 0; ti < callStack.length; ti++) {
-    if (callStack[ti].rawThis !== undefined) callStack[ti].thisArg = serializeValue(callStack[ti].rawThis, ctx);
-  }
-}
-
-// The call stack as a step shows it; the top frame's variables replaced by topVariables if given.
-function stackSnapshot(topVariables) {
-  var out = [];
-  for (var j = 0; j < callStack.length; j++) {
-    var frame = callStack[j];
-    var entry = { name: frame.name, variables: topVariables && j === callStack.length - 1 ? topVariables : frame.variables || [] };
-    if (frame.isBlockScope) entry.isBlockScope = true;
-    if (frame.closureVars && frame.closureVars.length > 0) entry.closureVars = frame.closureVars;
-    if (frame.thisArg) entry.thisArg = frame.thisArg;
-    $push(out, entry);
-  }
-  return out;
-}
-
-// A test's step (#24): it refreshes the variables the test sees, as a capture
-// does, so the step shows the current state with the test's result.
-// blockFrame ({ name, vars }) is a for loop's let/const variables, whose frame
-// is pushed in the loop body: the step shows them in a frame of their own.
-function condition(value, line, expression, vars, parentVarNames, blockFrame) {
+// A test's step (#24), with its result. loop, names, values: the loop's own
+// variables, in a frame of theirs: a for loop's let and const, whose scope is
+// made in the loop's body.
+function condition(value, line, expression, scope, loop, names, values) {
   if (busy) return value;
   going();
   var columnRange = null;
@@ -612,14 +775,14 @@ function condition(value, line, expression, vars, parentVarNames, blockFrame) {
   }
   busy++;
   try {
+    dropEntered();
+    callStack[callStack.length - 1].scope = scope || null;
     var ctx = newDrawing();
-    if (vars) updateFrames(vars, parentVarNames, ctx);
-    refreshGlobals(ctx);
-    refreshThis(ctx);
-    var stack = stackSnapshot();
-    if (blockFrame) $push(stack, { name: blockFrame.name, variables: serializeVars(blockFrame.vars, ctx), isBlockScope: true });
+    var stack = readStack(ctx);
+    if (loop) $push(stack, { name: loop, variables: names ? serializeVars({ names: makeReader(names).names, values: values }, ctx) : [], isBlockScope: true });
     var snap = outputOf({ step: snapshots.length, line: line, callStack: stack, heap: collectHeap(stack), condition: { expression: expression, result: !!value, line: line } });
     if (columnRange) snap.columnRange = columnRange;
+    lastDepth = depth() + (loop ? 1 : 0);
     record(snap);
   } finally {
     busy--;
@@ -627,17 +790,17 @@ function condition(value, line, expression, vars, parentVarNames, blockFrame) {
   return value;
 }
 
-// The step before a statement runs (#24). As CPython reports a line once while
-// a frame stays on it, a statement on the line its frame last stepped at
-// (a(); b();, if (n < 2) return n;) takes no step of its own; its variables
-// still refresh the frames for the next step. The final capture is always a step.
-function capture(line, vars, parentVarNames) {
+// The step before a statement runs (#24), in the block its scope says. As
+// CPython reports a line once while a frame stays on it, a statement on the
+// line its frame last stepped at (a(); b();, if (n < 2) return n;) takes no
+// step of its own. The final capture is always a step.
+function capture(line, scope) {
   if (busy) return;
   going();
-  takeStep(line, vars, parentVarNames, false);
+  takeStep(line, scope || null, false);
 }
 
-function takeStep(line, vars, parentVarNames, isFinal) {
+function takeStep(line, scope, isFinal) {
   var columnRange = null;
   if (ArrayIsArray(line)) {
     columnRange = { startCol: line[1], endCol: line[2] };
@@ -645,11 +808,11 @@ function takeStep(line, vars, parentVarNames, isFinal) {
   }
   busy++;
   try {
-    var ctx = newDrawing();
-    updateFrames(vars, parentVarNames, ctx);
-    refreshGlobals(ctx);
+    dropEntered();
+    callStack[callStack.length - 1].scope = scope;
     var last = snapshots[snapshots.length - 1];
-    var sameDepth = last && last.callStack.length === callStack.length;
+    var now = depth();
+    var sameDepth = last && lastDepth === now;
     if (isFinal) {
       // The final state marks the line that ran last, if the program's frame took that step.
       if (sameDepth) line = last.line;
@@ -659,77 +822,61 @@ function takeStep(line, vars, parentVarNames, isFinal) {
     }
     framePushed = false;
     stepIterations = iterations;
-    refreshThis(ctx);
-    var stack = stackSnapshot();
+    var ctx = newDrawing();
+    var stack = readStack(ctx);
     var snap = outputOf({ step: snapshots.length, line: line, callStack: stack, heap: collectHeap(stack) });
     if (columnRange) snap.columnRange = columnRange;
+    lastDepth = now;
     record(snap);
   } finally {
     busy--;
   }
 }
 
-// Set the frames' variables from a capture's: the top frame's, or, inside a
-// block scope, the block frame's and its parent's (parentVarNames); and the
-// closed-over variables of the nearest function frame, from its reader.
-function updateFrames(vars, parentVarNames, ctx) {
-  for (var fi = callStack.length - 1; fi > 0; fi--) {
-    var fnFrame = callStack[fi];
-    if (fnFrame.isBlockScope) continue;
-    if (fnFrame.closure) fnFrame.closureVars = serializeVars(fnFrame.closure(), ctx);
-    break;
-  }
-  if (!vars) return;
-  if (parentVarNames && callStack.length >= 2) {
-    // Block-scope mode: distribute vars between the top (block) frame and the parent frame beneath it.
-    var parentSet = ObjectCreate(null);
-    for (var p = 0; p < parentVarNames.length; p++) parentSet[parentVarNames[p]] = true;
-    var blockVars = [];
-    var parentVars = [];
-    var keys = ObjectKeys(vars);
-    for (var i = 0; i < keys.length; i++) {
-      var entry = { name: keys[i], value: serializeValue(vars[keys[i]], ctx) };
-      $push(parentSet[keys[i]] ? parentVars : blockVars, entry);
-    }
-    callStack[callStack.length - 1].variables = blockVars;
-    callStack[callStack.length - 2].variables = parentVars;
-  } else {
-    callStack[callStack.length - 1].variables = serializeVars(vars, ctx);
-  }
-}
-
 // ── Frames ──
 
 // A frame the program's code would push while a step is being recorded: never on the stack.
-var DETACHED = { name: '', variables: [] };
+var DETACHED = { name: '', reader: NO_VARIABLES, scope: null };
 
-// closure: a function reading the variables the function closes over (#90),
-// made inside it by the instrumenter, each read in a try (one may still be in
-// its temporal dead zone). thisVal: its this, unless it is an arrow function.
-function pushFrame(name, params, isBlockScope, closure, thisVal) {
-  if (busy) return DETACHED;
-  var frame = { name: name, variables: [], isBlockScope: !!isBlockScope };
-  busy++;
-  try {
-    var ctx = newDrawing();
-    frame.variables = serializeVars(params, ctx);
-    if (typeof closure === 'function') {
-      frame.closure = closure;
-      frame.closureVars = serializeVars(closure(), ctx);
-    }
-    // Its this, unless it is the global object or there is none.
-    if (thisVal !== undefined && thisVal !== global) {
-      frame.rawThis = thisVal;
-      frame.thisArg = serializeValue(thisVal, ctx);
-    }
-  } finally {
-    busy--;
-  }
+function pushOnto(frame) {
   // A function entered on an empty stack after the script ended was called by the event loop.
-  if (scriptDone && callStack.length === 1 && !isBlockScope && !nextLabel) nextLabel = 'promise callback';
+  if (scriptDone && callStack.length === 1 && !nextLabel) nextLabel = 'promise callback';
+  callStack[callStack.length - 1].stale = true;
   $push(callStack, frame);
+}
+
+// names, fill: a reader of the variables the function closes over (#90), made
+// inside it by the instrumenter. thisVal: its this, unless it is an arrow function.
+// id: its frame may be there already, pushed for its parameters' defaults (#169).
+function pushFrame(name, names, fill, thisVal, id) {
+  if (busy) return DETACHED;
+  var top = callStack[callStack.length - 1];
+  var frame = id && top.entering === id && top.entered ? top : null;
+  if (frame) { frame.entering = 0; frame.stale = true; }
+  else { frame = { name: name, reader: NO_VARIABLES, scope: null }; pushOnto(frame); }
+  if (names) frame.closure = makeReader(names, fill);
+  // Its this, unless it is the global object or there is none.
+  if (thisVal !== undefined && thisVal !== global) frame.rawThis = thisVal;
   framePushed = true;
   return frame;
+}
+
+// A function's frame, pushed while its parameters' default values are worked
+// out, if one calls a function (#169): __enter__ before the value,
+// __entered__ once it is there. The body takes the frame over (pushFrame).
+function enter(name, id, names, fill, thisVal) {
+  if (busy) return;
+  var top = callStack[callStack.length - 1];
+  if (top.entering === id && top.entered) { top.entered = false; top.reader = makeReader(names, fill); return; }
+  var frame = { name: name, reader: makeReader(names, fill), scope: null, entering: id, entered: false };
+  if (thisVal !== undefined && thisVal !== global) frame.rawThis = thisVal;
+  pushOnto(frame);
+  framePushed = true;
+}
+function entered(value) {
+  var top = callStack[callStack.length - 1];
+  if (!busy && top.entering) top.entered = true;
+  return value;
 }
 
 // A derived class's constructor has its this once super() returns (#93): super(…)'s value.
@@ -739,9 +886,9 @@ function thisReady(frame, value) {
 }
 
 // Take a frame, and every frame above it, off the stack, wherever it is now
-// (#44). Each function's body and each loop with a block frame ends in a
-// finally calling this, so the frame goes however the code is left: a return
-// (already popped: nothing to do), break, continue, a labeled break, a throw.
+// (#44). Each function's body ends in a finally calling this, so the frame
+// goes when its code has ended, however it does: a return, once the finally
+// blocks around it have run (#168), a throw.
 // A suspended generator or async function that ends (a rejected await nothing
 // caught, a generator's return()) drops its saved frames.
 function leave(frame) {
@@ -751,9 +898,9 @@ function leave(frame) {
   if (at > 0) callStack.length = at;
 }
 
-// At a yield or await, a generator's or async function's frames (its own and
-// its loops') leave the stack, as a debugger shows them, and come back when it
-// resumes, on top of whatever is running then (#44).
+// At a yield or await, a generator's or async function's frame leaves the
+// stack, as a debugger shows it, and comes back when it resumes, on top of
+// whatever is running then (#44).
 function suspend(frame, value) {
   if (busy || frame === DETACHED) return value;
   var at = $lastIndexOf(callStack, frame);
@@ -766,38 +913,82 @@ function resume(frame, value) {
   if (saved) {
     if (scriptDone && callStack.length === 1 && !nextLabel) nextLabel = 'resumed after await';
     frame.saved = null;
+    callStack[callStack.length - 1].stale = true;
     for (var i = 0; i < saved.length; i++) $push(callStack, saved[i]);
     framePushed = true;
   }
   return value;
 }
 
-// A return: with its line, a step showing the returned value, then the frame
-// leaves. Any block frames of loops between the return and its function's
-// frame leave with it.
-function popFrame(retVal, line) {
+// yield* xs and for await (x of xs) wait without a yield or await the
+// instrumenter could wrap: the frame leaves the stack at each value they wait
+// for, through an iterator that stands for the program's own. It gives the
+// very results that one gives, so nothing takes another turn of the event
+// loop, and it is made, and asked, where JavaScript does.
+function standIn(value, symbol, method, before, after) {
+  var make = function () {
+    var inner = ReflectApply(method, value, []);
+    if (inner === null || typeof inner !== 'object' && typeof inner !== 'function') return inner;
+    var next = inner.next;
+    var pass = function (fn) {
+      return function (sent) {
+        before();
+        try { return ReflectApply(fn, inner, arguments.length ? [sent] : []); } finally { after(); }
+      };
+    };
+    var outer = { next: typeof next === 'function' ? pass(next) : next };
+    var optional = function (name) {
+      ObjectDefineProperty(outer, name, { get: function () { var fn = inner[name]; return typeof fn === 'function' ? pass(fn) : fn; } });
+    };
+    optional('return');
+    optional('throw');
+    return outer;
+  };
+  var iterable = { __proto__: null };
+  iterable[symbol] = make;
+  return iterable;
+}
+
+// for await (x of xs): the values of xs, the function suspended while it waits for each (#172).
+// text: xs as the program writes it, for the browser's own message if it can't be iterated.
+function awaiting(frame, value, text) {
+  if (busy || frame === DETACHED || value === null || value === undefined) return value;
+  var symbol = Symbol.asyncIterator;
+  var method = value[symbol];
+  if (method === undefined || method === null) { symbol = Symbol.iterator; method = value[symbol]; }
+  if (method === undefined || method === null) throw new TypeError(text + ' is not async iterable');
+  if (typeof method !== 'function') return value;
+  return standIn(value, symbol, method, function () {}, function () { suspend(frame); });
+}
+
+// yield* xs: the function is on the stack while xs works out its next value, which it is asked for
+// through it, and waits with it (#169).
+function delegate(frame, value, isAsync) {
+  if (busy || frame === DETACHED || value === null || value === undefined) return suspend(frame, value);
+  var symbol = isAsync ? Symbol.asyncIterator : Symbol.iterator;
+  var method = value[symbol];
+  if (isAsync && (method === undefined || method === null)) { symbol = Symbol.iterator; method = value[symbol]; }
+  if (typeof method !== 'function') return suspend(frame, value);
+  return standIn(value, symbol, method, function () { resume(frame); }, function () { suspend(frame); });
+}
+
+// A return: a step showing the returned value. The frame leaves once the
+// function's code has ended (__leave__): a finally block around the return
+// runs first (#168). atEnd: at the function's closing brace, outside its blocks.
+function popFrame(retVal, line, atEnd) {
   if (busy) return retVal;
   if (stopReason === null && timeUp()) stop('time');
-  if (line !== undefined) {
-    while (callStack.length > 1 && callStack[callStack.length - 1].isBlockScope) callStack.length--;
-  }
-  if (callStack.length > 1) {
-    if (line !== undefined && stopReason === null && snapshots.length < MAX_SNAPSHOTS) {
-      busy++;
-      try {
-        var ctx = newDrawing();
-        refreshGlobals(ctx);
-        var top = callStack[callStack.length - 1];
-        var retVars = $slice(top.variables || [], 0);
-        $push(retVars, { name: 'return ↵', value: serializeValue(retVal, ctx) });
-        refreshThis(ctx);
-        var stack = stackSnapshot(retVars);
-        record(outputOf({ step: snapshots.length, line: line, callStack: stack, heap: collectHeap(stack) }));
-      } finally {
-        busy--;
-      }
-    }
-    callStack.length--;
+  if (line === undefined || callStack.length === 1 || stopReason !== null || snapshots.length >= MAX_SNAPSHOTS) return retVal;
+  busy++;
+  try {
+    dropEntered();
+    if (atEnd) callStack[callStack.length - 1].scope = null;
+    var ctx = newDrawing();
+    var stack = readStack(ctx, { value: serializeValue(retVal, ctx) });
+    lastDepth = depth();
+    record(outputOf({ step: snapshots.length, line: line, callStack: stack, heap: collectHeap(stack) }));
+  } finally {
+    busy--;
   }
   return retVal;
 }
@@ -814,7 +1005,30 @@ function loop() {
 
 // ── The end of the script, and its callbacks (#45) ──
 
-function setGlobals(reader) { globalsReader = reader; }
+// names, fill: a reader of the top-level names the program declares.
+// assigned: the names it assigns without declaring them, which JavaScript
+// makes properties of the global object (#147), as it does this.x = 1 there:
+// they are shown after the declared ones, in the order they appeared. One the
+// browser has as well (name, in a worker) counts once the program has given
+// it another value.
+var borrowed = ObjectCreate(null);
+function setGlobals(names, fill, assigned) {
+  callStack[0].reader = makeReader(names, fill);
+  for (var i = 0; assigned && i < assigned.length; i++) if (hostNames[assigned[i]]) borrowed[assigned[i]] = global[assigned[i]];
+}
+function undeclaredGlobals(declared) {
+  var vars = { names: [], values: [] };
+  var add = function (name, value) { $push(vars.names, name); $push(vars.values, value); };
+  var shared = ObjectKeys(borrowed);
+  for (var s = 0; s < shared.length; s++) if (global[shared[s]] !== borrowed[shared[s]]) add(shared[s], global[shared[s]]);
+  var keys = ObjectKeys(global);
+  for (var k = 0; k < keys.length; k++) {
+    if (hostNames[keys[k]] || $indexOf(declared, keys[k]) !== -1) continue;
+    var desc = ObjectGetOwnPropertyDescriptor(global, keys[k]);
+    if (desc && 'value' in desc) add(keys[k], desc.value);
+  }
+  return vars;
+}
 
 // The script's last step: the state when its synchronous code has run (all
 // of it, if nothing is left to run). The program's timers and promise
@@ -822,7 +1036,7 @@ function setGlobals(reader) { globalsReader = reader; }
 function endScript(line) {
   if (line > 0) {
     going();
-    takeStep(line, globalsReader !== null ? globalsReader() : {}, null, true);
+    takeStep(line, null, true);
   }
   scriptDone = true;
   scriptEndStep = snapshots.length;
@@ -944,9 +1158,9 @@ function eventLoop(done) {
 
 // When callbacks ran after the script, the last step is the state after them all.
 function finalStep() {
-  if (snapshots.length <= scriptEndStep || globalsReader === null) return;
+  if (snapshots.length <= scriptEndStep) return;
   var last = snapshots[snapshots.length - 1];
-  try { going(); takeStep(last.line, globalsReader(), null, true); } catch (e) { /* a limit */ }
+  try { going(); takeStep(last.line, null, true); } catch (e) { /* a limit */ }
 }
 
 // ── The globals the program sees ──
@@ -1261,7 +1475,8 @@ var exposed = {
   __capture__: capture, __condition__: condition, __pushFrame__: pushFrame, __popFrame__: popFrame,
   __leave__: leave, __suspend__: suspend, __resume__: resume, __thisReady__: thisReady, __loop__: loop,
   __endScript__: endScript, __setGlobals__: setGlobals, __privateNames__: privateNames,
-  __programLines__: programLines, __sourceTexts__: sourceTexts,
+  __programLines__: programLines, __sourceTexts__: sourceTexts, __scope__: scope, __at__: at, __reads__: reads,
+  __enter__: enter, __entered__: entered, __delegate__: delegate, __awaiting__: awaiting,
 };
 $forEach(ObjectKeys(exposed), function (name) {
   ObjectDefineProperty(global, name, { value: exposed[name], writable: false, configurable: true, enumerable: false });

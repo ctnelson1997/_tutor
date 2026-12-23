@@ -2,13 +2,22 @@
  * AST Instrumenter
  *
  * Parses user JavaScript with Acorn, then walks the AST and injects:
- *  - __capture__(line, { ...vars }) before each statement, and once at the
+ *  - __capture__(line, scope) before each statement, and once at the
  *    end of the program (steps as pythontutor.com takes them, #24)
- *  - __condition__(test, line, text, { ...vars }) around if and loop tests
- *  - __pushFrame__(name, { ...params }) at function entry
+ *  - __condition__(test, line, text, scope) around if and loop tests
+ *  - __pushFrame__(name) at function entry, and __reads__(frame, reader):
+ *    how the runtime reads the function's variables
+ *  - __scope__(parent, label, reader) in each block that declares variables
+ *    of its own, naming where the statements in it are
  *  - __popFrame__(value, line) at a return or the function's closing brace,
  *    a step showing the returned value
  *  - __loop__() at the top of each loop body: the loop guard (#91)
+ *
+ * The program's variables are read by the runtime, never handed to it: each
+ * scope has a reader, a function made inside it that gives the scope's own
+ * variables as they are when it is called. So a step shows every frame as it
+ * is then, whichever code changed it (#145, #146, #170), and a variable
+ * apart from the one it hides (#171).
  *
  * The program keeps its directives first (a 'use strict' applies, #89), and
  * runs as a script of its own (executor.ts, #87).
@@ -21,10 +30,14 @@ import { generate } from 'astring';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyNode = any;
 
-// Module-level state: when inside a block-scope frame (e.g. a for-loop with
-// let/const), this holds the variable names that belong to the PARENT frame.
-// buildCaptureExpression reads this to emit a third argument to __capture__.
-let _parentVarNames: string[] | null = null;
+// Where the code being instrumented is: the variable holding its innermost
+// scope (__scope__), or null in a function's or the program's own scope.
+let _scope: string | null = null;
+let _scopeCount = 0;
+
+// The variables shown in the same frame as that scope's: one that hides
+// another of them needs a frame of its own to be told apart (#171).
+let _frameNames: string[] = [];
 
 // Tracks function nesting depth so we can identify closure variables.
 let _functionDepth = 0;
@@ -33,6 +46,10 @@ let _functionDepth = 0;
 // from enclosing function scope(s): the function's frame reads them through
 // a reader made inside it (#90), and nested functions inherit them.
 let _closureVarNames: string[] | null = null;
+
+// The names assigned inside the functions of the enclosing functions: a
+// closure variable among them can change while the function reading it waits.
+let _changing: Set<string> = new Set();
 
 // Whether the code being instrumented is strict: a sloppy function's block
 // function declarations are also variables of the function (Annex B, #93).
@@ -63,11 +80,17 @@ export function instrument(source: string): string {
   _strict = directives.some(isUseStrict);
   _guardedNames = new Set();
   _closureVarNames = null;
+  _changing = new Set();
   _functionDepth = 0;
-  _parentVarNames = null;
+  _scope = null;
+  _scopeCount = 0;
+  _entryCount = 0;
+  _frameNames = [];
+  const reader = buildGlobalsReader(rootNames([], ast.body), undeclaredNames(ast));
 
   // Pass: inject instrumentation by transforming the body arrays
-  instrumentBlock(ast.body, [], true);
+  instrumentBlock(ast.body, [], 'program');
+  ast.body.unshift(reader);
 
   const body = generate(ast);
   const prologue = directives.map(d => d.expression.raw + ';\n').join('');
@@ -138,8 +161,8 @@ export function sourceKey(text: string): string {
 }
 
 const STEP_CALLS = new Set(['__capture__', '__condition__', '__popFrame__', '__endScript__']);
-/** The runtime calls whose arguments hold functions the instrumenter made: a frame's closure reader, the globals reader, a class's private fields' readers. */
-const READER_CALLS = new Set(['__pushFrame__', '__setGlobals__', '__privateNames__']);
+/** The runtime calls whose arguments hold functions the instrumenter made: the readers of a frame's, a block's and the program's variables, and of a class's private fields. */
+export const READER_CALLS = new Set(['__pushFrame__', '__reads__', '__scope__', '__enter__', '__setGlobals__', '__privateNames__']);
 
 /**
  * Two lines that go before the instrumented program, telling the runtime
@@ -278,66 +301,22 @@ function extractPatternNames(pattern: AnyNode, names: string[]): void {
   }
 }
 
-/**
- * Get all variable names that are in scope at a given block level.
- * `scopeChain` is an array of scope-name strings we track for naming.
- */
-function buildCaptureExpression(varNames: string[], line: number, columnRange?: { start: { column: number }; end: { column: number } }): AnyNode {
-  // __capture__(line, { var1: var1, var2: var2, ... })
-  return {
-    type: 'ExpressionStatement',
-    expression: {
-      type: 'CallExpression',
-      callee: { type: 'Identifier', name: '__capture__' },
-      arguments: [buildLineArg(line, columnRange), ...buildVarArgs(varNames)],
-      optional: false,
-    },
-  };
+/** `__capture__(line, scope)`: the step before a statement. */
+function buildCaptureExpression(line: number, columnRange?: { start: { column: number }; end: { column: number } }): AnyNode {
+  return { type: 'ExpressionStatement', expression: runtimeCall('__capture__', [buildLineArg(line, columnRange), ...scopeArg()]) };
 }
 
-/**
- * The variables a capture (or condition) refreshes: `{ a, b }`; inside a block
- * scope, the names that belong to the parent frame, so the runtime can
- * distribute them. (The closed-over variables come from the function's
- * closure reader, #90.)
- */
-function buildVarArgs(varNames: string[]): AnyNode[] {
-  const args: AnyNode[] = [buildVarsObject(varNames)];
-  if (_parentVarNames) {
-    args.push({
-      type: 'ArrayExpression',
-      elements: _parentVarNames.map((n) => ({
-        type: 'Literal',
-        value: n,
-      })),
-    });
-  }
-  return args;
+/** The innermost scope as a call's last argument, left out where it is the frame's own. */
+function scopeArg(): AnyNode[] {
+  return _scope ? [{ type: 'Identifier', name: _scope }] : [];
 }
 
-/** `{ a, b }`: each variable by its name (a sloppy block function's guarded: `typeof f === "undefined" ? void 0 : f`). */
-function buildVarsObject(names: string[]): AnyNode {
-  return {
-    type: 'ObjectExpression',
-    properties: names.map((name) => ({
-      type: 'Property',
-      key: { type: 'Identifier', name },
-      value: _guardedNames.has(name) ? guardedRead(name) : { type: 'Identifier', name },
-      kind: 'init',
-      shorthand: !_guardedNames.has(name),
-      computed: false,
-      method: false,
-    })),
-  };
+function scopeOrNull(): AnyNode {
+  return scopeArg()[0] ?? nullLiteral();
 }
 
-function guardedRead(name: string): AnyNode {
-  return {
-    type: 'ConditionalExpression',
-    test: { type: 'BinaryExpression', operator: '===', left: { type: 'UnaryExpression', operator: 'typeof', prefix: true, argument: { type: 'Identifier', name } }, right: { type: 'Literal', value: 'undefined' } },
-    consequent: voidZero(),
-    alternate: { type: 'Identifier', name },
-  };
+function nullLiteral(): AnyNode {
+  return { type: 'Literal', value: null, raw: 'null' };
 }
 
 /** `void 0`: undefined, whatever the program calls `undefined`. */
@@ -345,80 +324,74 @@ function voidZero(): AnyNode {
   return { type: 'UnaryExpression', operator: 'void', prefix: true, argument: { type: 'Literal', value: 0, raw: '0' } };
 }
 
-/** The body of a reader: `var r = { __proto__: null }; try { r["a"] = a; } catch (__e__) {} …; return r;`, a name still in its temporal dead zone left out. */
-function readerBody(names: string[], result: string): AnyNode[] {
-  const r = { type: 'Identifier', name: result };
-  const body: AnyNode[] = [{
-    type: 'VariableDeclaration',
-    kind: 'var',
-    declarations: [{
-      type: 'VariableDeclarator',
-      id: r,
-      init: { type: 'ObjectExpression', properties: [{ type: 'Property', key: { type: 'Identifier', name: '__proto__' }, value: { type: 'Literal', value: null, raw: 'null' }, kind: 'init', shorthand: false, computed: false, method: false }] },
-    }],
-  }];
-  for (const name of names) {
-    body.push({
-      type: 'TryStatement',
-      block: { type: 'BlockStatement', body: [{
-        type: 'ExpressionStatement',
-        expression: {
-          type: 'AssignmentExpression',
-          operator: '=',
-          left: { type: 'MemberExpression', object: r, property: { type: 'Literal', value: name }, computed: true, optional: false },
-          right: _guardedNames.has(name) ? guardedRead(name) : { type: 'Identifier', name },
-        },
-      }] },
-      handler: { type: 'CatchClause', param: { type: 'Identifier', name: '__e__' }, body: { type: 'BlockStatement', body: [] } },
-      finalizer: null,
-    });
-  }
-  body.push({ type: 'ReturnStatement', argument: r });
-  return body;
+/**
+ * A reader of variables, as the two arguments the runtime's calls take: their
+ * names (`"a b"`) and `__v__ => { try { __v__[0] = a; } catch (__e__) {} … }`,
+ * which puts their values into a list. It is made where those names are the
+ * ones meant; one still in its temporal dead zone leaves its place as it is.
+ * It runs for every frame that may have changed at each step, so it makes nothing.
+ */
+function buildReader(names: string[]): AnyNode[] {
+  const list = { type: 'Identifier', name: '__v__' };
+  const distinct = [...new Set(names)];
+  const body = distinct.map((name, i) => ({
+    type: 'TryStatement',
+    block: { type: 'BlockStatement', body: [{
+      type: 'ExpressionStatement',
+      expression: {
+        type: 'AssignmentExpression',
+        operator: '=',
+        left: { type: 'MemberExpression', object: list, property: { type: 'Literal', value: i }, computed: true, optional: false },
+        right: { type: 'Identifier', name },
+      },
+    }] },
+    handler: { type: 'CatchClause', param: { type: 'Identifier', name: '__e__' }, body: { type: 'BlockStatement', body: [] } },
+    finalizer: null,
+  }));
+  return [
+    { type: 'Literal', value: distinct.join(' ') },
+    { type: 'ArrowFunctionExpression', id: null, params: [list], expression: false, generator: false, async: false, body: { type: 'BlockStatement', body } },
+  ];
 }
 
 /**
- * A function's closure reader (#90): `() => { … }` returning each variable it
- * closes over, made inside the function, where those names are the outer
- * scope's (the function's own declarations of them are left out of the
- * list), each read in a try, as one can still be in its temporal dead zone
- * (a helper declared at the bottom called before a const above it is set).
+ * `__pushFrame__(name, …closureReader, this, id)`, the trailing arguments it
+ * doesn't need left out. The closure reader (#90) reads each variable the
+ * function closes over: it is made inside the function, where those names are
+ * the outer scope's (the function's own declarations of them are left out of
+ * the list), each read in a try, as one can still be in its temporal dead
+ * zone (a helper declared at the bottom called before a const above it is
+ * set). `id`: a function whose frame may have been pushed for its parameters' defaults (#169).
  */
-function buildClosureReader(names: string[]): AnyNode {
-  return { type: 'ArrowFunctionExpression', id: null, params: [], expression: false, generator: false, async: false, body: { type: 'BlockStatement', body: readerBody(names, '__c__') } };
-}
-
-/** `__pushFrame__(name, { params }, isBlockScope, closureReader, this)`, the trailing arguments it doesn't need left out. */
-function buildPushFrame(name: string, paramNames: string[], isBlockScope = false, closureVarNames?: string[] | null, captureThis = false): AnyNode {
-  const args: AnyNode[] = [
-    { type: 'Literal', value: name },
-    buildVarsObject(paramNames),
-  ];
+function buildPushFrame(name: string, closureVarNames: string[] | null, captureThis: boolean, id = 0): AnyNode {
   const closure = closureVarNames && closureVarNames.length > 0;
-  if (isBlockScope || closure || captureThis) args.push({ type: 'Literal', value: isBlockScope });
-  // The function's closure reader (#90).
-  if (closure || captureThis) args.push(closure ? buildClosureReader(closureVarNames) : { type: 'Literal', value: null, raw: 'null' });
-  // Its this, for a function that isn't an arrow function.
-  if (captureThis) args.push({ type: 'ThisExpression' });
-
-  return {
-    type: 'ExpressionStatement',
-    expression: {
-      type: 'CallExpression',
-      callee: { type: 'Identifier', name: '__pushFrame__' },
-      arguments: args,
-      optional: false,
-    },
-  };
+  const args: AnyNode[] = [{ type: 'Literal', value: name }];
+  if (closure || captureThis || id) args.push(...(closure ? buildReader(closureVarNames) : [nullLiteral(), nullLiteral()]));
+  if (captureThis || id) args.push(captureThis ? { type: 'ThisExpression' } : voidZero());
+  if (id) args.push({ type: 'Literal', value: id });
+  return runtimeCall('__pushFrame__', args);
 }
 
-/** `const name = <push>`: the frame __pushFrame__ returns, kept to leave it later (__leave__). */
-function declareFrame(name: string, push: AnyNode, kind: 'var' | 'const' = 'const'): AnyNode {
-  return {
-    type: 'VariableDeclaration',
-    kind,
-    declarations: [{ type: 'VariableDeclarator', id: { type: 'Identifier', name }, init: push.expression }],
-  };
+/**
+ * `__reads__(__fr__, …reader)`, first in a function's body: how the runtime
+ * reads its parameters and the variables of its body. `changes`: a function
+ * inside it, or beside it, assigns one its frame shows, so it is read while
+ * it waits on a call as well (#146). Nothing for a function without either.
+ */
+function buildReads(names: string[], changes: boolean): AnyNode[] {
+  if (names.length === 0 && !changes) return [];
+  const args = [{ type: 'Identifier', name: '__fr__' }, ...buildReader(names)];
+  if (changes) args.push({ type: 'Literal', value: true });
+  return [{ type: 'ExpressionStatement', expression: runtimeCall('__reads__', args) }];
+}
+
+/** `var __fr__ = __pushFrame__(…)`: the frame, kept to leave it later (__leave__). */
+function declareFrame(push: AnyNode): AnyNode {
+  return declareVariable('var', '__fr__', push);
+}
+
+function declareVariable(kind: 'var' | 'let' | 'const', name: string, init: AnyNode): AnyNode {
+  return { type: 'VariableDeclaration', kind, declarations: [{ type: 'VariableDeclarator', id: { type: 'Identifier', name }, init }] };
 }
 
 /** `__name__(args…)` */
@@ -426,13 +399,13 @@ function runtimeCall(name: string, args: AnyNode[]): AnyNode {
   return { type: 'CallExpression', callee: { type: 'Identifier', name }, arguments: args, optional: false };
 }
 
-/** `try { body } finally { __leave__(frame); }`: the frame comes off the stack however the code is left (#44). */
-function leaveAfter(body: AnyNode[], frame: string): AnyNode {
+/** `try { body } finally { call; }`: a function's frame comes off the stack, and a loop's variables off its frame, however the code is left (#44). */
+function tryFinally(body: AnyNode[], call: AnyNode): AnyNode {
   return {
     type: 'TryStatement',
     block: { type: 'BlockStatement', body },
     handler: null,
-    finalizer: { type: 'BlockStatement', body: [{ type: 'ExpressionStatement', expression: runtimeCall('__leave__', [{ type: 'Identifier', name: frame }]) }] },
+    finalizer: { type: 'BlockStatement', body: [{ type: 'ExpressionStatement', expression: call }] },
   };
 }
 
@@ -447,43 +420,58 @@ const FUNCTION_TYPES = new Set(['FunctionDeclaration', 'FunctionExpression', 'Ar
  * block instead, so each of those starts with `__resume__(__fr__)`. Nested
  * functions and classes have frames of their own and are left alone.
  */
-function suspendAtYieldAndAwait(node: AnyNode): void {
+function suspendAtYieldAndAwait(node: AnyNode, isAsync: boolean): void {
+  if (node.type === 'LabeledStatement') node.body._labeled = true;
   for (const key of Object.keys(node)) {
     if (key === 'loc' || key.startsWith('_')) continue;
     const child = node[key];
     if (Array.isArray(child)) {
-      for (let i = 0; i < child.length; i++) if (child[i] && typeof child[i].type === 'string') child[i] = suspended(child[i]);
+      for (let i = 0; i < child.length; i++) if (child[i] && typeof child[i].type === 'string') child[i] = suspended(child[i], isAsync);
     } else if (child && typeof child.type === 'string') {
-      node[key] = suspended(child);
+      node[key] = suspended(child, isAsync);
     }
   }
 }
 
-function suspended(n: AnyNode): AnyNode {
+function suspended(n: AnyNode, isAsync: boolean): AnyNode {
   if (FUNCTION_TYPES.has(n.type)) return n;
-  suspendAtYieldAndAwait(n);
+  suspendAtYieldAndAwait(n, isAsync);
   const frame = { type: 'Identifier', name: '__fr__' };
   if (n.type === 'AwaitExpression' || n.type === 'YieldExpression') {
-    const operand = runtimeCall('__suspend__', [frame, n.argument ?? voidZero()]);
+    // yield* passes through the function for each value (#169).
+    const operand = n.delegate
+      ? runtimeCall('__delegate__', [frame, n.argument, ...(isAsync ? [{ type: 'Literal', value: true }] : [])])
+      : runtimeCall('__suspend__', [frame, n.argument ?? voidZero()]);
     return runtimeCall('__resume__', [frame, { ...n, argument: operand }]);
   }
   const resume = () => ({ type: 'ExpressionStatement', expression: runtimeCall('__resume__', [frame]) });
   if (n.type === 'CatchClause') n.body.body.unshift(resume());
   if (n.type === 'TryStatement' && n.finalizer) n.finalizer.body.unshift(resume());
+  // for await (x of xs) awaits each value itself (#172): __awaiting__ suspends the frame at each, and it is back in
+  // the body and after the loop.
+  if (n.type === 'ForOfStatement' && n.await) {
+    n.right = runtimeCall('__awaiting__', [frame, n.right, { type: 'Literal', value: calledIn(n.right) }]);
+    n.body.body.unshift(resume());
+  }
+  // (Outside its labels: `continue label` needs the label on the loop.)
+  if (n.type === 'ForOfStatement' && n.await && !n._labeled || n.type === 'LabeledStatement' && isForAwait(unlabeled(n)) && !n._labeled) {
+    return { type: 'BlockStatement', body: [n, resume()] };
+  }
   return n;
 }
 
-/** `__popFrame__()`; with the line of a function's closing brace, a return step there showing `undefined`. */
-function buildPopFrame(endLine?: number): AnyNode {
-  return {
-    type: 'ExpressionStatement',
-    expression: {
-      type: 'CallExpression',
-      callee: { type: 'Identifier', name: '__popFrame__' },
-      arguments: endLine ? [voidZero(), { type: 'Literal', value: endLine }] : [],
-      optional: false,
-    },
-  };
+function isForAwait(n: AnyNode): boolean {
+  return n.type === 'ForOfStatement' && !!n.await;
+}
+
+/** An expression as the browser names it in `… is not async iterable`. */
+function calledIn(n: AnyNode): string {
+  return n.type === 'CallExpression' ? `${generate(n.callee)}(...) is not a function or its return value` : generate(n);
+}
+
+/** `__popFrame__(void 0, line, true)`: the return step at a function's closing brace, outside every block of it. */
+function buildPopFrame(endLine: number): AnyNode {
+  return { type: 'ExpressionStatement', expression: runtimeCall('__popFrame__', [voidZero(), { type: 'Literal', value: endLine }, { type: 'Literal', value: true }]) };
 }
 
 function buildLineArg(line: number, loc?: { start: { column: number }; end: { column: number } }): AnyNode {
@@ -501,42 +489,40 @@ function buildLineArg(line: number, loc?: { start: { column: number }; end: { co
 }
 
 /**
- * `__condition__(test, line, text, vars…)`: a step at the test with its result.
- * It refreshes the variables visible there (`varNames`), as a capture does, so
- * the step shows the state the test sees. `blockFrame` is a for loop's
- * let/const variables, whose frame is pushed in the loop body: the step shows
- * them in a frame of their own.
+ * `__condition__(test, line, text, scope, name, "i j", [i, j])`: a step at the
+ * test with its result. `blockFrame` shows a loop's own variables in a frame of
+ * their own: a for loop's let and const, whose scope is the body's, made anew
+ * at each iteration. A test with a call says where it is before it runs: the
+ * code before it may have ended in a block of its own.
  */
 function buildConditionWrapper(
   testExpr: AnyNode,
   columnRange: { start: { column: number }; end: { column: number } } | undefined,
-  varNames: string[],
   blockFrame?: { name: string; vars: string[] },
 ): AnyNode {
   const line = testExpr.loc?.start?.line ?? 0;
-  const exprText = generate(testExpr);
   const args: AnyNode[] = [
-    testExpr,
+    containsCall(testExpr) ? { type: 'SequenceExpression', expressions: [runtimeCall('__at__', scopeArg()), testExpr] } : testExpr,
     buildLineArg(line, columnRange),
-    { type: 'Literal', value: exprText },
-    ...buildVarArgs(varNames),
+    { type: 'Literal', value: generate(testExpr) },
   ];
+  if (_scope || blockFrame) args.push(scopeOrNull());
   if (blockFrame) {
-    while (args.length < 5) args.push({ type: 'Literal', value: null, raw: 'null' });
-    args.push({
-      type: 'ObjectExpression',
-      properties: [
-        { type: 'Property', key: { type: 'Identifier', name: 'name' }, value: { type: 'Literal', value: blockFrame.name }, kind: 'init', shorthand: false, computed: false, method: false },
-        { type: 'Property', key: { type: 'Identifier', name: 'vars' }, value: buildVarsObject(blockFrame.vars), kind: 'init', shorthand: false, computed: false, method: false },
-      ],
-    });
+    args.push({ type: 'Literal', value: blockFrame.name });
+    if (blockFrame.vars.length) args.push({ type: 'Literal', value: blockFrame.vars.join(' ') }, { type: 'ArrayExpression', elements: blockFrame.vars.map(name => ({ type: 'Identifier', name })) });
   }
-  return {
-    type: 'CallExpression',
-    callee: { type: 'Identifier', name: '__condition__' },
-    arguments: args,
-    optional: false,
-  };
+  return runtimeCall('__condition__', args);
+}
+
+/** Whether evaluating an expression runs a call of the program's, outside the functions in it. */
+function containsCall(node: AnyNode): boolean {
+  let found = false;
+  walkTree(node, n => {
+    if (FUNCTION_TYPES.has(n.type)) return false;
+    if (n.type === 'CallExpression' || n.type === 'NewExpression' || n.type === 'TaggedTemplateExpression') found = true;
+    return !found;
+  });
+  return found;
 }
 
 /** `__loop__();`: the loop guard, at the top of each iteration (#91): it counts iterations and checks the time budget. */
@@ -544,10 +530,53 @@ function buildLoopGuard(): AnyNode {
   return { type: 'ExpressionStatement', _isLoopGuard: true, expression: runtimeCall('__loop__', []) };
 }
 
+/** Where a block is: the variables it has besides its own declarations, and how a frame of its own would be named. */
+interface BlockPlace {
+  /** What the block is part of: `if`, `for`, `catch`, … */
+  name: string;
+  /** Its variables are shown in a frame of their own, named so: a loop's (#44). Otherwise only where one hides another (#171). */
+  ownFrame?: boolean;
+  /** Variables declared in its head: a for loop's, a catch's. */
+  head?: string[];
+}
+
+/** Every variable of a function's or the program's own scope: its parameters, what is hoisted to it, and its body's let, const and class declarations. */
+function rootNames(params: string[], body: AnyNode[]): string[] {
+  return [...new Set([...params, ...collectHoistedNames(body), ...collectLexicalNames(body)])];
+}
+
+/** The variables a block declares for itself: let, const and class, and its functions. */
+function blockNames(body: AnyNode[]): string[] {
+  return [...collectLexicalNames(body), ...body.filter(s => s.type === 'FunctionDeclaration' && s.id).map(s => s.id.name as string)];
+}
+
+/**
+ * Enter a block's scope, if it declares any variable: from here on, _scope
+ * names it. Returns what makes it at run time, `__scope__(parent, label,
+ * reader)`, or null for a block without variables of its own, and restores
+ * where the code was when `leave` is called.
+ */
+function enterScope(names: string[], place: BlockPlace): { made: AnyNode | null; name: string; leave: () => void } {
+  const [scope, frameNames] = [_scope, _frameNames];
+  const leave = () => { [_scope, _frameNames] = [scope, frameNames]; };
+  if (names.length === 0) return { made: null, name: '', leave };
+  // (A block's function is a variable of its function too, #93: the same one to a student.)
+  const hides = !place.ownFrame && names.some(n => frameNames.includes(n) && !_guardedNames.has(n));
+  const label = place.ownFrame || hides ? place.name : null;
+  const args = [scopeOrNull(), label === null ? nullLiteral() : { type: 'Literal', value: label }, ...buildReader(names)];
+  // Such a frame isn't one the steps go by: a statement on its test's line still belongs to the test's step.
+  if (hides) args.push({ type: 'Literal', value: true });
+  _scope = `__s${++_scopeCount}__`;
+  _frameNames = label === null ? [...frameNames, ...names] : names;
+  return { made: runtimeCall('__scope__', args), name: _scope, leave };
+}
+
 /**
  * Recursively instrument a block (array of statements).
- * `scopeVars` is the accumulated list of variable names visible in this scope.
- * `isTopLevel` indicates whether this is the program body.
+ * `scopeVars` is the accumulated list of variable names visible in this scope,
+ * for the functions in it to close over.
+ * `place`: the program's body, a function's (whose own scope is made
+ * already), or a block's.
  *
  * Steps follow pythontutor.com (#24): a capture comes before each statement,
  * showing the state before it runs (a condition's step comes from
@@ -557,8 +586,11 @@ function buildLoopGuard(): AnyNode {
 function instrumentBlock(
   body: AnyNode[],
   scopeVars: string[],
-  isTopLevel: boolean,
+  place: 'program' | 'function' | 'made' | BlockPlace,
 ): void {
+  const scope = typeof place === 'string' ? null : enterScope([...(place.head ?? []), ...blockNames(body)], place);
+  if (place === 'program') _frameNames = rootNames([], body);
+
   // Track which variables have been declared so far in this block.
   // We must NOT try to read `let`/`const` variables before their declaration
   // (temporal dead zone), so we only capture variables that have been seen.
@@ -572,8 +604,8 @@ function instrumentBlock(
     }
   }
   // The let/const/class names this block declares are in their temporal dead
-  // zone until their declaration runs, and so is an outer variable they shadow:
-  // a capture before then leaves them out.
+  // zone until their declaration runs, and so is an outer variable they
+  // shadow: a function made before then doesn't close over them.
   const pending = new Set(collectLexicalNames(body));
   const visible = () => declaredSoFar.filter(name => !pending.has(name));
 
@@ -592,9 +624,8 @@ function instrumentBlock(
     // them before the for statement (and its labels) is safe.
     const loop = unlabeled(stmt);
     if (loop.type === 'ForStatement' && loop.init) {
-      // Stash test/update column ranges on the for-statement for instrumentLoop
+      // Stash the test's column range on the for-statement for instrumentLoop
       if (loop.test?.loc) loop._testColRange = loop.test.loc;
-      if (loop.update?.loc) loop._updateColRange = loop.update.loc;
 
       if (loop.init.type === 'VariableDeclaration' && loop.init.kind === 'var') {
         const initDecl = loop.init;
@@ -627,17 +658,10 @@ function instrumentBlock(
 
     // The step before the statement runs. Synthetic statements (loop guards,
     // frame pushes and pops) have no line and take no step.
-    if (line > 0 && takesStepBefore(stepsLikeItsStatement(stmt)) && (!stmt._isBlockScopeInit || stmt._forColumnRange)) {
-      body.splice(i, 0, buildCaptureExpression(visible(), line, stmt._forColumnRange ?? undefined));
+    if (line > 0 && takesStepBefore(stepsLikeItsStatement(stmt))) {
+      body.splice(i, 0, buildCaptureExpression(line, stmt._forColumnRange ?? undefined));
       i += 1;
     }
-
-    // Save block-scoped loop vars before instrumentStatement deletes them.
-    // These were stashed by the for-init extraction path and belong only to
-    // the loop's block frame — not the parent scope.
-    const stmtBlockScopeVars: string[] | null = stmt._blockScopeVars
-      ? [...(stmt._blockScopeVars as string[])]
-      : null;
 
     // Recurse into nested structures first
     // Pass the full set of vars visible at this point.
@@ -651,35 +675,16 @@ function instrumentBlock(
 
     // After instrumenting, register this statement's declared names so that
     // subsequent statements see them.
-    // Skip block-scope-init declarations (extracted for-loop let/const vars) —
-    // those belong only to the loop's block frame, not the parent scope.
-    if (!stmt._isBlockScopeInit) {
-      const newNames = collectDeclaredNamesFromStmt(stmt);
-      for (const name of newNames) {
-        pending.delete(name);
-        if (!declaredSoFar.includes(name)) {
-          declaredSoFar.push(name);
-        }
-      }
+    for (const name of collectDeclaredNamesFromStmt(stmt)) {
+      pending.delete(name);
+      if (!declaredSoFar.includes(name)) declaredSoFar.push(name);
     }
 
-    // If instrumentLoop flagged a block-scope wrap (for while loops), replace body[i] with
-    // { const __bf__ = __pushFrame__('while', {}, true); try { while (...) {...} } finally { __leave__(__bf__); } }
-    // This keeps the block-scope frame alive during every condition check, and
-    // pops it however the loop is left: its test, break, a labeled break, a throw (#44).
-    if (loop._blockWrap) {
-      const { push } = loop._blockWrap as { push: AnyNode };
-      delete loop._blockWrap;
-      body[i] = { type: 'BlockStatement', body: [declareFrame('__bf__', push), leaveAfter([stmt], '__bf__')] };
-    }
-
-    // Remove block-scoped loop vars from the parent scope so they don't appear
-    // in captures after the loop ends (e.g. i in `for (let i...)` is loop-local).
-    if (stmtBlockScopeVars) {
-      for (const name of stmtBlockScopeVars) {
-        const idx = declaredSoFar.indexOf(name);
-        if (idx !== -1) declaredSoFar.splice(idx, 1);
-      }
+    // What a statement needs around it (a switch's scope), outside its labels.
+    if (loop._around) {
+      const { before, after } = loop._around as { before: AnyNode[]; after: AnyNode[] };
+      delete loop._around;
+      body[i] = { type: 'BlockStatement', body: [...before, stmt, ...after] };
     }
 
     i += 1;
@@ -687,23 +692,65 @@ function instrumentBlock(
 
   // The script's last step: the state after its last statement ran
   // (__endScript__, a step even on the line it last stepped at). The program's
-  // timers and promise callbacks run after it (#45). __globals__ reads every
-  // top-level name, for that step and to keep the Global frame current while
-  // functions and callbacks run.
-  if (isTopLevel) {
-    body.unshift(buildGlobalsReader(visible()));
+  // timers and promise callbacks run after it (#45).
+  if (place === 'program') {
     body.push({ type: 'ExpressionStatement', expression: runtimeCall('__endScript__', [{ type: 'Literal', value: finalLine }]) });
+  }
+
+  if (scope) {
+    if (scope.made) body.unshift(declareVariable('const', scope.name, scope.made));
+    scope.leave();
   }
 }
 
 /**
- * `__setGlobals__(function () { var __g__ = { __proto__: null }; try { __g__["a"] = a; } catch (__e__) {} … return __g__; });`,
- * the program's first statement: a reader of each top-level name's value,
- * leaving out those still in their temporal dead zone.
+ * `__setGlobals__(reader, undeclared)`, the program's first statement: how
+ * the runtime reads the top-level names, leaving out those still in their
+ * temporal dead zone, and the names the program assigns without declaring
+ * them, which JavaScript makes global (#147).
  */
-function buildGlobalsReader(names: string[]): AnyNode {
-  const reader = { type: 'FunctionExpression', id: null, params: [], body: { type: 'BlockStatement', body: readerBody(names, '__g__') }, generator: false, async: false };
-  return { type: 'ExpressionStatement', expression: runtimeCall('__setGlobals__', [reader]) };
+function buildGlobalsReader(names: string[], undeclared: string[]): AnyNode {
+  const args = buildReader(names);
+  if (undeclared.length) args.push({ type: 'ArrayExpression', elements: undeclared.map(n => ({ type: 'Literal', value: n })) });
+  return { type: 'ExpressionStatement', expression: runtimeCall('__setGlobals__', args) };
+}
+
+/** The names a piece of the program assigns: `x = 1`, `x++`, `[x] = …`, `for (x of …)`. */
+function assignedNames(node: AnyNode, names: string[] = []): string[] {
+  walkTree(node, n => {
+    if (n.type === 'AssignmentExpression') extractPatternNames(n.left, names);
+    else if (n.type === 'UpdateExpression') extractPatternNames(n.argument, names);
+    else if ((n.type === 'ForInStatement' || n.type === 'ForOfStatement') && n.left.type !== 'VariableDeclaration') extractPatternNames(n.left, names);
+  });
+  return names;
+}
+
+/** The names the program assigns and declares nowhere. */
+function undeclaredNames(ast: AnyNode): string[] {
+  const declared = new Set<string>();
+  walkTree(ast, n => {
+    if (n.type === 'Program') for (const name of ownBindings([], n, null)) declared.add(name);
+    else if (FUNCTION_TYPES.has(n.type)) for (const name of ownBindings(n.params ?? [], n.body, n.id)) declared.add(name);
+  });
+  return [...new Set(assignedNames(ast))].filter(n => !declared.has(n));
+}
+
+/** What the functions made inside this one assign: `items.forEach(x => { total += x; })` (#146). */
+function assignedInside(params: AnyNode[], body: AnyNode): string[] {
+  const names: string[] = [];
+  const visit = (n: AnyNode) => {
+    if (n.type === 'ClassDeclaration' || n.type === 'ClassExpression' || !FUNCTION_TYPES.has(n.type)) return;
+    assignedNames(n, names);
+    return false;
+  };
+  for (const p of params) walkTree(p, visit);
+  walkTree(body, visit);
+  return names;
+}
+
+/** Whether a variable the function's frame shows, its own or a closure's, can change while it waits on a call. */
+function canChange(own: Set<string>, inside: string[], enclosing: Set<string>): boolean {
+  return inside.some(name => own.has(name)) || !!_closureVarNames?.some(name => enclosing.has(name));
 }
 
 /**
@@ -829,13 +876,13 @@ function instrumentStatement(stmt: AnyNode, scopeVars: string[]): void {
       // to track the decision (not the synthetic loop guard's).
       instrumentExpression(stmt.test, scopeVars);
       if (!stmt._isLoopGuard) {
-        stmt.test = buildConditionWrapper(stmt.test, undefined, scopeVars);
+        stmt.test = buildConditionWrapper(stmt.test, undefined);
       }
       // Wrap bare (non-block) branches so captures and popFrames work inside them
       if (stmt.consequent.type !== 'BlockStatement') {
         stmt.consequent = { type: 'BlockStatement', body: [stmt.consequent] };
       }
-      instrumentBlock(stmt.consequent.body, scopeVars, false);
+      instrumentBlock(stmt.consequent.body, scopeVars, { name: 'if' });
       if (stmt.alternate) {
         if (stmt.alternate.type === 'IfStatement') {
           instrumentStatement(stmt.alternate, scopeVars);
@@ -843,7 +890,7 @@ function instrumentStatement(stmt: AnyNode, scopeVars: string[]): void {
           if (stmt.alternate.type !== 'BlockStatement') {
             stmt.alternate = { type: 'BlockStatement', body: [stmt.alternate] };
           }
-          instrumentBlock(stmt.alternate.body, scopeVars, false);
+          instrumentBlock(stmt.alternate.body, scopeVars, { name: 'else' });
         }
       }
       break;
@@ -867,34 +914,39 @@ function instrumentStatement(stmt: AnyNode, scopeVars: string[]): void {
       // variable of the same name isn't visible in any case (#90).
       const switchLexical = new Set(stmt.cases.flatMap((c: AnyNode) => collectLexicalNames(c.consequent)));
       const caseVars = scopeVars.filter(n => !switchLexical.has(n));
+      for (const c of stmt.cases) if (c.test) instrumentExpression(c.test, caseVars);
+      // One scope for them all, made in whichever case the switch goes to:
+      // { let __s__; switch (x) { case 1: __s__ = __scope__(…); … } }
+      const scope = enterScope([...new Set<string>(stmt.cases.flatMap((c: AnyNode) => blockNames(c.consequent)))], { name: 'switch' });
       for (const c of stmt.cases) {
-        if (c.test) instrumentExpression(c.test, caseVars);
-        if (c.consequent && c.consequent.length > 0) {
-          instrumentBlock(c.consequent, caseVars, false);
-        }
+        if (c.consequent.length === 0) continue;
+        instrumentBlock(c.consequent, caseVars, 'made');
+        if (scope.made) c.consequent.unshift({ type: 'ExpressionStatement', expression: { type: 'AssignmentExpression', operator: '=', left: { type: 'Identifier', name: scope.name }, right: structuredClone(scope.made) } });
       }
+      scope.leave();
+      if (scope.made) stmt._around = { before: [{ type: 'VariableDeclaration', kind: 'let', declarations: [{ type: 'VariableDeclarator', id: { type: 'Identifier', name: scope.name }, init: null }] }], after: [] };
       break;
     }
 
     case 'TryStatement':
       if (stmt.block) {
-        instrumentBlock(stmt.block.body, scopeVars, false);
+        instrumentBlock(stmt.block.body, scopeVars, { name: 'try' });
       }
       if (stmt.handler && stmt.handler.body) {
-        const catchVars = [...scopeVars];
+        const head: string[] = [];
         if (stmt.handler.param) {
           instrumentExpression(stmt.handler.param, scopeVars);
-          extractPatternNames(stmt.handler.param, catchVars);
+          extractPatternNames(stmt.handler.param, head);
         }
-        instrumentBlock(stmt.handler.body.body, catchVars, false);
+        instrumentBlock(stmt.handler.body.body, [...scopeVars, ...head], { name: 'catch', head });
       }
       if (stmt.finalizer) {
-        instrumentBlock(stmt.finalizer.body, scopeVars, false);
+        instrumentBlock(stmt.finalizer.body, scopeVars, { name: 'finally' });
       }
       break;
 
     case 'BlockStatement':
-      instrumentBlock(stmt.body, scopeVars, false);
+      instrumentBlock(stmt.body, scopeVars, { name: 'inner' });
       break;
 
     case 'VariableDeclaration':
@@ -925,7 +977,7 @@ function instrumentStatement(stmt: AnyNode, scopeVars: string[]): void {
     case 'WithStatement':
       instrumentExpression(stmt.object, scopeVars);
       if (stmt.body.type !== 'BlockStatement') stmt.body = { type: 'BlockStatement', body: [stmt.body] };
-      instrumentBlock(stmt.body.body, scopeVars, false);
+      instrumentBlock(stmt.body.body, scopeVars, { name: 'with' });
       break;
 
     case 'EmptyStatement':
@@ -995,9 +1047,10 @@ function instrumentExpression(expr: AnyNode, scopeVars: string[]): void {
  * Instrument a function declaration/expression/arrow.
  */
 function instrumentFunction(fn: AnyNode, _parentVars: string[]): void {
-  // Functions create their own scope — clear block-scope tracking
-  const savedParentVarNames = _parentVarNames;
-  _parentVarNames = null;
+  // A function has a scope of its own.
+  const savedScope = _scope;
+  const savedFrameNames = _frameNames;
+  _scope = null;
 
   // A function body's directives stay first (#89), and a 'use strict' makes it strict.
   const directives = fn.body.type === 'BlockStatement' ? takeDirectives(fn.body.body) : [];
@@ -1013,7 +1066,12 @@ function instrumentFunction(fn: AnyNode, _parentVars: string[]): void {
   // (#90): those visible where it is defined and the enclosing function's own
   // closure variables, but not the names it declares itself, which are its own
   // variables wherever they are read in it.
-  _closureVarNames = _functionDepth > 1 ? closureNames(_parentVars, savedClosureVarNames, ownBindings(fn.params, fn.body, fn.type === 'FunctionExpression' ? fn.id : null)) : null;
+  const own = ownBindings(fn.params, fn.body, fn.type === 'FunctionExpression' ? fn.id : null);
+  _closureVarNames = _functionDepth > 1 ? closureNames(_parentVars, savedClosureVarNames, own) : null;
+  const savedChanging = _changing;
+  const inside = assignedInside(fn.params, fn.body);
+  const changes = canChange(own, inside, savedChanging);
+  _changing = new Set([...savedChanging, ...inside]);
 
   // A function is named as JavaScript names it: its own name, else the variable or class member it is defined as.
   const name = fn.id?.name || fn._inferredName || '<anonymous>';
@@ -1044,50 +1102,80 @@ function instrumentFunction(fn: AnyNode, _parentVars: string[]): void {
   // Scope: params are available immediately; local declarations will be
   // discovered incrementally by instrumentBlock to avoid TDZ errors.
   const fnScopeVars = [...paramNames];
+  const names = rootNames(paramNames, body);
+  _frameNames = names;
   // Functions in the parameters' default values (#46).
   for (const param of fn.params) instrumentExpression(param, fnScopeVars);
+  // Arrow functions don't have their own `this`, so only capture it for regular functions.
+  // Derived class constructors must not read `this` before super() returns.
+  const captureThis = fn.type !== 'ArrowFunctionExpression' && !fn._skipThisCapture;
+  // A default value that calls a function: the frame is there while it runs (#169).
+  const entersEarly = enterAtDefaults(fn.params, name, paramNames, captureThis);
 
   // Instrument body statements. The capture before the first one is the
-  // step entering the function, with its parameters bound (instrumentFunction
-  // prepends __pushFrame__ before it).
-  instrumentBlock(body, fnScopeVars, false);
+  // step entering the function, with its parameters bound (its frame is
+  // pushed before it).
+  instrumentBlock(body, fnScopeVars, 'function');
 
   // A derived class's constructor shows its this once super() returns (#93).
   if (fn._skipThisCapture) markThisAfterSuper(body);
 
-  // Wrap return values so the frame pops AFTER the expression evaluates.
-  // Do this BEFORE wrapping the body in try/finally — otherwise the recursion
-  // into the user-level try would also rewrite our synthetic try.
+  // A return's step comes after its value is evaluated. Do this before the
+  // body is wrapped in try/finally below.
   wrapReturnsWithPopFrame(body);
 
   // A generator's or async function's frame leaves the stack at each yield
   // and await, and comes back when it resumes (#44).
-  if (fn.async || fn.generator) suspendAtYieldAndAwait({ type: 'BlockStatement', body });
+  if (fn.async || fn.generator) suspendAtYieldAndAwait({ type: 'BlockStatement', body }, !!fn.async);
 
-  // Wrap the body in `try { ... } finally { __leave__(__fr__); }`, so the
-  // frame (and any loop frames above it) leaves the stack however the
-  // function ends: a return (whose __popFrame__ has already popped it), a
-  // throw, or a generator's return(). Without it, a throw skips the trailing
-  // __popFrame__ and the frame leaks onto every later step.
-  const userBody = body.splice(0, body.length);
-  // The fall-through pop sits inside the try; reaching the closing brace is a
-  // return step there (an arrow function's expression body returns before it).
-  userBody.push(buildPopFrame(fnEndLine));
-  body.push(leaveAfter(userBody, '__fr__'));
-
-  // The frame is pushed at the very beginning of the function body (outside
-  // the try), before any user-visible operation, and kept as __fr__.
-  // Arrow functions don't have their own `this`, so only capture it for regular functions.
-  // Derived class constructors must not read \`this\` before super() returns.
-  const captureThis = fn.type !== 'ArrowFunctionExpression' && !fn._skipThisCapture;
-  body.unshift(declareFrame('__fr__', buildPushFrame(name, paramNames, false, _closureVarNames, captureThis), 'var'));
+  // Wrap the body in `try { ... } finally { __leave__(__fr__); }`: the frame
+  // leaves the stack when the function's code has really ended, however it
+  // does (a return, once the finally blocks around it have run, #168; a
+  // throw; a generator's return()).
+  // Its variables' reader is made inside the try, where the body's let and
+  // const are visible; reaching the closing brace is a return step there (an
+  // arrow function's expression body returns before it).
+  const userBody = [...buildReads(names, changes), ...body.splice(0, body.length), ...(fnEndLine ? [buildPopFrame(fnEndLine)] : [])];
+  body.push(
+    declareFrame(buildPushFrame(name, _closureVarNames, captureThis, entersEarly)),
+    tryFinally(userBody, runtimeCall('__leave__', [{ type: 'Identifier', name: '__fr__' }])),
+  );
   body.unshift(...directives);
 
   // Restore saved state
   _functionDepth = savedFunctionDepth;
   _closureVarNames = savedClosureVarNames;
-  _parentVarNames = savedParentVarNames;
+  _changing = savedChanging;
+  _scope = savedScope;
+  _frameNames = savedFrameNames;
   _strict = savedStrict;
+}
+
+let _entryCount = 0;
+
+/**
+ * `(a, b = next())` → `(a, b = (__enter__("f", 3, reader, this), __entered__(next())))`:
+ * a parameter's default value belongs to the function, so its frame is
+ * pushed before a call in one, with the parameters bound so far (#169).
+ * Returns the number the body finds that frame by, or 0.
+ */
+function enterAtDefaults(params: AnyNode[], name: string, paramNames: string[], captureThis: boolean): number {
+  const defaults: AnyNode[] = [];
+  for (const param of params) {
+    walkTree(param, n => {
+      if (FUNCTION_TYPES.has(n.type)) return false;
+      if (n.type !== 'AssignmentPattern' || !containsCall(n.right)) return;
+      defaults.push(n);
+      return false;
+    });
+  }
+  if (defaults.length === 0) return 0;
+  const id = ++_entryCount;
+  for (const d of defaults) {
+    const args = [{ type: 'Literal', value: name }, { type: 'Literal', value: id }, ...buildReader(paramNames), ...(captureThis ? [{ type: 'ThisExpression' }] : [])];
+    d.right = { type: 'SequenceExpression', expressions: [runtimeCall('__enter__', args), runtimeCall('__entered__', [d.right])] };
+  }
+  return id;
 }
 
 /** Names that can't be read as a variable everywhere (a generator's yield, strict mode's reserved words, a function's own arguments): never closure variables. */
@@ -1144,13 +1232,10 @@ function markThisAfterSuper(node: AnyNode): void {
 }
 
 /**
- * Wrap every ReturnStatement's argument so the frame pops AFTER the
- * return expression is evaluated:
+ * Wrap every ReturnStatement's argument, for the step that shows the value
+ * once it is evaluated:
  *   return expr  →  return __popFrame__(expr, line)
  *   return       →  return __popFrame__(undefined, line)
- *
- * The line number lets __popFrame__ emit a snapshot showing the return
- * value before the frame is removed from the call stack.
  */
 function wrapReturnsWithPopFrame(body: AnyNode[]): void {
   for (let i = 0; i < body.length; i++) {
@@ -1174,10 +1259,7 @@ function wrapReturnsWithPopFrame(body: AnyNode[]): void {
 
 /**
  * Recurse into nested control-flow statements to find ReturnStatements
- * that need __popFrame__ wrapping. Without this, a `return` inside a
- * try/catch/finally/for/while/switch/labeled block exits the function
- * with the call-stack frame still pushed, leaving phantom frames on
- * every subsequent visualization.
+ * that need __popFrame__ wrapping.
  *
  * Does NOT recurse into nested function/class bodies — those have their
  * own __pushFrame__/__popFrame__ pairs.
@@ -1248,93 +1330,28 @@ function instrumentLoop(stmt: AnyNode, scopeVars: string[]): void {
     else instrumentExpression(stmt.left, scopeVars);
   }
 
-  // Collect loop-specific variable declarations
-  const loopVars = [...scopeVars];
-  const blockScopedVars: string[] = [];
-
-  if (stmt.type === 'ForStatement' && stmt.init?.type === 'VariableDeclaration') {
-    const isBlockScoped = stmt.init.kind === 'let' || stmt.init.kind === 'const';
-    for (const decl of stmt.init.declarations) {
-      const names: string[] = [];
-      extractPatternNames(decl.id, names);
-      loopVars.push(...names);
-      if (isBlockScoped) blockScopedVars.push(...names);
-    }
-  } else if (
-    (stmt.type === 'ForInStatement' || stmt.type === 'ForOfStatement') &&
-    stmt.left?.type === 'VariableDeclaration'
-  ) {
-    const isBlockScoped = stmt.left.kind === 'let' || stmt.left.kind === 'const';
-    for (const decl of stmt.left.declarations) {
-      const names: string[] = [];
-      extractPatternNames(decl.id, names);
-      loopVars.push(...names);
-      if (isBlockScoped) blockScopedVars.push(...names);
-    }
+  // The let and const in the loop's head are variables of each iteration, and
+  // so are those a while loop's body declares: they are shown in a frame of
+  // their own. A var's are the function's.
+  const head: string[] = [];
+  const declared = stmt.type === 'ForStatement' ? stmt.init : stmt.left;
+  if (declared?.type === 'VariableDeclaration' && declared.kind !== 'var') {
+    for (const decl of declared.declarations) extractPatternNames(decl.id, head);
   }
-
-  // If instrumentBlock pre-extracted a let/const for-init, pick up the stashed names.
-  // They are NOT in scopeVars (we skip adding them to the parent's declaredSoFar),
-  // so add them to both loopVars and blockScopedVars here.
-  if (stmt._blockScopeVars) {
-    for (const name of stmt._blockScopeVars as string[]) {
-      if (!blockScopedVars.includes(name)) blockScopedVars.push(name);
-      if (!loopVars.includes(name)) loopVars.push(name);
-    }
-    delete stmt._blockScopeVars;
-  }
-
-  // For while/do-while loops, scan the body for let/const declarations.
-  // These are block-scoped to the loop body, just like for-loop init vars.
-  if (stmt.type === 'WhileStatement' || stmt.type === 'DoWhileStatement') {
-    const bodyStmts = stmt.body.type === 'BlockStatement' ? stmt.body.body : [stmt.body];
-    for (const s of bodyStmts) {
-      if (s.type === 'VariableDeclaration' && (s.kind === 'let' || s.kind === 'const')) {
-        for (const decl of s.declarations) {
-          const names: string[] = [];
-          extractPatternNames(decl.id, names);
-          for (const name of names) {
-            if (!blockScopedVars.includes(name)) blockScopedVars.push(name);
-            if (!loopVars.includes(name)) loopVars.push(name);
-          }
-        }
-      }
-    }
-  }
-
-  // Wrap loop test expressions with __condition__ (like if statements)
-  if (stmt.test && (stmt.type === 'WhileStatement' || stmt.type === 'DoWhileStatement' || stmt.type === 'ForStatement')) {
-    // For for-loops, pass the test's column range (stashed by instrumentBlock)
-    const testColRange = stmt._testColRange ?? undefined;
-    delete stmt._testColRange;
-    const isWhileLoop = stmt.type === 'WhileStatement' || stmt.type === 'DoWhileStatement';
-    if (blockScopedVars.length > 0 && (isWhileLoop || stmt.init === null)) {
-      // The loop's frame is pushed around the loop, so it is alive at the
-      // test: the test's variables go there and to its parent frame.
-      const savedParentVarNames = _parentVarNames;
-      const ancestorVars = savedParentVarNames || [];
-      _parentVarNames = scopeVars.filter((n: string) => !blockScopedVars.includes(n) && !ancestorVars.includes(n));
-      stmt.test = buildConditionWrapper(stmt.test, testColRange, scopeVars.filter((n: string) => !ancestorVars.includes(n)));
-      _parentVarNames = savedParentVarNames;
-    } else if (blockScopedVars.length > 0) {
-      // A for loop's let/const variables live in a frame pushed in its body
-      // (per-iteration bindings): the test's step shows them in a frame of its own.
-      stmt.test = buildConditionWrapper(stmt.test, testColRange, scopeVars, { name: 'for', vars: blockScopedVars });
-    } else {
-      stmt.test = buildConditionWrapper(stmt.test, testColRange, loopVars);
-    }
-  }
+  const isWhile = stmt.type === 'WhileStatement' || stmt.type === 'DoWhileStatement';
+  const name = stmt.type === 'ForInStatement' ? 'for...in' : stmt.type === 'ForOfStatement' ? 'for...of'
+    : stmt.type === 'WhileStatement' ? 'while' : stmt.type === 'DoWhileStatement' ? 'do...while' : 'for';
 
   // Ensure the body is a block statement
-  if (stmt.body.type !== 'BlockStatement') {
-    stmt.body = {
-      type: 'BlockStatement',
-      body: [stmt.body],
-    };
-  }
+  if (stmt.body.type !== 'BlockStatement') stmt.body = { type: 'BlockStatement', body: [stmt.body] };
+  const body: AnyNode[] = stmt.body.body;
+  const ownFrame = head.length > 0 || (isWhile && collectLexicalNames(body).length > 0);
 
-  // Insert loop guard at the top
-  stmt.body.body.unshift(buildLoopGuard());
+  // Wrap loop test expressions with __condition__ (like if statements)
+  if (stmt.test) {
+    stmt.test = buildConditionWrapper(stmt.test, stmt._testColRange ?? undefined, ownFrame ? { name, vars: head } : undefined);
+    delete stmt._testColRange;
+  }
 
   // NOTE: We intentionally do NOT move the for-update expression (e.g. `i++`)
   // into the loop body. For `for (let i = 0; ...; i++)`, the spec requires the
@@ -1345,71 +1362,17 @@ function instrumentLoop(stmt: AnyNode, scopeVars: string[]): void {
   // collapsing all closures onto the post-increment value. The tradeoff is
   // that there is no dedicated snapshot at the update line; the user steps
   // from the body of one iteration directly into the body of the next.
-  if (stmt.type === 'ForStatement') {
-    delete stmt._updateColRange;
-  }
+  // For the same reason the body's scope, whose reader reads `i`, is made anew
+  // at each iteration.
+  instrumentBlock(body, [...scopeVars, ...head], { name, ownFrame, head });
 
-  if (blockScopedVars.length > 0) {
-    // Determine descriptive frame name
-    const loopName = stmt.type === 'ForInStatement' ? 'for...in'
-      : stmt.type === 'ForOfStatement' ? 'for...of'
-        : stmt.type === 'WhileStatement' ? 'while'
-          : stmt.type === 'DoWhileStatement' ? 'do...while' : 'for';
+  // What runs between iterations (a for's update, a generator's next()) isn't
+  // in the body: its variables leave with it, however it is left. A while's
+  // test says where it is itself.
+  if (ownFrame && !isWhile) body.push(tryFinally(body.splice(0, body.length), runtimeCall('__at__', scopeArg())));
 
-    // For while/do-while, body-declared vars aren't available yet at push time
-    // (TDZ), so push with empty params — they'll appear in subsequent captures.
-    const isWhileStyle = stmt.type === 'WhileStatement' || stmt.type === 'DoWhileStatement';
-    const pushNode = buildPushFrame(loopName, isWhileStyle ? [] : blockScopedVars, true);
-
-    if (stmt.type === 'ForStatement' && stmt.init === null) {
-      // let/const init was pre-extracted into the parent block: push/pop go in a
-      // wrapper block around the for statement so the frame is alive during every
-      // condition check. instrumentBlock will apply the wrapper after this returns.
-      stmt._blockWrap = { push: pushNode };
-    } else if (isWhileStyle) {
-      // while/do-while: wrap the loop so the block frame is alive during condition
-      // checks (same approach as for-loops with extracted init).
-      stmt._blockWrap = { push: pushNode };
-    } else {
-      // for...in / for...of: no separate condition step, so the frame is pushed
-      // in the body (per-iteration bindings) and left in a finally, once the
-      // body is instrumented, so continue and break pop it too (#44).
-      stmt.body.body.splice(1, 0, pushNode);
-    }
-
-    // Set parent var context so captures distribute vars correctly.
-    // Exclude block-scoped loop vars — they belong to the block frame, not the parent.
-    const savedParentVarNames = _parentVarNames;
-
-    // When nesting block scopes (savedParentVarNames already set), exclude
-    // ancestor-frame variables. The two-frame distribution in __capture__
-    // would misplace them in the immediate parent rather than their actual
-    // owning frame. They are already captured correctly there.
-    const ancestorVars = savedParentVarNames || [];
-    _parentVarNames = scopeVars.filter(
-      (n: string) => !blockScopedVars.includes(n) && !ancestorVars.includes(n),
-    );
-    // For while/do-while, block-scoped vars are declared inside the body
-    // and must NOT be pre-included — let instrumentBlock discover them
-    // incrementally to respect TDZ (temporal dead zone).
-    const effectiveLoopVars = loopVars.filter(
-      (n: string) => !ancestorVars.includes(n) && !(isWhileStyle && blockScopedVars.includes(n)),
-    );
-
-    instrumentBlock(stmt.body.body, effectiveLoopVars, false);
-
-    const pushAt = stmt.body.body.indexOf(pushNode);
-    if (pushAt !== -1) {
-      const rest = stmt.body.body.splice(pushAt + 1);
-      stmt.body.body[pushAt] = declareFrame('__bf__', pushNode);
-      stmt.body.body.push(leaveAfter(rest, '__bf__'));
-    }
-
-    _parentVarNames = savedParentVarNames;
-  } else {
-    // No block-scoped vars (e.g. var-based loop) — normal instrumentation
-    instrumentBlock(stmt.body.body, loopVars, false);
-  }
+  // The loop guard at the top
+  body.unshift(buildLoopGuard());
 }
 
 /**
@@ -1483,21 +1446,29 @@ function privateFieldReaders(names: string[]): AnyNode {
  * names it, and steps (#46).
  */
 function instrumentStaticBlock(block: AnyNode, scopeVars: string[]): void {
-  const savedParentVarNames = _parentVarNames;
+  const [savedScope, savedFrameNames] = [_scope, _frameNames];
   const savedClosureVarNames = _closureVarNames;
   const savedFunctionDepth = _functionDepth;
-  _parentVarNames = null;
+  _scope = null;
   _functionDepth++;
-  _closureVarNames = _functionDepth > 1 ? closureNames(scopeVars, savedClosureVarNames, ownBindings([], { type: 'BlockStatement', body: block.body }, null)) : null;
+  const own = ownBindings([], { type: 'BlockStatement', body: block.body }, null);
+  _closureVarNames = _functionDepth > 1 ? closureNames(scopeVars, savedClosureVarNames, own) : null;
+  const names = rootNames([], block.body);
+  _frameNames = names;
+  const savedChanging = _changing;
+  const inside = assignedInside([], { type: 'BlockStatement', body: block.body });
+  const reads = buildReads(names, canChange(own, inside, savedChanging));
+  _changing = new Set([...savedChanging, ...inside]);
 
-  instrumentBlock(block.body, [], false);
+  instrumentBlock(block.body, [], 'function');
   const body = block.body.splice(0, block.body.length);
   block.body.push(
-    declareFrame('__fr__', buildPushFrame('<static_initializer>', [], false, _closureVarNames, true), 'var'),
-    leaveAfter(body, '__fr__'),
+    declareFrame(buildPushFrame('<static_initializer>', _closureVarNames, true)),
+    tryFinally([...reads, ...body], runtimeCall('__leave__', [{ type: 'Identifier', name: '__fr__' }])),
   );
 
   _functionDepth = savedFunctionDepth;
   _closureVarNames = savedClosureVarNames;
-  _parentVarNames = savedParentVarNames;
+  _changing = savedChanging;
+  [_scope, _frameNames] = [savedScope, savedFrameNames];
 }

@@ -161,10 +161,12 @@ export function shownCanon(v: RuntimeValue | undefined, heap: HeapObject[], dept
       if (depth > MAX_DEPTH) return '<deep>';
       seen = new Set(seen).add(h.id);
       const val = (x: RuntimeValue) => shownCanon(x, heap, depth + 1, seen);
-      const props = h.properties ?? [];
+      // (An array's, map's or set's own named properties, .name, aren't in the goldens, #160.)
+      const props = (h.properties ?? []).filter(p => !(/^(array|map|set)$/.test(h.objectType) && !p.keyValue && /^\.[^.]/.test(p.key)));
       if (h.objectType === 'object' && h.label === 'globalThis') return '<global>';
       switch (h.objectType) {
-        case 'function': return `fn:${h.label ?? ''}`;
+        case 'function':
+        case 'classDefinition': return `fn:${h.label ?? ''}`;
         case 'array': {
           // (A hole is drawn as an 'empty' value once #48 draws holes.)
           const items = props.filter(p => /^\d+$/.test(p.key)).map(p => ((p.value as { type: string }).type === 'empty' ? '<hole>' : val(p.value)));

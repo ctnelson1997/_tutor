@@ -18,7 +18,8 @@
  * isn't a difference:
  *  - V8 has names JSTutor doesn't show: functions and classes by the name they
  *    have inside themselves, `arguments`, variables without a value yet, and a
- *    block's variables from the loop's iteration before;
+ *    block's variables from the loop's iteration before; as a function
+ *    returns, it has left its let and const variables out;
  *  - a step at a test comes after the test has run (its badge says how it went);
  *  - V8 doesn't pause at `var x;`, a class declaration or `while (true)`;
  *  - dates, timers and clocks, iterators and promises are drawn by what they are.
@@ -41,14 +42,6 @@ export interface V8Pause { cut?: boolean; f: V8Frame[]; h: Record<string, V8Obje
 
 /** What the tracker knows. Delete a line when its issue is fixed. */
 const KNOWN: { issue: number; difference: RegExp; program?: RegExp }[] = [
-  { issue: 170, difference: / \(in nested loops\)/ },
-  { issue: 171, difference: / \(declared twice\)/ },
-  { issue: 168, difference: /^no-pause: .* \(in a finally block\)/ },
-  { issue: 169, difference: /^no-pause: .* > (nextId|inner)\]/, program: /default-params|yield-star/ },
-  { issue: 145, difference: / \(at the return\)/ },
-  { issue: 146, difference: / \(waiting\)/ },
-  { issue: 147, difference: /^missing-variable: .* Global\.\w+ \(never declared\)/ },
-  { issue: 160, difference: /^missing-property: .* of an array/ },
 ];
 
 const RETURN = 'return ↵';
@@ -76,7 +69,7 @@ function sameFunction(shown: string, v8: string): boolean {
 interface Pairs { card: Map<number, string>; object: Map<string, number> }
 
 /** What differs between a step and a pause with the same stack. The Global frame is there at every step; a callback's stack in V8 has none. */
-function compare(step: ExecutionSnapshot, frames: Frame[], pause: V8Pause, leaving: boolean, source: string): string[] {
+function compare(step: ExecutionSnapshot, frames: Frame[], pause: V8Pause, leaving: boolean, source: string, code: string): string[] {
   const problems: string[] = [];
   const cards = new Map(step.heap.map(h => [h.id, h]));
   const pairs: Pairs = { card: new Map(), object: new Map() };
@@ -118,8 +111,9 @@ function compare(step: ExecutionSnapshot, frames: Frame[], pause: V8Pause, leavi
     for (const v of frame.vars) {
       if (v.name === RETURN) continue;
       if (all[v.name] && isFunction(all[v.name]) && v.value.type === 'undefined') continue; // a function declared in a block, before the block ends
+      if (new RegExp(`^(let|const)\\b[^=;]*\\b${v.name.replace(/\$/g, '\\$')}\\b`).test(code)) continue; // the one it is about to hide
       if (all[v.name]) value(all[v.name], v.value, `${frame.name}.${v.name}`, why(v.name));
-      else problems.push(`extra-variable ${frame.name}.${v.name}${why(v.name)}`);
+      else if (!(top && leaving)) problems.push(`extra-variable ${frame.name}.${v.name}${why(v.name)}`);
     }
     for (const v of frame.closure) if (all[v.name]) value(all[v.name], v.value, `${frame.name}.closure.${v.name}`, where);
     const shown = new Set([...frame.vars, ...frame.closure].map(v => v.name));
@@ -156,7 +150,7 @@ function compare(step: ExecutionSnapshot, frames: Frame[], pause: V8Pause, leavi
     }
     // Drawn by what they are, not by properties
     if (shown.objectType === 'error' || /^(Date|RegExp|Promise|Error|WeakMap|WeakSet|ArrayBuffer|.*Iterator|.*Generator)$/.test(v8.tag!) || (v8.k !== 'array' && /Array$/.test(v8.tag!))) return;
-    const named = new Map(props.map(p => [p.key, p.value]));
+    const named = new Map(props.map(p => [v8.k === 'array' ? p.key.replace(/^\./, '') : p.key, p.value])); // (#160: an array's own named properties are .name)
     for (const [name, v] of v8.p!) {
       if (props.filter(p => p.key === name).length > 1) continue; // two symbols of one description
       const field = named.get(name);
@@ -201,13 +195,13 @@ export function compareRun(source: string, snapshots: readonly ExecutionSnapshot
   const at = (i: number, j: number) => i * trace.length + j;
   /** What step i would cost at pause j: undefined if it can't be there. */
   const cost = (i: number, j: number): number | undefined => {
-    const { frames, step, returning, leaving } = steps[i];
+    const { frames, step, returning, leaving, code } = steps[i];
     const { f } = trace[j];
     const top = f[f.length - 1], skipped = frames.length - f.length;
     if (top.line !== step.line || skipped !== (f[0].top ? 0 : 1)) return undefined;
     if (!f.every((x, k) => k + skipped === 0 || sameFunction(frames[k + skipped].name, x.name))) return undefined;
     if (returning && !top.returning) return undefined;
-    const problems = compare(step, frames, trace[j], leaving, source);
+    const problems = compare(step, frames, trace[j], leaving, source, code);
     found.set(at(i, j), problems);
     return problems.reduce((sum, p) => sum + (/ \(.*\)$| of an array$/.test(p) ? 1 : 6), 0); // a difference with a known reason says less about the pause
   };
@@ -267,31 +261,32 @@ function align(steps: number, pauses: number, cost: (step: number, pause: number
   return placed;
 }
 
-/** Run each program under the debugger, a few at a time. */
-async function trace(sources: readonly string[], most: number): Promise<V8Pause[][]> {
+/** How many programs run under the debugger at a time. */
+const AT_ONCE = 10;
+
+/** Run each program under the debugger, a few at a time, and give what each paused at to `compare` as it comes. */
+async function trace(sources: readonly string[], most: number, compare: (i: number, pauses: V8Pause[]) => Promise<void>): Promise<void> {
   const root = mkdtempSync(join(tmpdir(), 'js-steps-'));
   const tracer = fileURLToPath(new URL('./js-steps/trace.mjs', import.meta.url));
   const queue = [...sources.keys()];
   try {
-    await Promise.all(Array.from({ length: 6 }, async () => {
+    await Promise.all(Array.from({ length: AT_ONCE }, async () => {
       for (let i = queue.shift(); i !== undefined; i = queue.shift()) {
-        const program = join(root, `${i}.js`);
+        const [program, out] = [join(root, `${i}.js`), join(root, `${i}.jsonl`)];
         writeFileSync(program, sources[i]);
-        await new Promise<void>(resolve => {
-          const child = spawn(process.execPath, [tracer, program, join(root, `${i}.jsonl`), String(most)], { stdio: 'ignore' });
-          const timer = setTimeout(() => child.kill(), 20_000);
-          child.on('exit', () => { clearTimeout(timer); resolve(); });
+        const killed = await new Promise<boolean>(resolve => {
+          let late = false;
+          const child = spawn(process.execPath, [tracer, program, out, String(most)], { stdio: 'ignore' });
+          const timer = setTimeout(() => { late = true; child.kill(); }, 60_000);
+          child.on('exit', () => { clearTimeout(timer); resolve(late); });
         });
+        const pauses = !existsSync(out) ? [] : readFileSync(out, 'utf8').split('\n').flatMap(line => {
+          if (!line) return [];
+          try { return [JSON.parse(line) as V8Pause]; } catch { return []; } // killed as it wrote
+        });
+        await compare(i, killed ? [...pauses, { cut: true, f: [], h: {} }] : pauses);
       }
     }));
-    return sources.map((_, i) => {
-      const file = join(root, `${i}.jsonl`);
-      if (!existsSync(file)) return [];
-      return readFileSync(file, 'utf8').split('\n').flatMap(line => {
-        if (!line) return [];
-        try { return [JSON.parse(line) as V8Pause]; } catch { return [{ cut: true, f: [], h: {} }]; } // killed as it wrote
-      });
-    });
   } finally {
     rmSync(root, { recursive: true, force: true, maxRetries: 3 });
   }
@@ -309,25 +304,26 @@ async function main(): Promise<void> {
   const programs = files.length
     ? files.map(f => ({ id: f, source: readFileSync(f, 'utf8').replace(/\r\n/g, '\n') }))
     : loadCases().filter(c => !LEFT_OUT.test(c.id) && (!names.length || names.some(n => c.id.includes(n)))).map(c => ({ id: c.id, source: c.source }));
-  const traces = await trace(programs.map(p => p.source), option('pauses', 700));
   const known = new Map<number, number>();
+  const reports: string[] = [];
   let agree = 0, differ = 0, steps = 0;
-  for (const [i, p] of programs.entries()) {
-    if (!traces[i].length) { console.log(`${p.id}: V8 never paused in it`); continue; }
+  await trace(programs.map(p => p.source), option('pauses', 700), async (i, pauses) => {
+    const p = programs[i];
+    if (!pauses.length) { reports[i] = `${p.id}: V8 never paused in it`; return; }
     const reply = await runJsTutor(p.source);
-    if (reply.type !== 'result') { console.log(`${p.id}: ${reply.message}`); differ++; continue; }
+    if (reply.type !== 'result') { reports[i] = `${p.id}: ${reply.message}`; differ++; return; }
     steps += reply.snapshots.length;
-    const found = compareRun(p.source, reply.snapshots, traces[i]).filter(d => {
+    const found = compareRun(p.source, reply.snapshots, pauses).filter(d => {
       const k = KNOWN.find(x => x.difference.test(d) && (!x.program || x.program.test(p.id)));
       if (k) known.set(k.issue, (known.get(k.issue) ?? 0) + 1);
       return !k;
     });
-    if (!found.length) { agree++; continue; }
+    if (!found.length) { agree++; return; }
     differ++;
-    console.log(`${p.id} (${reply.snapshots.length} steps, ${traces[i].length} pauses): ${found.length} differences`);
     const unlike = [...new Map(found.map(d => [d.replace(/step \d+ /, ''), d])).values()];
-    for (const d of unlike.slice(0, show)) console.log(`   ${d}`);
-  }
+    reports[i] = [`${p.id} (${reply.snapshots.length} steps, ${pauses.length} pauses): ${found.length} differences`, ...unlike.slice(0, show).map(d => `   ${d}`)].join('\n');
+  });
+  for (const report of reports) if (report) console.log(report);
   console.log(`== ${agree} of ${programs.length} programs agree with V8 (${steps} steps)${[...known].sort((a, b) => a[0] - b[0]).map(([issue, n]) => ` · #${issue}: ${n}`).join('')} ==`);
   process.exit(differ ? 1 : 0);
 }
