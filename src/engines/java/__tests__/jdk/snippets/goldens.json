@@ -2939,6 +2939,60 @@
   },
   "Object o = new PriorityQueue<>(List.of(1)).clone();": {
    "javac": "Main.java:9: error: clone() has protected access in Object\n    Object o = new PriorityQueue<>(List.of(1)).clone();\n                                              ^\n1 error"
+  },
+  "f(); ## static void f() { BufferedReader br = new BufferedReader(new InputStreamReader(System.in)); String s = br.readLine(); }": {
+   "javac": "Main.java:7: error: unreported exception IOException; must be caught or declared to be thrown\n  static void f() { BufferedReader br = new BufferedReader(new InputStreamReader(System.in)); String s = br.readLine(); }\n                                                                                                                    ^\n1 error"
+  },
+  "f(); ## static void f() { try { StringReader r = new StringReader(\"a\"); r.close(); } catch (IOException e) {} }": {
+   "javac": "Main.java:7: error: exception IOException is never thrown in body of corresponding try statement\n  static void f() { try { StringReader r = new StringReader(\"a\"); r.close(); } catch (IOException e) {} }\n                                                                               ^\n1 error"
+  },
+  "f(); ## static void f() { try (BufferedReader br = new BufferedReader(new StringReader(\"a\"))) { System.out.println(1); } }": {
+   "javac": "Main.java:7: error: unreported exception IOException; must be caught or declared to be thrown\n  static void f() { try (BufferedReader br = new BufferedReader(new StringReader(\"a\"))) { System.out.println(1); } }\n                                        ^\n  exception thrown from implicit call to close() on resource variable 'br'\n1 error"
+  },
+  "f(); ## static void f() { PrintWriter p = new PrintWriter(System.out); p.write(\"a\"); StringWriter s = new StringWriter(); s.write(\"b\"); s.append('c'); s.close(); }": {
+   "javac": "Main.java:7: error: unreported exception IOException; must be caught or declared to be thrown\n  static void f() { PrintWriter p = new PrintWriter(System.out); p.write(\"a\"); StringWriter s = new StringWriter(); s.write(\"b\"); s.append('c'); s.close(); }\n                                                                                                                                                        ^\n1 error"
+  },
+  "f(); ## static void f() { try (R r = new R()) { System.out.println(1); } } static class R implements AutoCloseable { public void close() throws Exception {} }": {
+   "javac": "Main.java:7: error: unreported exception Exception; must be caught or declared to be thrown\n  static void f() { try (R r = new R()) { System.out.println(1); } } static class R implements AutoCloseable { public void close() throws Exception {} }\n                           ^\n  exception thrown from implicit call to close() on resource variable 'r'\n1 error"
+  },
+  "f(); ## static void f() { R r = new R(); try (r) { System.out.println(1); } } static class R implements AutoCloseable { public void close() throws java.io.IOException {} }": {
+   "javac": "Main.java:7: error: unreported exception IOException; must be caught or declared to be thrown\n  static void f() { R r = new R(); try (r) { System.out.println(1); } } static class R implements AutoCloseable { public void close() throws java.io.IOException {} }\n                                        ^\n1 error"
+  },
+  "f(); ## static void f() { try (AutoCloseable r = () -> {}) { System.out.println(1); } }": {
+   "javac": "Main.java:7: error: unreported exception Exception; must be caught or declared to be thrown\n  static void f() { try (AutoCloseable r = () -> {}) { System.out.println(1); } }\n                                       ^\n  exception thrown from implicit call to close() on resource variable 'r'\n1 error"
+  },
+  "f(); ## static void f() { try (var r = new R()) { System.out.println(1); } catch (java.io.IOException e) { } } static class R implements AutoCloseable { public void close() throws Exception {} }": {
+   "javac": "Main.java:7: error: unreported exception Exception; must be caught or declared to be thrown\n  static void f() { try (var r = new R()) { System.out.println(1); } catch (java.io.IOException e) { } } static class R implements AutoCloseable { public void close() throws Exception {} }\n                             ^\n  exception thrown from implicit call to close() on resource variable 'r'\n1 error"
+  },
+  "f(); ## static void f() { try (R a = new R(); R b = new R()) { System.out.println(1); } finally { } } static class S { public void close() throws Exception {} } static class R extends S implements AutoCloseable { }": {
+   "javac": "Main.java:7: error: unreported exception Exception; must be caught or declared to be thrown\n  static void f() { try (R a = new R(); R b = new R()) { System.out.println(1); } finally { } } static class S { public void close() throws Exception {} } static class R extends S implements AutoCloseable { }\n                           ^\n  exception thrown from implicit call to close() on resource variable 'a'\nMain.java:7: error: unreported exception Exception; must be caught or declared to be thrown\n  static void f() { try (R a = new R(); R b = new R()) { System.out.println(1); } finally { } } static class S { public void close() throws Exception {} } static class R extends S implements AutoCloseable { }\n                                          ^\n  exception thrown from implicit call to close() on resource variable 'b'\n2 errors"
+  },
+  "f(); ## static R q; static void f() { try (Main.q) { System.out.println(1); } } static class R implements AutoCloseable { public void close() throws Exception {} }": {
+   "javac": "Main.java:7: error: unreported exception Exception; must be caught or declared to be thrown\n  static R q; static void f() { try (Main.q) { System.out.println(1); } } static class R implements AutoCloseable { public void close() throws Exception {} }\n                                         ^\n1 error"
+  },
+  "f(); ## static void f() { try (R r = new R()) { System.out.println(1); } } interface R2 extends AutoCloseable { void close() throws java.io.IOException; } static class R implements AutoCloseable { R() throws java.io.IOException {} public void close() throws java.io.IOException {} }": {
+   "javac": "Main.java:7: error: unreported exception IOException; must be caught or declared to be thrown\n  static void f() { try (R r = new R()) { System.out.println(1); } } interface R2 extends AutoCloseable { void close() throws java.io.IOException; } static class R implements AutoCloseable { R() throws java.io.IOException {} public void close() throws java.io.IOException {} }\n                               ^\nMain.java:7: error: unreported exception IOException; must be caught or declared to be thrown\n  static void f() { try (R r = new R()) { System.out.println(1); } } interface R2 extends AutoCloseable { void close() throws java.io.IOException; } static class R implements AutoCloseable { R() throws java.io.IOException {} public void close() throws java.io.IOException {} }\n                           ^\n  exception thrown from implicit call to close() on resource variable 'r'\n2 errors"
+  },
+  "f(); ## static void f() { int x; throw new java.io.IOException(); } static void g() { int y; System.out.println(y); } static int h() { }": {
+   "javac": "Main.java:7: error: missing return statement\n  static void f() { int x; throw new java.io.IOException(); } static void g() { int y; System.out.println(y); } static int h() { }\n                                                                                                                                 ^\nMain.java:7: error: variable y might not have been initialized\n  static void f() { int x; throw new java.io.IOException(); } static void g() { int y; System.out.println(y); } static int h() { }\n                                                                                                          ^\nMain.java:7: error: unreported exception IOException; must be caught or declared to be thrown\n  static void f() { int x; throw new java.io.IOException(); } static void g() { int y; System.out.println(y); } static int h() { }\n                           ^\n3 errors"
+  },
+  "f(); ## static void f() { throw new java.io.IOException(); } static int h() { } static void g() { int y; System.out.println(y); final int z = 1; }": {
+   "javac": "Main.java:7: error: missing return statement\n  static void f() { throw new java.io.IOException(); } static int h() { } static void g() { int y; System.out.println(y); final int z = 1; }\n                                                                        ^\nMain.java:7: error: variable y might not have been initialized\n  static void f() { throw new java.io.IOException(); } static int h() { } static void g() { int y; System.out.println(y); final int z = 1; }\n                                                                                                                      ^\nMain.java:7: error: unreported exception IOException; must be caught or declared to be thrown\n  static void f() { throw new java.io.IOException(); } static int h() { } static void g() { int y; System.out.println(y); final int z = 1; }\n                    ^\n3 errors"
+  },
+  "f(); ## static void f() { int y; System.out.println(y); return; } static int h() { while (true) {} } static void g() { return; System.out.println(1); }": {
+   "javac": "Main.java:7: error: unreachable statement\n  static void f() { int y; System.out.println(y); return; } static int h() { while (true) {} } static void g() { return; System.out.println(1); }\n                                                                                                                         ^\nMain.java:7: error: variable y might not have been initialized\n  static void f() { int y; System.out.println(y); return; } static int h() { while (true) {} } static void g() { return; System.out.println(1); }\n                                              ^\n2 errors"
+  },
+  "f(); ## static void f() { int y; System.out.println(y); new Exception(); } class K { int h() { } } static int g() { }": {
+   "javac": "Main.java:7: error: missing return statement\n  static void f() { int y; System.out.println(y); new Exception(); } class K { int h() { } } static int g() { }\n                                                                                         ^\nMain.java:7: error: missing return statement\n  static void f() { int y; System.out.println(y); new Exception(); } class K { int h() { } } static int g() { }\n                                                                                                              ^\nMain.java:7: error: variable y might not have been initialized\n  static void f() { int y; System.out.println(y); new Exception(); } class K { int h() { } } static int g() { }\n                                              ^\n3 errors"
+  },
+  "## int a = g(); Main() throws java.io.IOException {} Main(int x) {} int g() throws java.io.IOException { return 1; }": {
+   "javac": "Main.java:7: error: unreported exception IOException; must be caught or declared to be thrown\n  int a = g(); Main() throws java.io.IOException {} Main(int x) {} int g() throws java.io.IOException { return 1; }\n           ^\n1 error"
+  },
+  "## int a = g(); Main() throws java.io.IOException {} Main(int x) { this(); } int g() throws java.io.IOException { return 1; }": {
+   "javac": "Main.java:7: error: unreported exception IOException; must be caught or declared to be thrown\n  int a = g(); Main() throws java.io.IOException {} Main(int x) { this(); } int g() throws java.io.IOException { return 1; }\n                                                                      ^\n1 error"
+  },
+  "## final int z; { int q = 1; } Main() { } Main(int k) { z = 1; }": {
+   "javac": "Main.java:7: error: variable z might not have been initialized\n  final int z; { int q = 1; } Main() { } Main(int k) { z = 1; }\n                                       ^\n1 error"
   }
  },
  "programs": {
@@ -4886,6 +4940,277 @@
   },
   "System.out.println(IntStream.of(3).max().orElseGet(() -> 9) + \" \" + IntStream.empty().max().orElseGet(() -> 9) + \" \" + OptionalInt.of(4).stream().sum() + \" \" + OptionalDouble.empty().orElseGet(() -> 1.5) + \" \" + OptionalLong.of(3).stream().sum() + \" \" + OptionalDouble.of(2).stream().boxed().toList() + \" \" + Optional.of(1).stream().toList());": {
    "stdout": "3 9 4 1.5 3 [2.0] [1]"
+  },
+  "BufferedReader br = new BufferedReader(new StringReader(\"one\\ntwo\\r\\nthree\\rfour\\n\\nend\")); String s; while ((s = br.readLine()) != null) System.out.println(\"[\" + s + \"]\"); System.out.println(br.readLine() + \" \" + br.read() + \" \" + br.ready()); br.close(); try { br.readLine(); } catch (IOException e) { System.out.println(e); } try { br.read(); } catch (IOException e) { System.out.println(e); } br.close();": {
+   "stdout": "[one]\n[two]\n[three]\n[four]\n[]\n[end]\nnull -1 true\njava.io.IOException: Stream closed\njava.io.IOException: Stream closed"
+  },
+  "BufferedReader br = new BufferedReader(new StringReader(\"abc\\ndef\\nghi\")); System.out.println((char) br.read() + \" \" + br.readLine()); char[] b = new char[5]; System.out.println(br.read(b) + \" \" + Arrays.toString(b)); System.out.println(br.read(b, 1, 9 > 4 ? 2 : 0) + new String(b)); System.out.println(br.skip(5) + \" \" + br.read()); try { br.read(b, 3, 4); } catch (IndexOutOfBoundsException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "a bc\n5 [d, e, f, \n, g]\n2dhi\ng\n0 -1\nRange [3, 3 + 4) out of bounds for length 5"
+  },
+  "StringReader r = new StringReader(\"hello world\"); r.mark(0); System.out.println((char) r.read() + \"\" + (char) r.read()); r.reset(); System.out.println((char) r.read() + \" \" + r.skip(4) + (char) r.read() + (char) r.read() + r.ready() + r.markSupported()); int c; while ((c = r.read()) != -1) System.out.print((char) c + \".\"); System.out.println(r.ready()); r.close(); try { r.read(); } catch (IOException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "he\nh 4 wtruetrue\no.r.l.d.true\nStream closed"
+  },
+  "BufferedReader br = new BufferedReader(new StringReader(\"a\\nb\\nc\\nd\")); System.out.println(br.lines().limit(2).toList() + br.readLine()); System.out.println(br.lines().map(String::toUpperCase).collect(Collectors.joining(\",\"))); br.mark(10); br.reset(); BufferedReader q = new BufferedReader(new StringReader(\"xyz\")); try { q.reset(); } catch (IOException e) { System.out.println(e); } q.read(); q.mark(5); q.read(); q.reset(); System.out.println((char) q.read());": {
+   "stdout": "[a, b]c\nD\njava.io.IOException: Stream not marked\ny"
+  },
+  "PrintWriter out = new PrintWriter(System.out); out.println(\"never flushed\");": {
+   "stdout": ""
+  },
+  "PrintWriter out = new PrintWriter(System.out); out.println(\"one\"); System.out.println(\"two\"); out.flush(); out.print(\"three\"); out.flush(); System.out.println();": {
+   "stdout": "two\none\nthree"
+  },
+  "PrintWriter out = new PrintWriter(System.out, true); out.print(\"a\"); System.out.print(\"b\"); out.println(\"c\"); out.printf(\"%d\", 5); out.print(\"lost\");": {
+   "stdout": "bac\n5"
+  },
+  "BufferedWriter w = new BufferedWriter(new OutputStreamWriter(System.out)); w.write(\"line 1\"); w.newLine(); w.write(\"abcdef\", 1, 3); w.write(33); w.append(\"z\").append('y'); w.newLine(); w.flush(); System.out.println(\"mid\"); w.write(\"end\"); w.close(); System.out.println(\"closed too\"); try { w.write(\"x\"); } catch (IOException e) { System.err.println(e); }": {
+   "stdout": "line 1\nbcd!zy\nmid\nend"
+  },
+  "StringWriter sw = new StringWriter(); BufferedWriter w = new BufferedWriter(sw, 4); w.write(\"abc\"); System.out.println(\"[\" + sw + \"]\"); w.write(\"defgh\"); System.out.println(\"[\" + sw + \"]\"); w.flush(); System.out.println(\"[\" + sw + \"]\"); w.close(); w.close(); try { w.write(\"x\"); } catch (IOException e) { System.out.println(e.getMessage()); } try { w.flush(); } catch (IOException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "[]\n[abcdefgh]\n[abcdefgh]\nStream closed\nStream closed"
+  },
+  "try (BufferedReader br = new BufferedReader(new StringReader(\"5\\nx\"))) { int n = Integer.parseInt(br.readLine()); System.out.println(n * 2); n = Integer.parseInt(br.readLine()); } catch (IOException | NumberFormatException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "10\nFor input string: \"x\""
+  },
+  "System.setIn(new ByteArrayInputStream(\"12 abc\\nline two\\n\".getBytes())); Scanner sc = new Scanner(System.in); System.out.println(sc.nextInt() + sc.next()); sc.nextLine(); System.out.println(sc.nextLine());": {
+   "stdout": "12abc\nline two"
+  },
+  "System.setIn(new ByteArrayInputStream(\"first\\nsecond\\n\".getBytes())); BufferedReader br = new BufferedReader(new InputStreamReader(System.in)); System.out.println(br.readLine() + br.readLine() + br.readLine());": {
+   "stdout": "firstsecondnull"
+  },
+  "ByteArrayInputStream in = new ByteArrayInputStream(new byte[]{1, -1, 3, 4, 5}); System.out.println(in.read() + \" \" + in.read() + \" \" + in.available() + \" \" + in.skip(1) + \" \" + in.read()); byte[] b = new byte[4]; System.out.println(in.read(b) + Arrays.toString(b) + in.read(b) + in.read());": {
+   "stdout": "1 255 3 1 4\n1[5, 0, 0, 0]-1-1"
+  },
+  "System.out.println(\"héé\".getBytes(\"UTF-8\").length + \" \" + \"héé\".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1).length + Arrays.toString(\"hé€\".getBytes(java.nio.charset.StandardCharsets.US_ASCII)) + Arrays.toString(\"h€\".getBytes(java.nio.charset.StandardCharsets.UTF_16)) + new String(new byte[]{104, -23}, java.nio.charset.StandardCharsets.ISO_8859_1) + new String(\"€x\".getBytes(\"UTF-16LE\"), \"UTF-16LE\")); try { \"a\".getBytes(\"nope\"); } catch (UnsupportedEncodingException e) { System.out.println(e); } System.out.println(java.nio.charset.StandardCharsets.UTF_8 + \" \" + java.nio.charset.Charset.forName(\"utf-8\").equals(java.nio.charset.StandardCharsets.UTF_8) + java.nio.charset.Charset.forName(\"latin1\")); try { java.nio.charset.Charset.forName(\"nope\"); } catch (IllegalArgumentException e) { System.out.println(e); }": {
+   "stdout": "5 3[104, 63, 63][-2, -1, 0, 104, 32, -84]hé€x\njava.io.UnsupportedEncodingException: nope\nUTF-8 trueISO-8859-1\njava.nio.charset.UnsupportedCharsetException: nope"
+  },
+  "System.out.println(\"before\"); System.out.close(); System.out.println(\"after\"); System.err.println(\"err \" + System.out.checkError());": {
+   "stdout": "before"
+  },
+  "Reader r = new StringReader(\"abc\"); System.out.println(r instanceof Closeable); Writer w = new StringWriter(); w.write(\"q\"); w.append(\"r\"); System.out.println(w); BufferedReader b = new BufferedReader(r); System.out.println(b.readLine() + r.read()); try { new BufferedReader(null); } catch (NullPointerException e) { System.out.println(\"npe\"); } try { new StringReader(null); } catch (NullPointerException e) { System.out.println(\"npe2\"); } try { new BufferedReader(r, 0); } catch (IllegalArgumentException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "true\nqr\nabc-1\nnpe\nnpe2\nBuffer size <= 0"
+  },
+  "Scanner sc = new Scanner(new BufferedReader(new StringReader(\"3 4\\nx y\"))); System.out.println(sc.nextInt() + sc.nextInt() + sc.nextLine() + sc.nextLine() + sc.hasNext()); Scanner s2 = new Scanner(new StringReader(\"a,b\")).useDelimiter(\",\"); System.out.println(s2.next() + s2.next());": {
+   "stdout": "7x yfalse\nab"
+  },
+  "BufferedReader br = new BufferedReader(new StringReader(\"10 20 30\\n1 2\")); StringTokenizer st = new StringTokenizer(br.readLine()); int sum = 0; while (st.hasMoreTokens()) sum += Integer.parseInt(st.nextToken()); System.out.println(sum + \" \" + Arrays.stream(br.readLine().split(\" \")).mapToInt(Integer::parseInt).sum());": {
+   "stdout": "60 3"
+  },
+  "PrintWriter p = new PrintWriter(System.out); for (int i = 0; i < 1500; i++) p.println(\"n\" + i % 10); StringWriter s = new StringWriter(); s.write(new char[]{'a', 'b'}); s.write(new char[]{'a', 'b', 'c'}, 1, 2); System.out.println(s);": {
+   "stdout": "abbc"
+  },
+  "PrintWriter p = new PrintWriter(System.out); p.print(\"q\".repeat(20000)); System.out.println(); System.out.println(\"end\");": {
+   "stdout": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq\nend"
+  },
+  "StringWriter sw = new StringWriter(); sw.write(\"abc\"); sw.getBuffer().setLength(0); sw.append(\"x\"); StringBuffer b = sw.getBuffer(); sw.write(\"y\"); b.insert(0, \"z\"); System.out.println(sw + \" \" + b + \" \" + (b == sw.getBuffer()));": {
+   "stdout": "zxy zxy true"
+  },
+  "String line = new BufferedReader(new InputStreamReader(System.in)).readLine(); System.out.println(line); int n = line.length();": {
+   "stdout": "null",
+   "exception": "java.lang.NullPointerException"
+  },
+  "StringBuilder sb = new StringBuilder(); Appendable a = sb; a.append(\"x\").append('y'); System.out.println(sb); Writer w = new PrintWriter(System.out, true); w.write(\"w\"); w.flush(); System.out.println();": {
+   "stdout": "xy\nw"
+  },
+  "int c; StringBuilder sb = new StringBuilder(); Reader r = new StringReader(\"Hello, World\"); while ((c = r.read()) != -1) { char ch = (char) c; if (Character.isLetter(ch)) sb.append(ch); } System.out.println(sb); r.close();": {
+   "stdout": "HelloWorld"
+  },
+  "char[] buf = new char[4]; Reader r = new StringReader(\"Hello, World\"); int n; while ((n = r.read(buf)) > 0) System.out.print(\"[\" + new String(buf, 0, n) + \"]\"); System.out.println(n + \" \" + r.read(buf, 0, 0));": {
+   "stdout": "[Hell][o, W][orld]-1 0"
+  },
+  "Object o = new StringWriter(); System.out.println(o.getClass() + \" \" + (o instanceof Writer) + \" \" + (new BufferedReader(new StringReader(\"\")) instanceof Reader) + \" \" + new BufferedReader(new StringReader(\"\")).readLine());": {
+   "stdout": "class java.io.StringWriter true true null"
+  },
+  "try { throw new UncheckedIOException(\"wrapped\", new IOException(\"inner\")); } catch (UncheckedIOException e) { System.out.println(e + \" \" + e.getCause()); } try { throw new EOFException(\"done\"); } catch (IOException e) { System.out.println(e); }": {
+   "stdout": "java.io.UncheckedIOException: wrapped java.io.IOException: inner\njava.io.EOFException: done"
+  },
+  "BufferedReader br = new BufferedReader(new InputStreamReader(System.in)); while (br.ready()) System.out.println(br.readLine()); System.out.println(\"done \" + System.in.read() + \" \" + System.in.available());": {
+   "stdout": "done -1 0"
+  },
+  "try { String s = null; System.out.println(s.length()); } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot invoke \"String.length()\" because \"s\" is null"
+  },
+  "try { System.out.println(f().length()); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## static String f() { return null; }": {
+   "stdout": "Cannot invoke \"String.length()\" because the return value of \"Main.f()\" is null"
+  },
+  "try { System.out.println(f(1, \"a\").trim().length()); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## static String f(int a, String b) { return null; }": {
+   "stdout": "Cannot invoke \"String.trim()\" because the return value of \"Main.f(int, String)\" is null"
+  },
+  "try { int[] a = g(); System.out.println(a[0]); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## static int[] g() { return null; }": {
+   "stdout": "Cannot load from int array because \"a\" is null"
+  },
+  "try { System.out.println(g()[0]); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## static int[] g() { return null; }": {
+   "stdout": "Cannot load from int array because the return value of \"Main.g()\" is null"
+  },
+  "try { Map<String, Integer> m = new HashMap<>(); int x = m.get(\"a\"); } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot invoke \"java.lang.Integer.intValue()\" because the return value of \"java.util.Map.get(Object)\" is null"
+  },
+  "try { Map<String, List<Integer>> m = new HashMap<>(); m.get(\"a\").add(1); } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot invoke \"java.util.List.add(Object)\" because the return value of \"java.util.Map.get(Object)\" is null"
+  },
+  "try { Main o = new Main(); System.out.println(o.next.next.v); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## Main next; int v;": {
+   "stdout": "Cannot read field \"next\" because \"o.next\" is null"
+  },
+  "try { Main o = new Main(); System.out.println(o.next().v); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## Main next; int v; Main next() { return next; }": {
+   "stdout": "Cannot read field \"v\" because the return value of \"Main.next()\" is null"
+  },
+  "try { Main[] os = new Main[2]; os[1].v = 5; } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## int v;": {
+   "stdout": "Cannot assign field \"v\" because \"os[1]\" is null"
+  },
+  "try { int[][] g = new int[2][]; g[1][0] = 3; } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot store to int array because \"g[1]\" is null"
+  },
+  "try { String[] s = new String[2]; int i = 1; System.out.println(s[i].length() + s[i + 1].length()); } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot invoke \"String.length()\" because \"s[i]\" is null"
+  },
+  "try { System.out.println(q.length()); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## static String q;": {
+   "stdout": "Cannot invoke \"String.length()\" because \"Main.q\" is null"
+  },
+  "try { new Main().h(); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## String z; void h() { System.out.println(z.length() + this.z.length()); }": {
+   "stdout": "Cannot invoke \"String.length()\" because \"this.z\" is null"
+  },
+  "try { Object o = null; o.toString(); } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot invoke \"Object.toString()\" because \"o\" is null"
+  },
+  "try { throw null; } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot throw exception because \"null\" is null"
+  },
+  "try { synchronized (f()) { } } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## static Object f() { return null; }": {
+   "stdout": "Cannot enter synchronized block because the return value of \"Main.f()\" is null"
+  },
+  "try { Integer i = null; i++; } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot invoke \"java.lang.Integer.intValue()\" because \"i\" is null"
+  },
+  "try { Integer i = null; int j = i + 1; } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot invoke \"java.lang.Integer.intValue()\" because \"i\" is null"
+  },
+  "try { for (int x : g()) { } } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## static List<Integer> g() { return null; }": {
+   "stdout": "Cannot invoke \"java.util.List.iterator()\" because the return value of \"Main.g()\" is null"
+  },
+  "try { List<String> l = Arrays.asList(\"a\", null); System.out.println(l.get(1).length()); } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot invoke \"String.length()\" because the return value of \"java.util.List.get(int)\" is null"
+  },
+  "try { String s = new BufferedReader(new StringReader(\"\")).readLine().trim(); } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot invoke \"String.trim()\" because the return value of \"java.io.BufferedReader.readLine()\" is null"
+  },
+  "try { Main o = null; o.v += 2; } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## int v;": {
+   "stdout": "Cannot read field \"v\" because \"o\" is null"
+  },
+  "try { int[] a = null; a[0]++; } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot load from int array because \"a\" is null"
+  },
+  "try { int[] a = null; System.out.println(a.length); } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot read the array length because \"a\" is null"
+  },
+  "try { long[][] a = new long[1][]; long q = a[0][0]; } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot load from long array because \"a[0]\" is null"
+  },
+  "try { Main o = null; o.f = \"x\"; } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## String f;": {
+   "stdout": "Cannot assign field \"f\" because \"o\" is null"
+  },
+  "try { String s = null; s.concat(\"a\").length(); } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot invoke \"String.concat(String)\" because \"s\" is null"
+  },
+  "try { String t = \"a\"; t.concat(null); } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot invoke \"String.isEmpty()\" because \"str\" is null"
+  },
+  "try { Main m = new Main(); m.k().l(); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## Main k() { return null; } void l() { }": {
+   "stdout": "Cannot invoke \"Main.l()\" because the return value of \"Main.k()\" is null"
+  },
+  "try { System.out.println(((String) null).length()); } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot invoke \"String.length()\" because \"null\" is null"
+  },
+  "try { String s = true ? null : \"a\"; System.out.println((s).isEmpty()); } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot invoke \"String.isEmpty()\" because \"s\" is null"
+  },
+  "try { Function<Integer, String> f = x -> null; System.out.println(f.apply(1).length()); } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot invoke \"String.length()\" because the return value of \"java.util.function.Function.apply(Object)\" is null"
+  },
+  "try { var it = new ArrayList<String>(Arrays.asList((String) null)).iterator(); System.out.println(it.next().length()); } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot invoke \"String.length()\" because the return value of \"java.util.Iterator.next()\" is null"
+  },
+  "try { String s = null; Runnable r = new Runnable() { public void run() { System.out.println(s.length()); } }; r.run(); } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot invoke \"String.length()\" because \"this.val$s\" is null"
+  },
+  "try { String s = null; Runnable r = () -> System.out.println(s.length()); r.run(); } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot invoke \"String.length()\" because \"s\" is null"
+  },
+  "try { C c = null; switch (c) { case A: break; default: } } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## enum C { A }": {
+   "stdout": "Cannot invoke \"Main$C.ordinal()\" because \"c\" is null"
+  },
+  "try { Integer c = null; switch (c) { case 1: break; default: } } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot invoke \"java.lang.Integer.intValue()\" because \"c\" is null"
+  },
+  "try { C c = null; int x = switch (c) { case A -> 1; }; } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## enum C { A }": {
+   "stdout": "Cannot invoke \"Main$C.ordinal()\" because \"c\" is null"
+  },
+  "try { Object c = null; int x = switch (c) { case String s -> 1; default -> 2; }; } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "null"
+  },
+  "try { Main a = new Main(); a.b = new Main(); a.b.b = new Main(); System.out.println(a.b.b.b.b.b); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## Main b;": {
+   "stdout": "Cannot read field \"b\" because \"a.b.b.b\" is null"
+  },
+  "try { Main a = new Main(); System.out.println(a.b.b.b.b.b.b); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## Main b;": {
+   "stdout": "Cannot read field \"b\" because \"a.b\" is null"
+  },
+  "try { Main a = new Main(); a.arr = new Main[2][2]; System.out.println(a.arr[1][a.i].b.i); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## Main b; Main[][] arr; int i;": {
+   "stdout": "Cannot read field \"b\" because \"a.arr[1][a.i]\" is null"
+  },
+  "try { Main a = new Main(); a.arr = new Main[2][]; int k = 1; System.out.println(a.arr[k - 1][0].b); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## Main b; Main[][] arr; int i;": {
+   "stdout": "Cannot load from object array because \"a.arr[...]\" is null"
+  },
+  "try { String[] s = new String[3]; System.out.println(s[f()].length()); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## static int f() { return 2; }": {
+   "stdout": "Cannot invoke \"String.length()\" because \"s[Main.f()]\" is null"
+  },
+  "try { Integer n = null; n += 2; } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot invoke \"java.lang.Integer.intValue()\" because \"n\" is null"
+  },
+  "try { Double d = null; double x = d * 2; } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot invoke \"java.lang.Double.doubleValue()\" because \"d\" is null"
+  },
+  "try { Boolean b = null; if (b) { } } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot invoke \"java.lang.Boolean.booleanValue()\" because \"b\" is null"
+  },
+  "try { Character c = null; char d = c; } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot invoke \"java.lang.Character.charValue()\" because \"c\" is null"
+  },
+  "try { boolean t = true; Integer i = t ? null : 0; int j = i; } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot invoke \"java.lang.Integer.intValue()\" because \"i\" is null"
+  },
+  "try { boolean t = true; int i = t ? (Integer) null : 0; } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot invoke \"java.lang.Integer.intValue()\" because \"null\" is null"
+  },
+  "try { Supplier<String> s = null; s.get(); } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot invoke \"java.util.function.Supplier.get()\" because \"s\" is null"
+  },
+  "try { String s; (s = null).length(); } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot invoke \"String.length()\" because \"null\" is null"
+  },
+  "try { Scanner sc = null; sc.nextInt(); } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot invoke \"java.util.Scanner.nextInt()\" because \"sc\" is null"
+  },
+  "try { Node<String> n = new Node<>(); System.out.println(n.next.val.length()); } catch (NullPointerException e) { System.out.println(e.getMessage()); } try { Node<String> n = new Node<>(); System.out.println(n.val.length()); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## static class Node<T> { T val; Node<T> next; T get() { return val; } }": {
+   "stdout": "Cannot read field \"val\" because \"n.next\" is null\nCannot invoke \"String.length()\" because \"n.val\" is null"
+  },
+  "try { Node<String> n = new Node<>(); System.out.println(n.get().length()); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## static class Node<T> { T val; Node<T> next; T get() { return val; } }": {
+   "stdout": "Cannot invoke \"String.length()\" because the return value of \"Main$Node.get()\" is null"
+  },
+  "try { new Main().run(null, new int[0]); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## void run(String p, int... q) { p.trim(); }": {
+   "stdout": "Cannot invoke \"String.trim()\" because \"p\" is null"
+  },
+  "try { Outer o = new Outer(); o.new In().go(); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## ## class Outer { String name; class In { void go() { System.out.println(name.length()); } } }": {
+   "stdout": "Cannot invoke \"String.length()\" because \"this.this$0.name\" is null"
+  },
+  "try { Outer o = new Outer(); o.new In().new Deep().go(); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## ## class Outer { String name; class In { String q; class Deep { void go() { try { q.length(); } catch (NullPointerException e) { System.out.println(e.getMessage()); } System.out.println(name.length()); } } } }": {
+   "stdout": "Cannot invoke \"String.length()\" because \"this.this$1.q\" is null\nCannot invoke \"String.length()\" because \"this.this$1.this$0.name\" is null"
+  },
+  "try { String s = null; Supplier<Integer> f = s::length; } catch (NullPointerException e) { System.out.println(e.getMessage() + \" \" + e); }": {
+   "stdout": "null java.lang.NullPointerException"
+  },
+  "try { String t = args.length > 5 ? \"a\" : null; (args.length > 5 ? \"a\" : null).length(); } catch (NullPointerException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Cannot invoke \"String.length()\""
+  },
+  "## int a = g(); Main() throws java.io.IOException {} Main(int x) throws Exception {} int g() throws java.io.IOException { return 1; }": {
+   "stdout": ""
   }
  }
 }

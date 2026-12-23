@@ -419,7 +419,7 @@ describe('constructs JavaTutor can\'t run yet', () => {
           if (cls.isAbstract) continue;
           for (const signature of (JDK_OVERLOADS[`${pkg}.${cls.name}`] ?? '').split(' ').filter(s => s.startsWith('new('))) {
             const params = signature.slice(4, -1).split(',').filter(Boolean);
-            const source = `${imports} class M { void m(${params.map((p, i) => `${p} a${i}`).join(', ')}) { Object o = new ${cls.name}(${params.map((_, i) => `a${i}`).join(', ')}); } }`;
+            const source = `${imports} class M { void m(${params.map((p, i) => `${p} a${i}`).join(', ')}) throws Exception { Object o = new ${cls.name}(${params.map((_, i) => `a${i}`).join(', ')}); } }`;
             for (const e of errors(source)) wrong.push(`${pkg}.${cls.name} ${signature}: ${e}`);
           }
         }

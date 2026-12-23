@@ -942,9 +942,35 @@ function javacOrder(all: Diagnostic[], allFlow: Diagnostic[], tops: ClassSymbol[
   };
   for (const c of tops) {
     check(c);
-    if (result.length === 0) result.push(...flow.filter(d => inside(d, c)).sort(byStart));
+    if (result.length === 0) result.push(...inFlowOrder(flow.filter(d => inside(d, c)), c));
   }
   return once(result);
+}
+
+/**
+ * Flow errors as javac finds them (#118): what can't run or complete in the
+ * whole class, then what isn't assigned, then exceptions nobody handles; in
+ * each of these, a class's `static` fields, blocks and classes come first,
+ * then the other fields, blocks and classes, then its methods.
+ */
+function inFlowOrder(errors: Diagnostic[], top: ClassSymbol): Diagnostic[] {
+  const pass = ({ message }: Diagnostic) => (/^(?:unreachable statement|missing return statement|initializer must be able)/.test(message) ? 0
+    : /^(?:unreported exception|exception .* (?:is never thrown|has already been caught))/.test(message) ? 2 : 1);
+  const key = (d: Diagnostic, found: number): number[] => {
+    const at = d.range.start;
+    const path = [pass(d)];
+    for (let decl = top.decl; decl && 'members' in decl;) {
+      // An error at a class's end (a field no constructor assigns) comes after its members'.
+      const member: A.Member | undefined = decl.members.find((m: A.Member) => m.range.start <= at && at < m.range.end);
+      if (!member) { path.push(3); break; }
+      const isStatic = 'isStatic' in member ? member.isStatic : 'modifiers' in member && member.modifiers.includes('static');
+      path.push(member.kind === 'MethodDecl' || member.kind === 'ConstructorDecl' ? 2 : isStatic ? 0 : 1, member.range.start);
+      decl = member.kind === 'ClassDecl' || member.kind === 'InterfaceDecl' || member.kind === 'EnumDecl' || member.kind === 'RecordDecl' ? member : undefined;
+    }
+    return [...path, found];
+  };
+  const compare = (a: number[], b: number[]) => { const i = a.findIndex((n, j) => n !== b[j]); return i < 0 ? 0 : a[i] - (b[i] ?? -1); };
+  return errors.map((d, i) => ({ d, key: key(d, i) })).sort((a, b) => compare(a.key, b.key)).map(e => e.d);
 }
 
 /** The order javac completes classes in: a class's header after its superclasses', then their members, then its nested classes. */

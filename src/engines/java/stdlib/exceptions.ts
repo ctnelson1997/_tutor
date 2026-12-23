@@ -79,6 +79,8 @@ export const EXCEPTION_SUPER: Record<string, string> = {
   IllegalAccessException: 'ReflectiveOperationException',
   EOFException: 'IOException',
   UncheckedIOException: 'RuntimeException',
+  UnsupportedEncodingException: 'IOException',
+  UnsupportedCharsetException: 'IllegalArgumentException',
 };
 
 export function isExceptionClass(name: string): boolean {
@@ -107,6 +109,8 @@ const EXCEPTION_PACKAGE: Record<string, string> = {
   FileNotFoundException: 'java.io',
   EOFException: 'java.io',
   UncheckedIOException: 'java.io',
+  UnsupportedEncodingException: 'java.io',
+  UnsupportedCharsetException: 'java.nio.charset',
   PatternSyntaxException: 'java.util.regex',
 };
 

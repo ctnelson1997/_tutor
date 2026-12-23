@@ -16,7 +16,6 @@ import {
   slotReference,
   fieldReference,
   arrayElementReference,
-  arrayLength,
 } from '../references';
 import { type JavaHeapEntry, javaInt, javaDouble, javaChar, javaNull, javaString } from '../types';
 
@@ -343,35 +342,30 @@ describe('references module', () => {
 
   it('fieldReference reads and writes the named field only', () => {
     const h = heap();
-    const ref = fieldReference(h, node, 'v', 'int', 'n', 1);
+    const ref = fieldReference(h, node, 'v', 'int', () => ' because "n" is null', 1);
     ref.set(javaInt(7));
     expect(ref.get()).toEqual(javaInt(7));
-    expect(fieldReference(h, node, 'missing', 'int', 'n', 4).get).toThrow("Line 4: Field 'missing' does not exist on Node");
+    expect(fieldReference(h, node, 'missing', 'int', () => ' because "n" is null', 4).get).toThrow("Line 4: Field 'missing' does not exist on Node");
   });
 
   it('defers the null check until the field is accessed', () => {
-    const ref = fieldReference(heap(), javaNull(), 'v', 'int', 'n.next', 7); // creating it doesn't throw
+    const ref = fieldReference(heap(), javaNull(), 'v', 'int', () => ' because "n.next" is null', 7); // creating it doesn't throw
     expect(() => ref.get()).toThrow('Line 7: NullPointerException: Cannot read field "v" because "n.next" is null');
     expect(() => ref.set(javaInt(1))).toThrow('Line 7: NullPointerException: Cannot assign field "v" because "n.next" is null');
   });
 
   it('checks array bounds on access, with Java\'s message, and converts to the element type', () => {
     const h = heap();
-    expect(arrayElementReference(h, doubles, 1, 'd', 1).set(javaInt(2))).toEqual(javaDouble(2));
-    const outOfBounds = arrayElementReference(h, doubles, 2, 'd', 3); // creating it doesn't throw
+    expect(arrayElementReference(h, doubles, 1, () => '', 1).set(javaInt(2))).toEqual(javaDouble(2));
+    const outOfBounds = arrayElementReference(h, doubles, 2, () => '', 3); // creating it doesn't throw
     expect(() => outOfBounds.get()).toThrow('Line 3: ArrayIndexOutOfBoundsException: Index 2 out of bounds for length 2');
-    expect(() => arrayElementReference(h, javaNull(), 0, 'a', 5).set(javaInt(1)))
+    expect(() => arrayElementReference(h, javaNull(), 0, () => ' because "a" is null', 5).set(javaInt(1)))
       .toThrow('Line 5: NullPointerException: Cannot store to array because "a" is null');
-  });
-
-  it('arrayLength reads the length, or throws a NullPointerException for null', () => {
-    expect(arrayLength(heap(), doubles, 'd', 1)).toBe(2);
-    expect(() => arrayLength(heap(), javaNull(), 'a', 9)).toThrow('Line 9: NullPointerException: Cannot read the array length because "a" is null');
   });
 
   it('raises Java exceptions as catchable JavaRuntimeErrors that carry the class and line', () => {
     try {
-      fieldReference(heap(), javaNull(), 'v', 'int', 'n', 12).get();
+      fieldReference(heap(), javaNull(), 'v', 'int', () => ' because "n" is null', 12).get();
       expect.unreachable();
     } catch (e) {
       expect(e).toBeInstanceOf(JavaRuntimeError);

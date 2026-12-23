@@ -28,6 +28,10 @@ export interface StdlibContext {
   constants?: Map<string, JavaValue>;
   /** The constants of the enum a Class object is of, in order (for EnumSet.allOf(Day.class)); undefined if it isn't an enum's. */
   enumConstants?(cls: JavaValue): JavaValue[] | undefined;
+  /** Print to System.out or System.err (#118), unless it was closed. */
+  print?(text: string, stream: 'stdout' | 'stderr'): void;
+  /** System.out.close(): nothing more is printed. */
+  closeOutput?(stream: 'stdout' | 'stderr'): void;
   /** Append text to the program's console output (used by printStackTrace). */
   writeStdout(text: string): void;
   /**

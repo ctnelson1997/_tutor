@@ -237,10 +237,16 @@ function arrayStream(args: JavaValue[], ctx: StdlibContext): JavaValue {
 }
 
 /** Random.ints() and doubles() (#118): each number drawn as the stream asks for it, `size` of them or without end. */
-export function generatedStream(kind: Kind, name: string, size: number | undefined, sourceRef: JavaValue, next: () => JavaValue, ctx: StdlibContext): JavaValue {
+export function generatedStream(kind: Kind, name: string, size: number | undefined, sourceRef: JavaValue, next: () => JavaValue | undefined, ctx: StdlibContext): JavaValue {
   return makeStream({
     kind, stages: [], names: [name], sourceRef,
-    source: function* () { for (let i = 0; size === undefined || i < size; i++) yield next(); },
+    source: function* () {
+      for (let i = 0; size === undefined || i < size; i++) {
+        const value = next();
+        if (value === undefined) return;
+        yield value;
+      }
+    },
     ...(size === undefined ? {} : { size: () => size }),
   }, ctx);
 }

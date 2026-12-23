@@ -80,7 +80,7 @@ const BOXED_SUPERTYPES: Record<JavaPrimitiveType, readonly string[]> = {
 const OTHER_KNOWN_TYPES = new Set([
   'Object', 'Number', 'Integer', 'Long', 'Short', 'Byte', 'Double', 'Float', 'Character', 'Boolean',
   'Comparable', 'Cloneable', 'Serializable', 'RandomAccess', 'Appendable', 'AutoCloseable', 'Entry',
-  'RandomGenerator', 'Constable', 'ConstantDesc',
+  'RandomGenerator', 'Constable', 'ConstantDesc', 'Flushable', 'Readable',
 ]);
 
 function directSupertypes(className: string): readonly string[] {

@@ -282,7 +282,7 @@ describe('library gaps say what JavaTutor lacks, never a javac error on valid co
 
   it('lets a catch for a checked exception stand around a call JavaTutor can\'t see the throws of', () => {
     expect(run('try { Thread.sleep(5); } catch (InterruptedException e) {}').error).toBe("Line 5: The Thread class isn't supported in JavaTutor yet");
-    expect(run('java.io.BufferedReader br = new java.io.BufferedReader(new java.io.InputStreamReader(System.in)); try { br.readLine(); } catch (java.io.IOException e) {}').error).toBe("Line 5: The BufferedReader class isn't supported in JavaTutor yet");
+    expect(run('java.io.FileReader fr = new java.io.FileReader("in.txt"); try { fr.read(); } catch (java.io.IOException e) {}').error).toBe("Line 5: The FileReader class isn't supported in JavaTutor yet");
   });
 
   it("names a JDK overload the stubs lack as unsupported, and keeps javac's errors for calls no JDK overload takes", () => {

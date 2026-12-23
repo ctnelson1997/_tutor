@@ -143,8 +143,9 @@ export function serializeObject(id: string, entry: JavaObject, heap: Heap): Heap
       properties: [...firstElements(elements, heap), ...own],
     };
   }
-  const draw = definedClass(cls)?.draw;
-  if (draw) return { id, objectType: 'object', label: cls, properties: draw(entry).map(([key, v]) => ({ key, value: javaToRuntime(v, heap) })) };
+  const defined = definedClass(cls), draw = defined?.draw;
+  const label = defined?.label?.(entry) ?? cls;
+  if (draw) return { id, objectType: 'object', label, properties: draw(entry).map(([key, v]) => ({ key, value: javaToRuntime(v, heap) })) };
   if (cls === 'StringBuilder' || cls === 'StringBuffer') {
     return { id, objectType: 'object', label: cls, properties: [{ key: 'value', value: javaToRuntime(entry.fields.get('value') ?? javaNull(), heap) }] };
   }
@@ -156,7 +157,7 @@ export function serializeObject(id: string, entry: JavaObject, heap: Heap): Heap
     return { id, objectType: 'object', label: cls, properties: [{ key: 'remaining', value: javaToRuntime(javaString(scannerRemaining(entry)), heap) }] };
   }
   return {
-    id, objectType: 'object', label: cls,
+    id, objectType: 'object', label,
     properties: [
       ...throwableProperties(entry, heap),
       ...Array.from(entry.fields.entries()).filter(([k]) => !k.startsWith('__')).map(([k, v]) => ({ key: k, value: javaToRuntime(v, heap) })),

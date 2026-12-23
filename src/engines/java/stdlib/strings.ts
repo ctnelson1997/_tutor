@@ -28,6 +28,7 @@ import {
   identityHash,
 } from '../types';
 import { convertNumber, isNumericType, numericValue, compareFloating, type NumericType } from '../numeric';
+import { charsetName, decodeBytes, encodeText } from './charsets';
 import { type StdlibContext, StdlibError } from './context';
 import { charArrayText } from './util';
 import { javaReplace, javaMatches, javaSplit } from './regex';
@@ -172,17 +173,6 @@ function regionMatches(s: string, ignoreCase: boolean, offset: number, other: st
   return true;
 }
 
-/** String.getBytes() in UTF-8 (#75), each byte signed; an unpaired surrogate is '?', as Java's encoder replaces it. */
-function utf8Bytes(s: string): number[] {
-  const out: number[] = [];
-  for (const c of s) {
-    const cp = c.codePointAt(0)!;
-    const bytes = cp >= 0xd800 && cp <= 0xdfff ? [0x3f] : [...new TextEncoder().encode(c)];
-    for (const b of bytes) out.push(b > 127 ? b - 256 : b);
-  }
-  return out;
-}
-
 /** Java's trim: chars up to the space (U+0020) removed from both ends. */
 function trimJava(s: string): string {
   let start = 0, end = s.length;
@@ -323,8 +313,7 @@ export function stringMethod(s: JavaString, method: string, args: JavaValue[], c
     case 'transform': return applyFunction(args[0], 'apply', [s], ctx);
     case 'describeConstable': return makeOptional('Optional', s, ctx);
     case 'getBytes':
-      if (args.length > 0) return undefined; // a charset: not supported
-      return { kind: 'arrayRef', heapId: ctx.allocArray('byte', utf8Bytes(str).map(b => numericValue('byte', b))) };
+      return { kind: 'arrayRef', heapId: ctx.allocArray('byte', encodeText(str, charsetName(args[0], ctx)).map(b => numericValue('byte', b > 127 ? b - 256 : b))) };
   }
   return undefined;
 }
@@ -343,12 +332,13 @@ export function newString(args: JavaValue[], ctx: StdlibContext): JavaValue {
   if (args.length === 0) return javaString('');
   const array = args[0].kind === 'arrayRef' ? ctx.heap.get(args[0].heapId) : undefined;
   if (array && isJavaArray(array) && array.elementType === 'byte') {
-    // UTF-8, as getBytes() writes it; what isn't is U+FFFD, as Java's decoder gives (#109).
+    // In UTF-8 unless a charset is given; what isn't is U+FFFD, as Java's decoder gives (#109).
     const [offset, count] = args.length >= 3 ? [javaValueToNumber(args[1]) | 0, javaValueToNumber(args[2]) | 0] : [0, array.elements.length];
     if (offset < 0 || count < 0 || offset > array.elements.length - count) {
       throw new StdlibError(`StringIndexOutOfBoundsException: Range [${offset}, ${offset} + ${count}) out of bounds for length ${array.elements.length}`);
     }
-    return javaString(new TextDecoder('utf-8', { ignoreBOM: true }).decode(Uint8Array.from(array.elements.slice(offset, offset + count), b => javaValueToNumber(b) & 0xff)));
+    const charset = args.length === 2 || args.length === 4 ? args[args.length - 1] : undefined;
+    return javaString(decodeBytes(array.elements.slice(offset, offset + count).map(b => javaValueToNumber(b) & 0xff), charsetName(charset, ctx)));
   }
   const chars = charArrayText(args[0], ctx);
   if (chars !== undefined && args.length >= 3) return javaString(charRange(chars, args[1], args[2]));

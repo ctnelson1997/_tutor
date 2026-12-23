@@ -161,8 +161,8 @@ Set<String> a = new HashSet<>(Set.of("x", "y")); Set<String> b = new HashSet<>(S
 [#118] AtomicInteger c = new AtomicInteger(); List.of(1, 2).forEach(x -> c.addAndGet(x)); System.out.println(c.get()); ## ## import java.util.concurrent.atomic.*;
 [#118] ExecutorService ex = Executors.newFixedThreadPool(2); System.out.println(ex.submit(() -> 5).get()); ex.shutdown(); ## ## import java.util.concurrent.*;
 [#118] Pattern p = Pattern.compile("(\\w)(\\d)"); Matcher m = p.matcher("a1 b2"); while (m.find()) System.out.println(m.group(1) + m.start()); ## ## import java.util.regex.*;
-[#118] StringWriter w = new StringWriter(); new PrintWriter(w).printf("%d", 5); System.out.println(w); ## ## import java.io.*;
-[#118] BufferedReader br = new BufferedReader(new StringReader("a\nb")); String l; while ((l = br.readLine()) != null) System.out.println(l); ## ## import java.io.*;
+StringWriter w = new StringWriter(); new PrintWriter(w).printf("%d", 5); System.out.println(w); ## ## import java.io.*;
+BufferedReader br = new BufferedReader(new StringReader("a\nb")); String l; while ((l = br.readLine()) != null) System.out.println(l); ## ## import java.io.*;
 StringJoiner j = new StringJoiner(", ", "{", "}"); j.add("a").add("b"); System.out.println(j);
 EnumMap<E, Integer> m = new EnumMap<>(E.class); m.put(E.B, 1); m.put(E.A, 2); System.out.println(m); ## enum E { A, B }
 [#118] UUID u = UUID.nameUUIDFromBytes("a".getBytes()); System.out.println(u);
@@ -177,8 +177,8 @@ System.out.println(new C().hi()); ## interface A { default String hi() { return 
 Shape s = new Sq(2); System.out.println(switch (s) { case Sq q -> q.a() * q.a(); case Ci c -> 3; }); ## sealed interface Shape permits Sq, Ci {} record Sq(int a) implements Shape {} record Ci(int r) implements Shape {}
 int[] f = new int[10]; f[0] = f[1] = 1; for (int i = 2; i < f.length; i++) f[i] = f[i - 1] + f[i - 2]; System.out.println(Arrays.stream(f).boxed().map(String::valueOf).collect(Collectors.joining(",")));
 System.out.println(ack(2, 3)); System.out.println(gcd(48, 18)); System.out.println(pow(2, 10)); ## static int ack(int m, int n) { return m == 0 ? n + 1 : n == 0 ? ack(m - 1, 1) : ack(m - 1, ack(m, n - 1)); } static int gcd(int a, int b) { return b == 0 ? a : gcd(b, a % b); } static double pow(double b, int e) { return e == 0 ? 1 : b * pow(b, e - 1); }
-[#118] System.err.println("e"); System.out.print("a"); System.out.print('b'); System.out.print(1); System.out.print(2.0); System.out.print(true); System.out.print((Object) null); System.out.println(); System.out.print("%d%n".formatted(5)); System.out.write(65); System.out.flush();
-[#118] System.out.append("x").append('y').append("\n"); System.out.format("%d\n", 5);
+System.err.println("e"); System.out.print("a"); System.out.print('b'); System.out.print(1); System.out.print(2.0); System.out.print(true); System.out.print((Object) null); System.out.println(); System.out.print("%d%n".formatted(5)); System.out.write(65); System.out.flush();
+System.out.append("x").append('y').append("\n"); System.out.format("%d\n", 5);
 String s = null; System.out.println(s + "a"); System.out.println(s == null); s += "b"; System.out.println(s); System.out.println(String.valueOf(s).length());
 Character ch = 'a'; int i = ch + 1; ch++; System.out.println(i + " " + ch); Integer n = 5; n += 2; n++; double d = n / 2; System.out.println(n + " " + d); Double q = 1.5; q *= 2; System.out.println(q);
 int[] a = {1, 2, 3}; int[] b = a; b[0] = 9; System.out.println(a[0]); int[] c = Arrays.copyOf(a, a.length); c[0] = 1; System.out.println(a[0] + " " + Arrays.equals(a, b) + a.equals(c));
@@ -640,3 +640,93 @@ ArrayList<Integer> a = (ArrayList<Integer>) List.of(1, 2); System.out.println(a)
 try { ArrayList<String> a = (ArrayList<String>) Arrays.asList("x"); } catch (ClassCastException e) { System.out.println(e.getMessage()); } try { HashMap<Integer, Integer> m = (HashMap<Integer, Integer>) Map.of(1, 2); } catch (ClassCastException e) { System.out.println(e.getMessage()); } try { ArrayList<Integer> l = (ArrayList<Integer>) Stream.of(1).toList(); } catch (ClassCastException e) { System.out.println(e.getMessage()); } ArrayList<Integer> ok = (ArrayList<Integer>) Stream.of(1).collect(Collectors.toList()); System.out.println(ok); try { new TreeSet<Object>().add(List.of(1)); } catch (ClassCastException e) { System.out.println(e.getMessage()); } try { HashSet<Integer> h = (HashSet<Integer>) new HashMap<Integer, Integer>().keySet(); } catch (ClassCastException e) { System.out.println(e.getMessage()); }
 Object o = Optional.of(1); System.out.println(o.getClass().getName() + " " + new Hashtable<>().getClass() + " " + List.of(1, 2, 3).getClass().getSimpleName() + " " + Arrays.asList(1).getClass() + " " + (List.of(1).getClass() == List.of(2).getClass()) + (List.of(1).getClass() == new ArrayList<>().getClass()) + " " + new ArrayList<>(List.of(1)).getClass().equals(ArrayList.class));
 System.out.println(IntStream.of(3).max().orElseGet(() -> 9) + " " + IntStream.empty().max().orElseGet(() -> 9) + " " + OptionalInt.of(4).stream().sum() + " " + OptionalDouble.empty().orElseGet(() -> 1.5) + " " + OptionalLong.of(3).stream().sum() + " " + OptionalDouble.of(2).stream().boxed().toList() + " " + Optional.of(1).stream().toList());
+BufferedReader br = new BufferedReader(new StringReader("one\ntwo\r\nthree\rfour\n\nend")); String s; while ((s = br.readLine()) != null) System.out.println("[" + s + "]"); System.out.println(br.readLine() + " " + br.read() + " " + br.ready()); br.close(); try { br.readLine(); } catch (IOException e) { System.out.println(e); } try { br.read(); } catch (IOException e) { System.out.println(e); } br.close();
+BufferedReader br = new BufferedReader(new StringReader("abc\ndef\nghi")); System.out.println((char) br.read() + " " + br.readLine()); char[] b = new char[5]; System.out.println(br.read(b) + " " + Arrays.toString(b)); System.out.println(br.read(b, 1, 9 > 4 ? 2 : 0) + new String(b)); System.out.println(br.skip(5) + " " + br.read()); try { br.read(b, 3, 4); } catch (IndexOutOfBoundsException e) { System.out.println(e.getMessage()); }
+StringReader r = new StringReader("hello world"); r.mark(0); System.out.println((char) r.read() + "" + (char) r.read()); r.reset(); System.out.println((char) r.read() + " " + r.skip(4) + (char) r.read() + (char) r.read() + r.ready() + r.markSupported()); int c; while ((c = r.read()) != -1) System.out.print((char) c + "."); System.out.println(r.ready()); r.close(); try { r.read(); } catch (IOException e) { System.out.println(e.getMessage()); }
+BufferedReader br = new BufferedReader(new StringReader("a\nb\nc\nd")); System.out.println(br.lines().limit(2).toList() + br.readLine()); System.out.println(br.lines().map(String::toUpperCase).collect(Collectors.joining(","))); br.mark(10); br.reset(); BufferedReader q = new BufferedReader(new StringReader("xyz")); try { q.reset(); } catch (IOException e) { System.out.println(e); } q.read(); q.mark(5); q.read(); q.reset(); System.out.println((char) q.read());
+PrintWriter out = new PrintWriter(System.out); out.println("never flushed");
+PrintWriter out = new PrintWriter(System.out); out.println("one"); System.out.println("two"); out.flush(); out.print("three"); out.flush(); System.out.println();
+PrintWriter out = new PrintWriter(System.out, true); out.print("a"); System.out.print("b"); out.println("c"); out.printf("%d", 5); out.print("lost");
+BufferedWriter w = new BufferedWriter(new OutputStreamWriter(System.out)); w.write("line 1"); w.newLine(); w.write("abcdef", 1, 3); w.write(33); w.append("z").append('y'); w.newLine(); w.flush(); System.out.println("mid"); w.write("end"); w.close(); System.out.println("closed too"); try { w.write("x"); } catch (IOException e) { System.err.println(e); }
+StringWriter sw = new StringWriter(); BufferedWriter w = new BufferedWriter(sw, 4); w.write("abc"); System.out.println("[" + sw + "]"); w.write("defgh"); System.out.println("[" + sw + "]"); w.flush(); System.out.println("[" + sw + "]"); w.close(); w.close(); try { w.write("x"); } catch (IOException e) { System.out.println(e.getMessage()); } try { w.flush(); } catch (IOException e) { System.out.println(e.getMessage()); }
+try (BufferedReader br = new BufferedReader(new StringReader("5\nx"))) { int n = Integer.parseInt(br.readLine()); System.out.println(n * 2); n = Integer.parseInt(br.readLine()); } catch (IOException | NumberFormatException e) { System.out.println(e.getMessage()); }
+System.setIn(new ByteArrayInputStream("12 abc\nline two\n".getBytes())); Scanner sc = new Scanner(System.in); System.out.println(sc.nextInt() + sc.next()); sc.nextLine(); System.out.println(sc.nextLine());
+System.setIn(new ByteArrayInputStream("first\nsecond\n".getBytes())); BufferedReader br = new BufferedReader(new InputStreamReader(System.in)); System.out.println(br.readLine() + br.readLine() + br.readLine());
+ByteArrayInputStream in = new ByteArrayInputStream(new byte[]{1, -1, 3, 4, 5}); System.out.println(in.read() + " " + in.read() + " " + in.available() + " " + in.skip(1) + " " + in.read()); byte[] b = new byte[4]; System.out.println(in.read(b) + Arrays.toString(b) + in.read(b) + in.read());
+System.out.println("héé".getBytes("UTF-8").length + " " + "héé".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1).length + Arrays.toString("hé€".getBytes(java.nio.charset.StandardCharsets.US_ASCII)) + Arrays.toString("h€".getBytes(java.nio.charset.StandardCharsets.UTF_16)) + new String(new byte[]{104, -23}, java.nio.charset.StandardCharsets.ISO_8859_1) + new String("€x".getBytes("UTF-16LE"), "UTF-16LE")); try { "a".getBytes("nope"); } catch (UnsupportedEncodingException e) { System.out.println(e); } System.out.println(java.nio.charset.StandardCharsets.UTF_8 + " " + java.nio.charset.Charset.forName("utf-8").equals(java.nio.charset.StandardCharsets.UTF_8) + java.nio.charset.Charset.forName("latin1")); try { java.nio.charset.Charset.forName("nope"); } catch (IllegalArgumentException e) { System.out.println(e); }
+System.out.println("before"); System.out.close(); System.out.println("after"); System.err.println("err " + System.out.checkError());
+Reader r = new StringReader("abc"); System.out.println(r instanceof Closeable); Writer w = new StringWriter(); w.write("q"); w.append("r"); System.out.println(w); BufferedReader b = new BufferedReader(r); System.out.println(b.readLine() + r.read()); try { new BufferedReader(null); } catch (NullPointerException e) { System.out.println("npe"); } try { new StringReader(null); } catch (NullPointerException e) { System.out.println("npe2"); } try { new BufferedReader(r, 0); } catch (IllegalArgumentException e) { System.out.println(e.getMessage()); }
+Scanner sc = new Scanner(new BufferedReader(new StringReader("3 4\nx y"))); System.out.println(sc.nextInt() + sc.nextInt() + sc.nextLine() + sc.nextLine() + sc.hasNext()); Scanner s2 = new Scanner(new StringReader("a,b")).useDelimiter(","); System.out.println(s2.next() + s2.next());
+BufferedReader br = new BufferedReader(new StringReader("10 20 30\n1 2")); StringTokenizer st = new StringTokenizer(br.readLine()); int sum = 0; while (st.hasMoreTokens()) sum += Integer.parseInt(st.nextToken()); System.out.println(sum + " " + Arrays.stream(br.readLine().split(" ")).mapToInt(Integer::parseInt).sum());
+PrintWriter p = new PrintWriter(System.out); for (int i = 0; i < 1500; i++) p.println("n" + i % 10); StringWriter s = new StringWriter(); s.write(new char[]{'a', 'b'}); s.write(new char[]{'a', 'b', 'c'}, 1, 2); System.out.println(s);
+PrintWriter p = new PrintWriter(System.out); p.print("q".repeat(20000)); System.out.println(); System.out.println("end");
+StringWriter sw = new StringWriter(); sw.write("abc"); sw.getBuffer().setLength(0); sw.append("x"); StringBuffer b = sw.getBuffer(); sw.write("y"); b.insert(0, "z"); System.out.println(sw + " " + b + " " + (b == sw.getBuffer()));
+String line = new BufferedReader(new InputStreamReader(System.in)).readLine(); System.out.println(line); int n = line.length();
+StringBuilder sb = new StringBuilder(); Appendable a = sb; a.append("x").append('y'); System.out.println(sb); Writer w = new PrintWriter(System.out, true); w.write("w"); w.flush(); System.out.println();
+int c; StringBuilder sb = new StringBuilder(); Reader r = new StringReader("Hello, World"); while ((c = r.read()) != -1) { char ch = (char) c; if (Character.isLetter(ch)) sb.append(ch); } System.out.println(sb); r.close();
+char[] buf = new char[4]; Reader r = new StringReader("Hello, World"); int n; while ((n = r.read(buf)) > 0) System.out.print("[" + new String(buf, 0, n) + "]"); System.out.println(n + " " + r.read(buf, 0, 0));
+Object o = new StringWriter(); System.out.println(o.getClass() + " " + (o instanceof Writer) + " " + (new BufferedReader(new StringReader("")) instanceof Reader) + " " + new BufferedReader(new StringReader("")).readLine());
+try { throw new UncheckedIOException("wrapped", new IOException("inner")); } catch (UncheckedIOException e) { System.out.println(e + " " + e.getCause()); } try { throw new EOFException("done"); } catch (IOException e) { System.out.println(e); }
+BufferedReader br = new BufferedReader(new InputStreamReader(System.in)); while (br.ready()) System.out.println(br.readLine()); System.out.println("done " + System.in.read() + " " + System.in.available());
+try { String s = null; System.out.println(s.length()); } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+try { System.out.println(f().length()); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## static String f() { return null; }
+try { System.out.println(f(1, "a").trim().length()); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## static String f(int a, String b) { return null; }
+try { int[] a = g(); System.out.println(a[0]); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## static int[] g() { return null; }
+try { System.out.println(g()[0]); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## static int[] g() { return null; }
+try { Map<String, Integer> m = new HashMap<>(); int x = m.get("a"); } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+try { Map<String, List<Integer>> m = new HashMap<>(); m.get("a").add(1); } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+try { Main o = new Main(); System.out.println(o.next.next.v); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## Main next; int v;
+try { Main o = new Main(); System.out.println(o.next().v); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## Main next; int v; Main next() { return next; }
+try { Main[] os = new Main[2]; os[1].v = 5; } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## int v;
+try { int[][] g = new int[2][]; g[1][0] = 3; } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+try { String[] s = new String[2]; int i = 1; System.out.println(s[i].length() + s[i + 1].length()); } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+try { System.out.println(q.length()); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## static String q;
+try { new Main().h(); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## String z; void h() { System.out.println(z.length() + this.z.length()); }
+try { Object o = null; o.toString(); } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+try { throw null; } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+try { synchronized (f()) { } } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## static Object f() { return null; }
+try { Integer i = null; i++; } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+try { Integer i = null; int j = i + 1; } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+try { for (int x : g()) { } } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## static List<Integer> g() { return null; }
+try { List<String> l = Arrays.asList("a", null); System.out.println(l.get(1).length()); } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+try { String s = new BufferedReader(new StringReader("")).readLine().trim(); } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+try { Main o = null; o.v += 2; } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## int v;
+try { int[] a = null; a[0]++; } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+try { int[] a = null; System.out.println(a.length); } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+try { long[][] a = new long[1][]; long q = a[0][0]; } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+try { Main o = null; o.f = "x"; } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## String f;
+try { String s = null; s.concat("a").length(); } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+try { String t = "a"; t.concat(null); } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+try { Main m = new Main(); m.k().l(); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## Main k() { return null; } void l() { }
+try { System.out.println(((String) null).length()); } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+try { String s = true ? null : "a"; System.out.println((s).isEmpty()); } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+try { Function<Integer, String> f = x -> null; System.out.println(f.apply(1).length()); } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+try { var it = new ArrayList<String>(Arrays.asList((String) null)).iterator(); System.out.println(it.next().length()); } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+try { String s = null; Runnable r = new Runnable() { public void run() { System.out.println(s.length()); } }; r.run(); } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+try { String s = null; Runnable r = () -> System.out.println(s.length()); r.run(); } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+try { C c = null; switch (c) { case A: break; default: } } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## enum C { A }
+try { Integer c = null; switch (c) { case 1: break; default: } } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+try { C c = null; int x = switch (c) { case A -> 1; }; } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## enum C { A }
+try { Object c = null; int x = switch (c) { case String s -> 1; default -> 2; }; } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+try { Main a = new Main(); a.b = new Main(); a.b.b = new Main(); System.out.println(a.b.b.b.b.b); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## Main b;
+try { Main a = new Main(); System.out.println(a.b.b.b.b.b.b); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## Main b;
+try { Main a = new Main(); a.arr = new Main[2][2]; System.out.println(a.arr[1][a.i].b.i); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## Main b; Main[][] arr; int i;
+try { Main a = new Main(); a.arr = new Main[2][]; int k = 1; System.out.println(a.arr[k - 1][0].b); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## Main b; Main[][] arr; int i;
+try { String[] s = new String[3]; System.out.println(s[f()].length()); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## static int f() { return 2; }
+try { Integer n = null; n += 2; } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+try { Double d = null; double x = d * 2; } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+try { Boolean b = null; if (b) { } } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+try { Character c = null; char d = c; } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+try { boolean t = true; Integer i = t ? null : 0; int j = i; } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+try { boolean t = true; int i = t ? (Integer) null : 0; } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+try { Supplier<String> s = null; s.get(); } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+try { String s; (s = null).length(); } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+try { Scanner sc = null; sc.nextInt(); } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+try { Node<String> n = new Node<>(); System.out.println(n.next.val.length()); } catch (NullPointerException e) { System.out.println(e.getMessage()); } try { Node<String> n = new Node<>(); System.out.println(n.val.length()); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## static class Node<T> { T val; Node<T> next; T get() { return val; } }
+try { Node<String> n = new Node<>(); System.out.println(n.get().length()); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## static class Node<T> { T val; Node<T> next; T get() { return val; } }
+try { new Main().run(null, new int[0]); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## void run(String p, int... q) { p.trim(); }
+try { Outer o = new Outer(); o.new In().go(); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## ## class Outer { String name; class In { void go() { System.out.println(name.length()); } } }
+try { Outer o = new Outer(); o.new In().new Deep().go(); } catch (NullPointerException e) { System.out.println(e.getMessage()); } ## ## class Outer { String name; class In { String q; class Deep { void go() { try { q.length(); } catch (NullPointerException e) { System.out.println(e.getMessage()); } System.out.println(name.length()); } } } }
+try { String s = null; Supplier<Integer> f = s::length; } catch (NullPointerException e) { System.out.println(e.getMessage() + " " + e); }
+try { String t = args.length > 5 ? "a" : null; (args.length > 5 ? "a" : null).length(); } catch (NullPointerException e) { System.out.println(e.getMessage()); }
+## int a = g(); Main() throws java.io.IOException {} Main(int x) throws Exception {} int g() throws java.io.IOException { return 1; }

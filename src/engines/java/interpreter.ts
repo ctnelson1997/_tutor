@@ -53,7 +53,7 @@ export class JavaInterpreter {
     }
     const noMain = bound.program.noMain;
     if (noMain) return { snapshots: [], error: noMain, failure: { kind: 'error', message: noMain, stderr: `error: ${noMain}` } };
-    return new Evaluator(bound.program, source, this.stdin, this.limits).execute();
+    return new Evaluator(bound.program, this.stdin, this.limits).execute();
   }
 }
 

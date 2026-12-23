@@ -100,6 +100,7 @@ import {
 } from './numbers';
 import { streamStatic } from './streams';
 import { constantOf, definedClass } from './registry';
+import { setSystemIn } from './io';
 import { timSort } from './timsort';
 import {
   callInstanceMethod,
@@ -583,6 +584,7 @@ function systemMethod(method: string, args: JavaValue[], ctx: StdlibContext): Ja
     case 'nanoTime': return javaLong(BigInt(Math.round(performance.now() * 1e6)));
     case 'lineSeparator': return javaString('\n');
     case 'exit': throw new HaltSignal();
+    case 'setIn': setSystemIn(args[0], ctx); return javaNull();
     case 'arraycopy':
       arraycopy(args[0], javaValueToNumber(args[1]) | 0, args[2], javaValueToNumber(args[3]) | 0, javaValueToNumber(args[4]) | 0, ctx);
       return javaNull();

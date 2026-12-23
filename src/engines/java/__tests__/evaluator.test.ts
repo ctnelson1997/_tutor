@@ -468,6 +468,44 @@ public class Main {
     ]);
   });
 
+  it('says what was null in NullPointerException messages as the JVM does, naming variables where it has slot numbers (#118)', () => {
+    const { stdout, error } = run(`import java.util.*;
+public class Main {
+  static String word; String name; Main next; int[] nums;
+  static Main none() { return null; }
+  class Inner { int go() { return name.length(); } }
+  static void show(Runnable r) { try { r.run(); } catch (NullPointerException e) { System.out.println(e.getMessage()); } }
+  public static void main(String[] args) {
+    Map<String, Integer> counts = new HashMap<>();
+    Main[] row = new Main[2];
+    show(() -> { int n = counts.get("a"); });
+    show(() -> none().go(1, "x"));
+    show(() -> word.length());
+    show(() -> new Main().next.next.name = "q");
+    show(() -> { row[1].nums[0]++; });
+    show(() -> { for (int n : new Main().nums) System.out.println(n); });
+    show(() -> new Main().new Inner().go());
+    show(() -> { String s = null; switch (s) { case "a": break; } });
+    show(() -> { Integer i = null; i++; });
+    show(() -> { String t = args.length > 5 ? "a" : null; (args.length > 5 ? "a" : null).length(); });
+  }
+  void go(int a, String b) {}
+}`);
+    expect(error).toBeUndefined();
+    expect(stdout.split('\n')).toEqual([
+      'Cannot invoke "java.lang.Integer.intValue()" because the return value of "java.util.Map.get(Object)" is null',
+      'Cannot invoke "Main.go(int, String)" because the return value of "Main.none()" is null',
+      'Cannot invoke "String.length()" because "Main.word" is null',
+      'Cannot read field "next" because "next" is null',
+      'Cannot read field "nums" because "row[1]" is null',
+      'Cannot read the array length because "nums" is null',
+      'Cannot invoke "String.length()" because "this.this$0.name" is null',
+      'Cannot invoke "String.hashCode()" because "s" is null',
+      'Cannot invoke "java.lang.Integer.intValue()" because "i" is null',
+      'Cannot invoke "String.length()"',
+    ]);
+  });
+
   it('name an array by its static element type when it is null', () => {
     const npe = run(`public class Main {
   public static void main(String[] args) {

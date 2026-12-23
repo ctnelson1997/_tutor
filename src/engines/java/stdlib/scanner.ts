@@ -16,6 +16,7 @@ import { numericValue, parseIntegerText, parseFloatingText } from '../numeric';
 import { type StdlibContext, StdlibError } from './context';
 import { javaRegex } from './regex';
 import { isJavaWhitespace } from './characters';
+import { scannerSource } from './io';
 
 /** An integer token: digits, or digits grouped by thousands with commas, with a sign. */
 const INTEGER = /^[+-]?(?:\d+|[1-9]\d?\d?(?:,\d{3})+)$/;
@@ -34,12 +35,10 @@ const plainDigits = (token: string) => token.replace(/,/g, '');
  * on System.in left off: all of them share the stream (#65), as when the
  * input is typed, so a helper that makes a new Scanner for each call reads
  * the next line, and closing one closes System.in for the others.
- * new Scanner(String) reads the string.
+ * new Scanner(String) reads the string, and one on a reader (#118) what that reads.
  */
 export function newScanner(args: JavaValue[], ctx: StdlibContext): JavaValue {
-  const input = args[0]?.kind === 'string'
-    ? { text: args[0].value, pos: 0, closed: false }
-    : (ctx.systemIn ??= { text: ctx.stdin, pos: 0, closed: false });
+  const input = args[0]?.kind === 'string' ? { text: args[0].value, pos: 0, closed: false } : scannerSource(args[0], ctx);
   const heapId = ctx.allocObject('Scanner', new Map());
   (ctx.heap.get(heapId) as JavaObject).scanner = { input, closed: false };
   return { kind: 'objectRef', heapId, className: 'Scanner' };

@@ -978,3 +978,21 @@ P p = new P(); ## static class P implements ArrayList<String> { }
 P p = new P(); p.put(1, 2); ## static class P extends HashMap<String, Integer> { @Override boolean removeEldestEntry(Map.Entry<String, Integer> e) { return true; } }
 List<Integer> a = new ArrayList<>(List.of(1, 2)); Object b = a.clone();
 Object o = new PriorityQueue<>(List.of(1)).clone();
+f(); ## static void f() { BufferedReader br = new BufferedReader(new InputStreamReader(System.in)); String s = br.readLine(); }
+f(); ## static void f() { try { StringReader r = new StringReader("a"); r.close(); } catch (IOException e) {} }
+f(); ## static void f() { try (BufferedReader br = new BufferedReader(new StringReader("a"))) { System.out.println(1); } }
+f(); ## static void f() { PrintWriter p = new PrintWriter(System.out); p.write("a"); StringWriter s = new StringWriter(); s.write("b"); s.append('c'); s.close(); }
+f(); ## static void f() { try (R r = new R()) { System.out.println(1); } } static class R implements AutoCloseable { public void close() throws Exception {} }
+f(); ## static void f() { R r = new R(); try (r) { System.out.println(1); } } static class R implements AutoCloseable { public void close() throws java.io.IOException {} }
+f(); ## static void f() { try (AutoCloseable r = () -> {}) { System.out.println(1); } }
+f(); ## static void f() { try (var r = new R()) { System.out.println(1); } catch (java.io.IOException e) { } } static class R implements AutoCloseable { public void close() throws Exception {} }
+f(); ## static void f() { try (R a = new R(); R b = new R()) { System.out.println(1); } finally { } } static class S { public void close() throws Exception {} } static class R extends S implements AutoCloseable { }
+f(); ## static R q; static void f() { try (Main.q) { System.out.println(1); } } static class R implements AutoCloseable { public void close() throws Exception {} }
+f(); ## static void f() { try (R r = new R()) { System.out.println(1); } } interface R2 extends AutoCloseable { void close() throws java.io.IOException; } static class R implements AutoCloseable { R() throws java.io.IOException {} public void close() throws java.io.IOException {} }
+f(); ## static void f() { int x; throw new java.io.IOException(); } static void g() { int y; System.out.println(y); } static int h() { }
+f(); ## static void f() { throw new java.io.IOException(); } static int h() { } static void g() { int y; System.out.println(y); final int z = 1; }
+f(); ## static void f() { int y; System.out.println(y); return; } static int h() { while (true) {} } static void g() { return; System.out.println(1); }
+f(); ## static void f() { int y; System.out.println(y); new Exception(); } class K { int h() { } } static int g() { }
+## int a = g(); Main() throws java.io.IOException {} Main(int x) {} int g() throws java.io.IOException { return 1; }
+## int a = g(); Main() throws java.io.IOException {} Main(int x) { this(); } int g() throws java.io.IOException { return 1; }
+## final int z; { int q = 1; } Main() { } Main(int k) { z = 1; }

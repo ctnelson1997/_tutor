@@ -31,6 +31,8 @@ export interface LibraryClass {
   hash?(obj: JavaObject, ctx: StdlibContext): number;
   /** compareTo(), for a class that is Comparable. */
   compare?(a: JavaObject, b: JavaObject, ctx: StdlibContext): number;
+  /** What its card is called; the class's name unless given. */
+  label?(obj: JavaObject): string;
   /** What a step draws; the object's fields unless given. */
   draw?(obj: JavaObject): [string, JavaValue][];
   /** No method changes the object, so calling one draws nothing again (#98); else the methods that don't. */

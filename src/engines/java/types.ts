@@ -95,6 +95,8 @@ export interface ScannerInput {
   text: string;
   pos: number;
   closed: boolean;
+  /** The rest of a character's bytes, of which System.in.read() gave the first (#118). */
+  bytes?: number[];
 }
 
 export interface ScannerState {

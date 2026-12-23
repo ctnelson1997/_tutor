@@ -36,7 +36,7 @@ const printOverloads = (name: string) => ['boolean', 'char', 'int', 'long', 'flo
 const appendOverloads = (cls: string) => ['Object', 'String', 'CharSequence', 'char[]', 'boolean', 'char', 'int', 'long', 'float', 'double']
   .map(t => `  public ${cls} append(${t} x);\n  public ${cls} insert(int offset, ${t} x);`).join('\n');
 
-const stringBuilder = (cls: string) => `public final class ${cls} implements CharSequence, Comparable<${cls}> {
+const stringBuilder = (cls: string) => `public final class ${cls} implements CharSequence, Comparable<${cls}>, Appendable {
   public ${cls}() {}
   public ${cls}(int capacity) {}
   public ${cls}(String s) {}
@@ -249,6 +249,12 @@ public abstract class Record {
   public String toString();
 }
 public interface Comparable<T> { int compareTo(T o); }
+public interface Readable {}
+public interface Appendable {
+  Appendable append(CharSequence text) throws java.io.IOException;
+  Appendable append(CharSequence text, int start, int end) throws java.io.IOException;
+  Appendable append(char c) throws java.io.IOException;
+}
 public interface CharSequence {
   int length();
   char charAt(int index);
@@ -276,6 +282,9 @@ public final class String implements CharSequence, Comparable<String> {
   public String(StringBuilder sb) {}
   public String(StringBuffer sb) {}
   public String(byte[] bytes) {}
+  public String(byte[] bytes, String charset) throws java.io.UnsupportedEncodingException {}
+  public String(byte[] bytes, java.nio.charset.Charset charset) {}
+  public String(byte[] bytes, int offset, int length, java.nio.charset.Charset charset) {}
   public String(byte[] bytes, int offset, int length) {}
   public int length();
   public boolean isEmpty();
@@ -329,6 +338,8 @@ public final class String implements CharSequence, Comparable<String> {
   public <R> R transform(java.util.function.Function<? super String, ? extends R> f);
   public java.util.Optional<String> describeConstable();
   public byte[] getBytes();
+  public byte[] getBytes(String charset) throws java.io.UnsupportedEncodingException;
+  public byte[] getBytes(java.nio.charset.Charset charset);
 ${['Object', 'char[]', ...PRIMS].map(t => `  public static String valueOf(${t} x);`).join('\n')}
   public static String valueOf(char[] chars, int offset, int count);
   public static String copyValueOf(char[] chars);
@@ -416,6 +427,10 @@ public final class System {
   public static final java.io.PrintStream out;
   public static final java.io.PrintStream err;
   public static final java.io.InputStream in;
+  public static void setOut(java.io.PrintStream out);
+  public static void setErr(java.io.PrintStream err);
+  public static void setIn(java.io.InputStream in);
+  public static String lineSeparator();
   public static long currentTimeMillis();
   public static long nanoTime();
   public static String lineSeparator();
@@ -427,8 +442,125 @@ public final class System {
 const JAVA_IO = `
 public interface Serializable {}
 public interface Closeable extends AutoCloseable { void close() throws IOException; }
-public abstract class InputStream implements Closeable {}
-public class PrintStream implements Closeable {
+public interface Flushable { void flush() throws IOException; }
+public abstract class InputStream implements Closeable {
+  public abstract int read() throws IOException;
+  public int read(byte[] bytes) throws IOException;
+  public int read(byte[] bytes, int off, int len) throws IOException;
+  public byte[] readAllBytes() throws IOException;
+  public long skip(long n) throws IOException;
+  public int available() throws IOException;
+  public void close() throws IOException;
+}
+public class ByteArrayInputStream extends InputStream {
+  public ByteArrayInputStream(byte[] bytes) {}
+  public int read();
+  public int read(byte[] bytes, int off, int len);
+  public byte[] readAllBytes();
+  public long skip(long n);
+  public int available();
+}
+public abstract class Reader implements Readable, Closeable {
+  public int read() throws IOException;
+  public int read(char[] chars) throws IOException;
+  public int read(char[] chars, int off, int len) throws IOException;
+  public long skip(long n) throws IOException;
+  public boolean ready() throws IOException;
+  public boolean markSupported();
+  public void mark(int readAheadLimit) throws IOException;
+  public void reset() throws IOException;
+  public void close() throws IOException;
+}
+public class InputStreamReader extends Reader {
+  public InputStreamReader(InputStream in) {}
+  public InputStreamReader(InputStream in, String charset) throws UnsupportedEncodingException {}
+  public InputStreamReader(InputStream in, java.nio.charset.Charset charset) {}
+}
+public class StringReader extends Reader {
+  public StringReader(String text) {}
+  public void close();
+}
+public class BufferedReader extends Reader {
+  public BufferedReader(Reader in) {}
+  public BufferedReader(Reader in, int size) {}
+  public String readLine() throws IOException;
+  public java.util.stream.Stream<String> lines();
+}
+public abstract class Writer implements Appendable, Closeable, Flushable {
+  public void write(int c) throws IOException;
+  public void write(char[] chars) throws IOException;
+  public void write(char[] chars, int off, int len) throws IOException;
+  public void write(String text) throws IOException;
+  public void write(String text, int off, int len) throws IOException;
+  public Writer append(CharSequence text) throws IOException;
+  public Writer append(CharSequence text, int start, int end) throws IOException;
+  public Writer append(char c) throws IOException;
+  public void flush() throws IOException;
+  public void close() throws IOException;
+}
+public class StringWriter extends Writer {
+  public StringWriter() {}
+  public StringWriter(int size) {}
+${quietWriter('StringWriter')}
+  public StringBuffer getBuffer();
+}
+public class OutputStreamWriter extends Writer {
+  public OutputStreamWriter(OutputStream out) {}
+  public OutputStreamWriter(OutputStream out, String charset) throws UnsupportedEncodingException {}
+  public OutputStreamWriter(OutputStream out, java.nio.charset.Charset charset) {}
+}
+public class BufferedWriter extends Writer {
+  public BufferedWriter(Writer out) {}
+  public BufferedWriter(Writer out, int size) {}
+  public void newLine() throws IOException;
+}
+public class PrintWriter extends Writer {
+  public PrintWriter(Writer out) {}
+  public PrintWriter(Writer out, boolean autoFlush) {}
+  public PrintWriter(OutputStream out) {}
+  public PrintWriter(OutputStream out, boolean autoFlush) {}
+${quietWriter('PrintWriter')}
+  public void close();
+  public void println();
+${printOverloads('println')}
+${printOverloads('print')}
+  public PrintWriter printf(String format, Object... args);
+  public PrintWriter format(String format, Object... args);
+  public PrintWriter printf(java.util.Locale locale, String format, Object... args);
+  public PrintWriter format(java.util.Locale locale, String format, Object... args);
+  public boolean checkError();
+}
+public abstract class OutputStream implements Closeable, Flushable {
+  public abstract void write(int b) throws IOException;
+  public void write(byte[] bytes) throws IOException;
+  public void write(byte[] bytes, int off, int len) throws IOException;
+  public void flush() throws IOException;
+  public void close() throws IOException;
+}
+public class ByteArrayOutputStream extends OutputStream {
+  public ByteArrayOutputStream() {}
+  public ByteArrayOutputStream(int size) {}
+  public void write(int b);
+  public void write(byte[] bytes, int off, int len);
+  public void writeBytes(byte[] bytes);
+  public void writeTo(OutputStream out) throws IOException;
+  public void reset();
+  public byte[] toByteArray();
+  public int size();
+  public String toString();
+  public String toString(String charset) throws UnsupportedEncodingException;
+  public String toString(java.nio.charset.Charset charset);
+}
+public class PrintStream extends OutputStream implements Appendable {
+  public PrintStream(OutputStream out) {}
+  public PrintStream(OutputStream out, boolean autoFlush) {}
+  public void write(int b);
+  public void write(byte[] bytes, int off, int len);
+  public PrintStream append(CharSequence text);
+  public PrintStream append(CharSequence text, int start, int end);
+  public PrintStream append(char c);
+  public boolean checkError();
+  public void close();
   public void println();
 ${printOverloads('println')}
 ${printOverloads('print')}
@@ -439,6 +571,37 @@ ${printOverloads('print')}
   public void flush();
 }
 `;
+
+const JAVA_NIO_CHARSET = `
+public abstract class Charset implements Comparable<Charset> {
+  public static Charset defaultCharset();
+  public static Charset forName(String name);
+  public final String name();
+  public String displayName();
+  public final int compareTo(Charset other);
+}
+public final class StandardCharsets {
+  public static final Charset US_ASCII;
+  public static final Charset ISO_8859_1;
+  public static final Charset UTF_8;
+  public static final Charset UTF_16;
+  public static final Charset UTF_16BE;
+  public static final Charset UTF_16LE;
+}
+`;
+
+/** The methods StringWriter and PrintWriter have without Writer's IOException (#118). */
+function quietWriter(name: string): string {
+  return `  public void write(int c);
+  public void write(char[] chars);
+  public void write(char[] chars, int off, int len);
+  public void write(String text);
+  public void write(String text, int off, int len);
+  public ${name} append(CharSequence text);
+  public ${name} append(CharSequence text, int start, int end);
+  public ${name} append(char c);
+  public void flush();`;
+}
 
 /** IntSummaryStatistics and its kin (#118). */
 function statistics(name: string, type: string, sum: string): string {
@@ -1068,6 +1231,9 @@ public final class Objects {
 }
 public final class Scanner implements Iterator<String>, java.io.Closeable {
   public Scanner(java.io.InputStream in) {}
+  public Scanner(java.io.InputStream in, String charset) {}
+  public Scanner(java.io.InputStream in, java.nio.charset.Charset charset) {}
+  public Scanner(Readable source) {}
   public Scanner(String s) {}
   public String next();
   public int nextInt();
@@ -1377,6 +1543,8 @@ function exceptions(pkg: string): string {
   public Throwable getCause();
   public Throwable initCause(Throwable cause);
   public void printStackTrace();
+  public void printStackTrace(java.io.PrintStream out);
+  public void printStackTrace(java.io.PrintWriter out);
   public void addSuppressed(Throwable t);
   public Throwable[] getSuppressed();
   public StackTraceElement[] getStackTrace();`;
@@ -1393,6 +1561,7 @@ export function libraryStubs(): { packageName: string; source: string }[] {
     { packageName: 'java.util', source: JAVA_UTIL + exceptions('java.util') },
     { packageName: 'java.util.function', source: JAVA_UTIL_FUNCTION },
     { packageName: 'java.util.stream', source: JAVA_UTIL_STREAM },
+    { packageName: 'java.nio.charset', source: JAVA_NIO_CHARSET + exceptions('java.nio.charset') },
     { packageName: 'java.util.regex', source: exceptions('java.util.regex') },
   ];
 }
