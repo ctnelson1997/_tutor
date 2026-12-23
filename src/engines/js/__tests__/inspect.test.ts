@@ -11,6 +11,8 @@ import util from 'node:util';
 import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { CONSOLE_SOURCE } from '../inspect';
+import { ITERATORS_SOURCE } from '../iterators';
+import { PRIMORDIALS_SOURCE } from '../primordials';
 import { withoutStackFrames } from './node/harness';
 
 type Formatter = {
@@ -22,6 +24,13 @@ type Formatter = {
 function context(): vm.Context & Formatter {
   const ctx = vm.createContext({}) as vm.Context & Formatter;
   vm.runInContext(CONSOLE_SOURCE, ctx);
+  // The iterators' wrappers, as the runtime puts them in place (#121).
+  vm.runInContext(`(() => {
+    ${PRIMORDIALS_SOURCE}
+    ${ITERATORS_SOURCE}
+    trackIterators((target, name, value) => Object.defineProperty(target, name, { value, writable: true, configurable: true, enumerable: false }));
+    __tutorFormat__.hooks.iteratorItems = iteratorItems;
+  })()`, ctx);
   return ctx;
 }
 
@@ -112,9 +121,54 @@ describe('__inspect__ matches util.inspect', () => {
     });
   }
 
-  it.fails.each(['new Map([["a", 1], ["b", 2]]).entries()', 'new Map([["a", 1]]).keys()', 'new Map([["a", 1]]).values()', 'new Set([1, 2])[Symbol.iterator]()'])("lists what an iterator has left: %s (#121)", (expr) => {
-    const { mine, node } = both(expr);
-    expect(mine).toBe(node);
+  // What an iterator has left (#121).
+  for (const expr of [
+    'new Map([["a", 1], ["b", { c: [1, 2] }]]).entries()', 'new Map([["a", 1]])[Symbol.iterator]()', 'new Map([["a", 1]]).keys()', 'new Map([["a", 1]]).values()',
+    'new Set([1, "two"]).values()', 'new Set([1, 2])[Symbol.iterator]()', 'new Set([1]).keys()', 'new Set([1, 2]).entries()', 'new Map().keys()', 'new Set().entries()',
+    // partly used up, and with the collection changed meanwhile
+    '(() => { const it = new Map([["a", 1], ["b", 2], ["c", 3]]).keys(); it.next(); return it; })()',
+    '(() => { const it = new Set([1]).values(); it.next(); it.next(); return it; })()',
+    '(() => { const m = new Map([["a", 1], ["b", 2], ["c", 3]]); const it = m.entries(); it.next(); m.delete("a"); m.set("d", 4); return it; })()',
+    // long, nested, with a property, from a subclass
+    'new Set(Array.from({ length: 120 }, (_, i) => i)).values()', 'new Map(Array.from({ length: 30 }, (_, i) => ["key" + i, i])).entries()',
+    '({ a: { b: { c: new Map([[1, 2]]).keys() } } })', '[new Map([[1, 2]]).keys()]', 'Object.assign(new Map([[1, 2]]).keys(), { extra: 1 })',
+    '(() => { class Bag extends Map {} return new Bag([[1, 2]]).values(); })()',
+  ]) {
+    it(`lists what an iterator has left as Node does: ${expr.slice(0, 80)}`, () => {
+      const { mine, node } = both(expr);
+      expect(mine).toBe(node);
+    });
+  }
+
+  it("printing an iterator doesn't use it up, nor what is added to its collection later (#121)", () => {
+    const program = (print: string) => `(() => {
+      const map = new Map([['a', 1], ['b', 2], ['c', 3]]);
+      const it = map.keys();
+      const seen = [it.next().value];
+      ${print}
+      map.delete('a');
+      seen.push(it.next().value);
+      ${print}
+      ${print}
+      map.set('d', 4);
+      return [...seen, ...it, it.next().done].join();
+    })()`;
+    expect(vm.runInContext(program('__inspect__(it);'), ctx)).toBe('a,b,c,d,true');
+    expect(vm.runInNewContext(program(''))).toBe('a,b,c,d,true');
+  });
+
+  it("leaves the methods that make iterators as they were, but for the wrapper (#121)", () => {
+    const facts = `(() => {
+      const { prototype: map } = Map, { prototype: set } = Set, next = Object.getPrototypeOf(new Map().keys());
+      const flags = (o, k) => { const d = Object.getOwnPropertyDescriptor(o, k); return [k, d.value.name, d.value.length, d.writable, d.enumerable, d.configurable, 'prototype' in d.value].join(); };
+      const refusal = f => { try { f(); } catch (e) { return e.name + ': ' + e.message; } };
+      return JSON.stringify([
+        map.entries === map[Symbol.iterator], set.values === set[Symbol.iterator], set.keys === set.values, Object.getOwnPropertyNames(map), Object.getOwnPropertyNames(set),
+        ['entries', 'keys', 'values'].map(k => [flags(map, k), flags(set, k)]), flags(next, 'next'),
+        refusal(() => map.keys.call({})), refusal(() => set.values.call([])), refusal(() => next.next.call({})),
+      ]);
+    })()`;
+    expect(vm.runInContext(facts, ctx)).toBe(vm.runInNewContext(facts));
   });
 
   it('takes options as util.inspect does (depth, showHidden, breakLength, maxArrayLength)', () => {
@@ -126,10 +180,26 @@ describe('__inspect__ matches util.inspect', () => {
     }
   });
 
-  it("doesn't run the program's code where Node would: a toStringTag getter, a static Symbol.hasInstance", () => {
-    const v = vm.runInContext('globalThis.calls = 0; class Tagged { get [Symbol.toStringTag]() { calls++; return "T"; } static [Symbol.hasInstance]() { calls++; return false; } } new Tagged()', ctx);
-    // Node prints "{}" here: it calls both, and the hasInstance answer drops the class name.
-    expect(ctx.__inspect__(v)).toBe('Tagged {}');
+  it("runs a Symbol.toStringTag getter, as Node does (#121), but not once the run has ended (safe)", () => {
+    for (const expr of [
+      '(() => { class Dog { get [Symbol.toStringTag]() { return "Doggo"; } } return new Dog(); })()',
+      '(() => { class Dog { get [Symbol.toStringTag]() { return "Dog"; } } return [new Dog(), { pet: new Dog() }]; })()',
+      '(() => { class Dog { constructor() { this.name = "Rex"; } get [Symbol.toStringTag]() { return this.name; } } return new Dog(); })()',
+      '(() => { class Odd { get [Symbol.toStringTag]() { return 7; } } return new Odd(); })()',
+      '(() => { class Bad { get [Symbol.toStringTag]() { throw new Error("no"); } } return new Bad(); })()',
+    ]) {
+      const { mine, node } = both(expr);
+      expect(mine).toBe(node);
+    }
+    const v = vm.runInContext('globalThis.calls = 0; class Tagged { get [Symbol.toStringTag]() { calls++; return "T"; } } new Tagged()', ctx);
+    expect(ctx.__inspect__(v, { safe: true })).toBe('Tagged {}');
+    expect(vm.runInContext('calls', ctx)).toBe(0);
+  });
+
+  it("doesn't run a static Symbol.hasInstance, where Node would", () => {
+    const v = vm.runInContext('globalThis.calls = 0; class Picky { static [Symbol.hasInstance]() { calls++; return false; } } new Picky()', ctx);
+    // Node prints "{}" here: the answer drops the class name.
+    expect(ctx.__inspect__(v)).toBe('Picky {}');
     expect(vm.runInContext('calls', ctx)).toBe(0);
   });
 
@@ -188,6 +258,7 @@ describe('the console methods match Node', () => {
       'console.table({ madison: { pop: 270000, state: "WI" }, austin: { pop: 960000 } });',
       'console.table([2, 3, 5]); console.table([[1, 2], [3, 4, 5]]); console.table([{ a: 1, b: 2 }], ["a"]);',
       'console.table("not tabular"); console.table([]); console.table(new Map([["k", { v: 1 }]])); console.table(new Set(["s", 2]));',
+      'const m = new Map([["k", { v: 1 }], ["j", 2]]); console.table(m.entries()); console.table(m.keys()); console.table(new Set([5, 6]).values()); console.table(new Set([5]).entries());',
       'console.table([{ nested: { a: 1, b: 2, c: 3 } }, { nested: [1, 2, 3, 4, 5] }, "prim"]);',
     ].join('\n'),
     'dir': 'console.dir({ a: { b: { c: { d: 1 } } } }); console.dir({ a: { b: { c: { d: 1 } } } }, { depth: 0 }); console.dir("str");',

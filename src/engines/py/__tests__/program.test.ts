@@ -34,6 +34,7 @@ function consoleText(steps: ExecutionSnapshot[]): string {
 
 describe('the program is the __main__ module (#77)', () => {
   it('unittest.main() runs the tests it defines and reports a failure', () => {
+    py.runPython('import time; _perf_counter = time.perf_counter'); // these tests share an interpreter
     const reply = runFull([
       'import time, unittest',
       'time.perf_counter = lambda: 0.0',
@@ -47,6 +48,7 @@ describe('the program is the __main__ module (#77)', () => {
       'if __name__ == "__main__":',
       '    unittest.main()',
     ].join('\n'));
+    py.runPython('time.perf_counter = _perf_counter');
     const text = consoleText(reply.snapshots);
     expect(text).toContain('! FAIL: test_wrong (__main__.TestAdd.test_wrong)');
     expect(text).toContain('! AssertionError: 4 != 5');
@@ -344,6 +346,70 @@ describe("tracing changes nothing the program does (#78)", () => {
     ]);
     // What was read is echoed on the console, marked as input (#32).
     expect(s.console!.filter(l => l.input?.length).map(l => l.text.slice(l.input![0][0], l.input![0][1]))).toEqual(['one', 'two', 'three', 'four', 'five']);
+  });
+});
+
+describe('time passes without waiting (#119)', () => {
+  const run = (...source: string[]) => {
+    const t0 = performance.now();
+    const reply = runFull(source.join('\n'));
+    expect(reply.error).toBeUndefined();
+    expect(performance.now() - t0).toBeLessThan(3000);
+    return last(reply.snapshots).stdout;
+  };
+
+  it('a countdown of 12 seconds ends at once, and every clock says 12 seconds passed', () => {
+    expect(run(
+      'import time',
+      'from datetime import datetime',
+      'clocks = [time.time, time.monotonic, time.perf_counter, lambda: time.time_ns() / 1e9, lambda: time.perf_counter_ns() / 1e9, lambda: datetime.now().timestamp()]',
+      'before = [clock() for clock in clocks]',
+      'for i in range(12, 0, -1):',
+      '    print(i)',
+      '    time.sleep(1)',
+      'print("liftoff")',
+      'print({round(clock() - then) for clock, then in zip(clocks, before)})',
+    )).toEqual([...Array.from({ length: 12 }, (_, i) => String(12 - i)), 'liftoff', '{12}']);
+  });
+
+  it('one long sleep keeps its steps, and a sleep past the time budget is no time used', () => {
+    expect(run('import time', 'print("wait")', 'time.sleep(11)', 'print("liftoff")')).toEqual(['wait', 'liftoff']);
+    expect(run('import time', 'for i in range(1000): time.sleep(3600)', 'print("done")')).toEqual(['done']);
+  });
+
+  it("asyncio's sleeps and time.sleep() move one clock", () => {
+    expect(run(
+      'import asyncio, time',
+      'async def say(delay, what):',
+      '    await asyncio.sleep(delay)',
+      '    print(what)',
+      'async def main():',
+      '    await asyncio.gather(say(1, "hello"), say(2, "world"))',
+      '    start = asyncio.get_running_loop().time()',
+      '    time.sleep(5)',
+      '    print(asyncio.get_running_loop().time() - start)',
+      'start = time.perf_counter()',
+      'asyncio.run(main())',
+      'print(f"finished in {time.perf_counter() - start:.1f} s")',
+    )).toEqual(['hello', 'world', '5.0', 'finished in 7.0 s']);
+  });
+
+  it("refuses what CPython's sleep refuses, in its words, naming the program's line", () => {
+    const reply = runFull('from time import sleep\nsleep(-1)');
+    expect(reply.error).toEqual({
+      kind: 'exception', message: 'ValueError: sleep length must be non-negative', line: 2,
+      stderr: 'Traceback (most recent call last):\n  File "main.py", line 2, in <module>\n    sleep(-1)\nValueError: sleep length must be non-negative',
+    });
+    // drawn as the built-in function it stands for
+    expect(last(reply.snapshots).heap.map(o => o.label)).toEqual(['sleep']);
+  });
+
+  it('gives the real clocks and sleep back after the run', () => {
+    const [now, tick] = [Date.now, performance.now];
+    run('import time', 'time.sleep(10 ** 6)');
+    expect([Date.now, performance.now]).toEqual([now, tick]);
+    expect(Math.abs(Number(py.runPython('import time; time.time()')) - Date.now() / 1000)).toBeLessThan(5);
+    expect(py.runPython('repr(time.sleep)')).toBe('<built-in function sleep>');
   });
 });
 

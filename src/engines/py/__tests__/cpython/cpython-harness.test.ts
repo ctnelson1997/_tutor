@@ -283,6 +283,10 @@ describe('checkCase', () => {
     const r3 = checkCase(c, g, outcome({ type: 'error', message: 'timed out' }, { killed: true, cpuMs: 60_000 }));
     expect(r3.checks.ending[0]).toMatch(/never finishes/);
     expect(r3.verdict).toBe('error');
+    // A run the tracer's work doesn't explain, a long wait or C call: the browser would have killed it (#132).
+    const slow = checkCase(c, g, outcome(result(good), { cpuMs: 12_300 }));
+    expect(slow.checks.ending[0]).toMatch(/takes 12\.3 s \(the worker is killed after 10 s\)/);
+    expect(slow.verdict).toBe('error');
     const r4 = checkCase(c, golden({ endless: true }), outcome(result(good)));
     expect(r4.checks.ending[0]).toMatch(/never finishes/);
   });

@@ -9,9 +9,11 @@
  * on one line), array grouping in columns, quoting, `<1 empty item>` holes,
  * `<ref *1>` / `[Circular *1]`, class names, `[Getter]`, depth 2, 100 items.
  * Where Node uses V8's internals the script can't reach, it does without:
- *   - a getter is never called (Node doesn't either, by default); neither is a
- *     `toJSON`, nor a `toString` except where Node calls it (`%s`, `%d`, `%j`
- *     on an object with one of its own);
+ *   - a getter is never called (Node doesn't either, by default), except a
+ *     Symbol.toStringTag one, as in Node (#121; with `safe`, not even that);
+ *     neither is a `toJSON`, nor a `toString` except where Node calls it
+ *     (`%s`, `%d`, `%j` on an object with one of its own), nor a class's own
+ *     static Symbol.hasInstance, which Node would call;
  *   - a Promise's state can't be read synchronously: `Promise { <pending> }`
  *     unless the runtime saw it settle (`hooks.promiseState`, #92);
  *   - a proxy prints as its target (`hooks.proxyTarget`: the runtime keeps
@@ -19,7 +21,8 @@
  *   - an error prints its `name: message` and the stack frames are left out
  *     (the browser's frames point into instrumented code); the layout is the
  *     one Node gives an error with frames, minus the frame lines;
- *   - a Map or Set iterator's remaining items are unknown.
+ *   - what a Map or Set iterator has left is `hooks.iteratorItems`' (#121:
+ *     iterators.ts), and unknown without it.
  * Chrome's DevTools print the same values differently (`(3) [1, 2, 3]`,
  * `{a: 1}`).
  *
@@ -40,9 +43,10 @@ export const CONSOLE_SOURCE = String.raw`
 var __tutorFormat__ = (function () {
   'use strict';
 ${PRIMORDIALS_SOURCE}
-  // What the runtime tells the console (#87, #92): a promise's state if it saw
-  // it settle, a proxy's target, and the clock console.time reads.
-  var hooks = { promiseState: null, proxyTarget: null, now: null };
+  // What the runtime tells the console (#87, #92, #121): a promise's state if it
+  // saw it settle, a proxy's target, what a Map's or Set's iterator has left,
+  // and the clock console.time reads.
+  var hooks = { promiseState: null, proxyTarget: null, iteratorItems: null, now: null };
   var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
   var getOwnPropertyNames = Object.getOwnPropertyNames;
   var getOwnPropertySymbols = Object.getOwnPropertySymbols;
@@ -288,9 +292,11 @@ ${PRIMORDIALS_SOURCE}
     return out;
   }
 
-  function toStringTag(value) {
+  function toStringTag(ctx, value) {
     if (value === global) return '';
-    var tag = safeGet(value, Symbol.toStringTag);
+    var tag;
+    // The program's getter, if it has one, runs as Node runs it, and one that throws gives no tag.
+    try { tag = ctx.safe ? safeGet(value, Symbol.toStringTag) : value[Symbol.toStringTag]; } catch (e) { return ''; }
     if (typeof tag !== 'string') return '';
     // Only list the tag if it isn't an own enumerable property, which is printed anyway.
     if (tag !== '' && isEnumerable(value, Symbol.toStringTag)) return '';
@@ -334,7 +340,7 @@ ${PRIMORDIALS_SOURCE}
   function formatRaw(ctx, value, recurseTimes, typedArray) {
     var keys;
     var constructor = getConstructorName(value, ctx, recurseTimes);
-    var tag = toStringTag(value);
+    var tag = toStringTag(ctx, value);
     // A class whose name already says the tag (CountingMap, MapX; not Maps or Map2) isn't tagged again.
     if (tag !== '' && constructor !== null && constructor !== tag) {
       for (var at = $indexOf(constructor, tag); at !== -1; at = $indexOf(constructor, tag, at + 1)) {
@@ -348,6 +354,7 @@ ${PRIMORDIALS_SOURCE}
     var noIterator = true;
     var extrasType = kObjectType;
     var hasIterator = false;
+    var iterator;
     try { hasIterator = Symbol.iterator in value; } catch (e) { hasIterator = false; }
     if (hasIterator || constructor === null) {
       noIterator = false;
@@ -382,6 +389,12 @@ ${PRIMORDIALS_SOURCE}
         if (tlen === 0 && keys.length === 0 && !ctx.showHidden) return braces[0] + ']';
         formatter = formatTypedArray;
         extrasType = kArrayExtrasType;
+      } else if (hooks.iteratorItems !== null && (iterator = hooks.iteratorItems(value)) !== undefined) {
+        keys = getKeys(value, ctx.showHidden);
+        var kind = iterator.type + ' Iterator';
+        if (tag !== kind) kind = (tag !== '' ? tag + '] [' : '') + kind;
+        braces = ['[' + (iterator.entries ? $replace(kind, / Iterator$/, ' Entries') : kind) + '] {', '}'];
+        formatter = function (ctx, value, recurseTimes) { return formatIteratorItems(ctx, iterator, recurseTimes); };
       } else if (tag === 'Map Iterator' || tag === 'Set Iterator') {
         keys = getKeys(value, ctx.showHidden);
         braces = ['[' + tag + '] {', '}'];
@@ -690,6 +703,21 @@ ${PRIMORDIALS_SOURCE}
     return output;
   }
 
+  function formatIteratorItems(ctx, iterator, recurseTimes) {
+    var items = iterator.items;
+    var maxLength = Math.min(Math.max(0, ctx.maxArrayLength), items.length);
+    var output = [];
+    ctx.indentationLvl += 2;
+    for (var i = 0; i < maxLength; i++) {
+      $push(output, !iterator.entries ? formatValue(ctx, items[i], recurseTimes) : reduceToSingleString(
+        ctx, [formatValue(ctx, items[i][0], recurseTimes), formatValue(ctx, items[i][1], recurseTimes)],
+        '', ['[', ']'], kArrayExtrasType, recurseTimes));
+    }
+    ctx.indentationLvl -= 2;
+    if (items.length > maxLength) $push(output, remainingText(items.length - maxLength));
+    return output;
+  }
+
   function formatPromise(ctx, value, recurseTimes) {
     var state = hooks.promiseState !== null ? hooks.promiseState(value) : undefined;
     if (!state) return ['<pending>'];
@@ -832,6 +860,7 @@ ${PRIMORDIALS_SOURCE}
       maxStringLength: opts.maxStringLength === undefined ? 10000 : (opts.maxStringLength === null ? Infinity : opts.maxStringLength),
       breakLength: opts.breakLength === undefined ? 80 : opts.breakLength,
       compact: 3,
+      safe: opts.safe === true, // run none of the program's code: an uncaught value, printed once the run has ended
     };
     if (ctx.depth === Infinity) ctx.depth = null;
     var text;
@@ -990,10 +1019,20 @@ ${PRIMORDIALS_SOURCE}
       return inspect(v, { depth: depth, maxArrayLength: 3, breakLength: Infinity });
     };
     var getIndexArray = function (length) { var out = []; for (var i = 0; i < length; i++) $push(out, _inspect(i)); return out; };
-    if (isMap(tabularData)) {
+    var iterator = hooks.iteratorItems !== null ? hooks.iteratorItems(tabularData) : undefined;
+    if (iterator !== undefined && !(iterator.entries && iterator.type === 'Map')) {
+      var items = [];
+      $forEach(iterator.items, function (item) {
+        if (iterator.entries) $push(items, _inspect(item[0]), _inspect(item[1])); // a Set's entries, as Node lists them
+        else $push(items, _inspect(item));
+      });
+      return renderTable(['(iteration index)', 'Values'], [getIndexArray(items.length), items]);
+    }
+    if (iterator !== undefined || isMap(tabularData)) {
       var keys = [];
       var values = [];
-      mapForEach(tabularData, function (v, k) { $push(keys, _inspect(k)); $push(values, _inspect(v)); });
+      if (iterator !== undefined) $forEach(iterator.items, function (item) { $push(keys, _inspect(item[0])); $push(values, _inspect(item[1])); });
+      else mapForEach(tabularData, function (v, k) { $push(keys, _inspect(k)); $push(values, _inspect(v)); });
       return renderTable(['(iteration index)', 'Key', 'Values'], [getIndexArray(keys.length), keys, values]);
     }
     if (isSet(tabularData)) {

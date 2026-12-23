@@ -77,13 +77,17 @@ describe('promoteToHeap (Python reference mode)', () => {
     expect(object('d').id).toBe('90000');
   });
 
-  it.fails("promotes a dict's primitive keys as well, sharing the card of a variable that holds the same object (#120)", () => {
+  it("promotes a dict's primitive keys as well, sharing the card of a variable that holds the same object (#120)", () => {
     const name: PrimitiveValue = { type: 'string', value: 'name', objectId: '7' };
     const snapshot = snapshotOf({ k: name });
     snapshot.heap[0] = { id: '1', objectType: 'dict', properties: [{ key: "'name'", keyValue: name, value: num(5) }] };
     const s = promoteToHeap(snapshot);
     expect(s.heap[0].properties[0].keyValue).toEqual({ type: 'ref', heapId: '7' });
     expect(s.callStack[0].variables[0].value).toEqual({ type: 'ref', heapId: '7' });
+    expect(s.heap.filter(o => o.id === '7')).toEqual([{ id: '7', objectType: 'str', label: '"name"', properties: [] }]);
+    // An object's attribute has a name, not a key that is an object.
+    expect(snapshotOf({}).heap[0].properties[0]).not.toHaveProperty('keyValue');
+    expect(promoteToHeap(snapshotOf({})).heap[0].properties[0]).not.toHaveProperty('keyValue');
   });
 
   it('leaves a "… n more" marker alone: it is no value (#81)', () => {
