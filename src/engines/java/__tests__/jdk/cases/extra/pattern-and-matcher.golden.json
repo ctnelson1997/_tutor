@@ -1,0 +1,8 @@
+{
+  "stdout": "bob.s@cs.wisc.edu user=bob.s host=cs.wisc 9..26 tld at 23\namy@site.com user=amy host=site 30..42 tld at 39\n3 true java.util.regex.Matcher[pattern=([\\w.]+)@([\\w.]+)\\.(com|edu) region=0,55 lastmatch=]\nname:area op:= number:3.14 op:* name:r op:* op:( name:r op:+ number:1 op:) \nbad character at 4: $\n[Token[kind=name, text=a], Token[kind=op, text=+]]\n{ERROR=[disk full (1/2), no paper (2/11)], INFO=[all well (1/3)]}\nThe Quick Brown Fox|hetay uickqay rownbay oxfay|[the] quick brown fox\nfalse false true null dog -1 5\ncat+dog+cat 3\njava.util.regex.Matcher[pattern=(cat)|(dog) region=3,8 lastmatch=] true dog false\nx22\ntrue true false 10 true\n\\Q1.5*2\\E 2 $5\n[a, b, c] [x, y, z]\n[a1, 22] [22] true\nno match yet: IllegalStateException: No match found\nno match for start: IllegalStateException: No match found\nno such group: IndexOutOfBoundsException: No group 4\nno such name: IllegalArgumentException: No group with name <user>\nbad replacement: IndexOutOfBoundsException: No group 7\nbad region: IndexOutOfBoundsException: end\nUnclosed character class 3\nUnclosed character class near index 3\n[a-z\n   ^\n12hello7nullupx\n",
+  "stderr": "",
+  "exitCode": 0,
+  "exception": null,
+  "compileError": null,
+  "sourceSha256": "d288b1c66843f51ea84eefdf511e24c0841d81592911ac9269386aeb5b22c2a9"
+}

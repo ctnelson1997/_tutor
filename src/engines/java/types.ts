@@ -6,6 +6,7 @@
  */
 
 import { floatToString, doubleToString } from './numeric';
+import type { JavaPattern } from './stdlib/regex';
 import { definedClass } from './stdlib/registry';
 
 export type JavaPrimitiveType = 'int' | 'double' | 'boolean' | 'char' | 'long' | 'float' | 'byte' | 'short';
@@ -103,7 +104,7 @@ export interface ScannerState {
   input: ScannerInput;
   closed: boolean;
   /** The Java pattern useDelimiter() set (#75); whitespace when unset. */
-  delimiter?: string;
+  delimiter?: JavaPattern;
 }
 
 /**

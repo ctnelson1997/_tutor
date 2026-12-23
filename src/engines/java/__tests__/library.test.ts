@@ -128,6 +128,40 @@ describe('numbers as objects (#118)', () => {
   });
 });
 
+describe('a Matcher (#118)', () => {
+  const matcher = (body: string) => {
+    const reply = runJava(`import java.util.regex.*;\npublic class Main {\n  public static void main(String[] args) {\n    ${body}\n  }\n}`);
+    if (reply.type !== 'result') throw new Error(reply.message);
+    return reply.snapshots.map(s => {
+      const v = s.callStack.at(-1)!.variables.find(x => x.name === 'm')?.value;
+      const card = v?.type === 'ref' ? s.heap.find(h => h.id === v.heapId) : undefined;
+      return card && Object.fromEntries(card.properties.map(p => [p.key, p.value.type === 'ref' ? '#' : p.value.value]));
+    });
+  };
+
+  it('shows its pattern, its text and, after each find(), the match with its groups', () => {
+    const steps = matcher(`Matcher m = Pattern.compile("(\\\\w)(\\\\d)?").matcher("a1 b");
+    m.find();
+    m.find();
+    m.find();
+    m.reset("c");`).filter(Boolean);
+    const start = { pattern: '(\\w)(\\d)?', text: 'a1 b' };
+    expect(steps).toEqual([
+      start,
+      { ...start, 'group()': 'a1', 'group(1)': 'a', 'group(2)': '1', 'start()': 0, 'end()': 2 },
+      { ...start, 'group()': 'b', 'group(1)': 'b', 'group(2)': null, 'start()': 3, 'end()': 4 },
+      start,
+      { ...start, text: 'c' },
+    ]);
+  });
+
+  it('has the flags of a pattern as Java has them, and refuses one there is none of', () => {
+    const { last, error } = run('System.out.println(java.util.regex.Pattern.compile("(?i)a", 8).flags());\n    java.util.regex.Pattern.compile("a", 4096);');
+    expect(last.stdout).toEqual(['10']);
+    expect(error?.message).toContain('IllegalArgumentException: Unknown flag 0x1000');
+  });
+});
+
 describe('the stubs and the stdlib', () => {
   // JDK methods without a stub whose name is a `case` of the stdlib, for another class: each stops as unsupported.
   const NOT_IMPLEMENTED: Record<string, string> = {
@@ -156,7 +190,7 @@ describe('the stubs and the stdlib', () => {
     'java.util.Arrays': 'compareUnsigned',
     'java.util.StringTokenizer': 'asIterator',
     'java.util.Objects': 'deepEquals',
-    'java.util.Scanner': 'reset skip',
+    'java.util.Scanner': 'reset',
     'java.util.Locale': 'filter of',
     'java.util.stream.Collector': 'of',
   };

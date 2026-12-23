@@ -220,6 +220,9 @@ export const JDK_METHODS: Record<string, string> = {
   'java.nio.charset.Charset': 'aliases availableCharsets canEncode compareTo contains decode defaultCharset displayName encode equals forName getClass hashCode isRegistered isSupported name newDecoder newEncoder notify notifyAll toString wait',
   'java.nio.charset.StandardCharsets': 'equals getClass hashCode notify notifyAll toString wait',
   'java.nio.charset.UnsupportedCharsetException': 'addSuppressed equals fillInStackTrace getCause getCharsetName getClass getLocalizedMessage getMessage getStackTrace getSuppressed hashCode initCause notify notifyAll printStackTrace setStackTrace toString wait',
+  'java.util.regex.Pattern': 'asMatchPredicate asPredicate compile equals flags getClass hashCode matcher matches namedGroups notify notifyAll pattern quote split splitAsStream splitWithDelimiters toString wait',
+  'java.util.regex.MatchResult': 'end equals getClass group groupCount hasMatch hashCode namedGroups notify notifyAll start toString wait',
+  'java.util.regex.Matcher': 'appendReplacement appendTail end equals find getClass group groupCount hasAnchoringBounds hasMatch hasTransparentBounds hashCode hitEnd lookingAt matches namedGroups notify notifyAll pattern quoteReplacement region regionEnd regionStart replaceAll replaceFirst requireEnd reset results start toMatchResult toString useAnchoringBounds usePattern useTransparentBounds wait',
   'java.util.regex.PatternSyntaxException': 'addSuppressed equals fillInStackTrace getCause getClass getDescription getIndex getLocalizedMessage getMessage getPattern getStackTrace getSuppressed hashCode initCause notify notifyAll printStackTrace setStackTrace toString wait',
 };
 
@@ -445,6 +448,9 @@ export const JDK_OVERLOADS: Record<string, string> = {
   'java.nio.charset.Charset': 'aliases() availableCharsets() canEncode() compareTo(Charset) compareTo(Object) contains(Charset) decode(ByteBuffer) defaultCharset() displayName() displayName(Locale) encode(CharBuffer) encode(String) equals(Object) forName(String) forName(String,Charset) getClass() hashCode() isRegistered() isSupported(String) name() newDecoder() newEncoder() notify() notifyAll() toString() wait() wait(long) wait(long,int)',
   'java.nio.charset.StandardCharsets': 'equals(Object) getClass() hashCode() notify() notifyAll() toString() wait() wait(long) wait(long,int)',
   'java.nio.charset.UnsupportedCharsetException': 'addSuppressed(Throwable) equals(Object) fillInStackTrace() getCause() getCharsetName() getClass() getLocalizedMessage() getMessage() getStackTrace() getSuppressed() hashCode() initCause(Throwable) new(String) notify() notifyAll() printStackTrace() printStackTrace(PrintStream) printStackTrace(PrintWriter) setStackTrace(StackTraceElement[]) toString() wait() wait(long) wait(long,int)',
+  'java.util.regex.Pattern': 'asMatchPredicate() asPredicate() compile(String) compile(String,int) equals(Object) flags() getClass() hashCode() matcher(CharSequence) matches(String,CharSequence) namedGroups() notify() notifyAll() pattern() quote(String) split(CharSequence) split(CharSequence,int) splitAsStream(CharSequence) splitWithDelimiters(CharSequence,int) toString() wait() wait(long) wait(long,int)',
+  'java.util.regex.MatchResult': 'end() end(String) end(int) equals(Object) getClass() group() group(String) group(int) groupCount() hasMatch() hashCode() namedGroups() notify() notifyAll() start() start(String) start(int) toString() wait() wait(long) wait(long,int)',
+  'java.util.regex.Matcher': 'appendReplacement(StringBuffer,String) appendReplacement(StringBuilder,String) appendTail(StringBuffer) appendTail(StringBuilder) end() end(String) end(int) equals(Object) find() find(int) getClass() group() group(String) group(int) groupCount() hasAnchoringBounds() hasMatch() hasTransparentBounds() hashCode() hitEnd() lookingAt() matches() namedGroups() notify() notifyAll() pattern() quoteReplacement(String) region(int,int) regionEnd() regionStart() replaceAll(Function) replaceAll(String) replaceFirst(Function) replaceFirst(String) requireEnd() reset() reset(CharSequence) results() start() start(String) start(int) toMatchResult() toString() useAnchoringBounds(boolean) usePattern(Pattern) useTransparentBounds(boolean) wait() wait(long) wait(long,int)',
   'java.util.regex.PatternSyntaxException': 'addSuppressed(Throwable) equals(Object) fillInStackTrace() getCause() getClass() getDescription() getIndex() getLocalizedMessage() getMessage() getPattern() getStackTrace() getSuppressed() hashCode() initCause(Throwable) new(String,String,int) notify() notifyAll() printStackTrace() printStackTrace(PrintStream) printStackTrace(PrintWriter) setStackTrace(StackTraceElement[]) toString() wait() wait(long) wait(long,int)',
 };
 
@@ -518,6 +524,8 @@ export const JDK_REDECLARED: Record<string, string> = {
   'java.util.concurrent.atomic.AtomicReference': 'toString',
   'java.util.concurrent.atomic.LongAdder': 'toString',
   'java.nio.charset.Charset': 'equals hashCode toString',
+  'java.util.regex.Pattern': 'toString',
+  'java.util.regex.Matcher': 'toString',
   'java.util.regex.PatternSyntaxException': 'getMessage',
 };
 

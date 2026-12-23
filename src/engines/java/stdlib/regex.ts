@@ -1,6 +1,7 @@
 /**
  * Java regular expressions (java.util.regex) on JavaScript's RegExp, for
- * String.split, matches, replaceAll and replaceFirst, and Scanner's (#20).
+ * String.split, matches, replaceAll and replaceFirst, Scanner's (#20), and
+ * Pattern and Matcher (matcher.ts, #118).
  *
  * `Translator` reads a pattern as Java's Pattern does and writes it as one
  * for JavaScript's `v` mode, which matches code points as Java does (#117: an
@@ -57,16 +58,25 @@ export interface JavaPattern {
   re: RegExp;
   groups: number;
   names: Map<string, number>;
+  /** The flags it has: those given, and the pattern's own, `(?i)`. */
+  flags: number;
+  /** The same, saying where each group is; made when a Matcher needs it. */
+  indexed?: { find: RegExp; whole: RegExp; start: RegExp };
 }
 
 const compiled = new Map<string, JavaPattern>();
 
-export function compile(pattern: string): JavaPattern {
-  let result = compiled.get(pattern);
+/** A pattern compiled with Pattern's flags (none unless given). */
+export function compile(pattern: string, flags = 0): JavaPattern {
+  const key = flags ? `${flags}:${pattern}` : pattern;
+  let result = compiled.get(key);
   if (!result) {
-    result = new Translator(pattern).pattern();
+    if (flags & ~0x1ff) throw new StdlibError(`IllegalArgumentException: Unknown flag 0x${(flags >>> 0).toString(16)}`);
+    const has = (bit: number) => (flags & bit) !== 0;
+    if (has(1) || has(128) || has(256)) unsupported(`the flag Pattern.${has(1) ? 'UNIX_LINES' : has(128) ? 'CANON_EQ' : 'UNICODE_CHARACTER_CLASS'}`);
+    result = new Translator(pattern, { i: has(2), m: has(8), s: has(32), x: has(4), u: has(64) }).pattern(has(16));
     if (compiled.size > 200) compiled.clear();
-    compiled.set(pattern, result);
+    compiled.set(key, result);
   }
   return result;
 }
@@ -116,6 +126,7 @@ const literal = (c: number) => (isLetter(c) || (c >= 48 && c <= 57) ? String.fro
 const negate = (cls: string) => (cls.startsWith('\\p') ? `\\P${cls.slice(2)}` : cls.startsWith('\\P') ? `\\p${cls.slice(2)}` : `[^${cls}]`);
 
 interface Flags { i: boolean; m: boolean; s: boolean; x: boolean; u: boolean }
+const bits = (f: Flags) => (f.i ? 2 : 0) | (f.x ? 4 : 0) | (f.m ? 8 : 0) | (f.s ? 32 : 0) | (f.u ? 64 : 0);
 
 class Translator {
   private readonly p: string;
@@ -123,16 +134,21 @@ class Translator {
   private groups = 0;
   private atomics = 0;
   private readonly names = new Map<string, number>();
-  private flags: Flags = { i: false, m: false, s: false, x: false, u: false };
+  private flags: Flags;
+  /** The flags at the end of the group read last. */
+  private last: Flags;
 
-  constructor(pattern: string) {
+  constructor(pattern: string, flags: Flags) {
     this.p = pattern;
+    this.flags = this.last = flags;
   }
 
-  pattern(): JavaPattern {
+  /** The whole pattern; a `literal` one is just its characters. */
+  pattern(literal: boolean): JavaPattern {
+    if (literal) return { re: new RegExp([...this.p].map(c => this.character(c.codePointAt(0)!)).join(''), 'gv'), groups: 0, names: this.names, flags: 16 | bits(this.flags) };
     const source = this.alternatives();
     if (this.i < this.p.length) this.refuse("Unmatched closing ')'", this.i - 1);
-    return { re: new RegExp(source, 'gv'), groups: this.groups, names: this.names };
+    return { re: new RegExp(source, 'gv'), groups: this.groups, names: this.names, flags: bits(this.last) };
   }
 
   /** How much longer Java makes the pattern when it replaces \\Q…\\E by escapes, which its later indexes count. */
@@ -173,6 +189,7 @@ class Translator {
       }
       out += this.repeated();
     }
+    this.last = this.flags;
     this.flags = saved;
     return out;
   }
@@ -561,21 +578,54 @@ class Translator {
   }
 }
 
-/** A match: where it is, and its groups (0 the whole; undefined for one that took no part). */
+/** A match: where it is, and its groups (0 the whole; undefined for one that took no part), with their places if asked for. */
 export interface JavaMatch {
   start: number;
   end: number;
   groups: (string | undefined)[];
+  spans?: ([number, number] | undefined)[];
+}
+
+/** The text a search from `from` looks at: in the middle of an emoji Java goes on with its second half, which v mode would never look at alone. */
+function searched(text: string, from: number): string {
+  const inside = from > 0 && /[\ud800-\udbff]/.test(text[from - 1]) && /[\udc00-\udfff]/.test(text[from] ?? '');
+  return inside ? `${text.slice(0, from - 1)}\ue000${text.slice(from)}` : text;
+}
+
+function indexed(pattern: JavaPattern): NonNullable<JavaPattern['indexed']> {
+  const { source } = pattern.re;
+  return (pattern.indexed ??= { find: new RegExp(source, 'dgv'), whole: new RegExp(`^(?:${source})$`, 'dv'), start: new RegExp(`^(?:${source})`, 'dv') });
+}
+
+function placed(m: RegExpExecArray, groups: number): JavaMatch {
+  const names = Array.from({ length: groups }, (_, i) => `g${i + 1}`);
+  return {
+    start: m.index, end: m.index + m[0].length,
+    groups: [m[0], ...names.map(n => m.groups?.[n])],
+    spans: [m.indices![0], ...names.map(n => m.indices!.groups?.[n])],
+  };
+}
+
+/** The first match from an index on, with its groups' places (Matcher.find()). */
+export function matchFrom(pattern: JavaPattern, text: string, from: number): JavaMatch | undefined {
+  const { find } = indexed(pattern);
+  find.lastIndex = from;
+  const m = find.exec(searched(text, from));
+  return m ? placed(m, pattern.groups) : undefined;
+}
+
+/** The whole text as a match (Matcher.matches()), or, for `start`, a match at its start (lookingAt()). */
+export function matchWhole(pattern: JavaPattern, text: string, start = false): JavaMatch | undefined {
+  const m = indexed(pattern)[start ? 'start' : 'whole'].exec(text);
+  return m ? placed(m, pattern.groups) : undefined;
 }
 
 /** The matches Matcher.find() finds, one after another: after an empty one, from the next char. */
 export function* findAll(pattern: JavaPattern, text: string): Generator<JavaMatch> {
   const { re, groups } = pattern;
   for (let from = 0; from <= text.length;) {
-    // In the middle of an emoji Java goes on with its second half, which v mode would never look at alone.
-    const inside = from > 0 && /[\ud800-\udbff]/.test(text[from - 1]) && /[\udc00-\udfff]/.test(text[from] ?? '');
     re.lastIndex = from;
-    const m = re.exec(inside ? `${text.slice(0, from - 1)}\ue000${text.slice(from)}` : text);
+    const m = re.exec(searched(text, from));
     if (!m) return;
     const end = m.index + m[0].length;
     yield { start: m.index, end, groups: [m[0], ...Array.from({ length: groups }, (_, i) => m.groups?.[`g${i + 1}`])] };
@@ -642,12 +692,12 @@ export function expandReplacement(replacement: string, groups: (string | undefin
  * parts, and with limit 0 trailing empty strings are removed. A string with
  * no match splits into itself.
  */
-export function javaSplit(text: string, pattern: string, limit = 0): string[] {
+export function javaSplit(text: string, pattern: string | JavaPattern, limit = 0): string[] {
   // java.util.regex.Pattern.split, step for step.
   const limited = limit > 0;
   const parts: string[] = [];
   let index = 0, count = 0;
-  for (const { start, end } of findAll(compile(pattern), text)) {
+  for (const { start, end } of findAll(typeof pattern === 'string' ? compile(pattern) : pattern, text)) {
     if (!limited || count < limit - 1) {
       if (index === 0 && start === 0 && end === 0) continue; // no empty leading part for a zero-width match at the start
       parts.push(text.slice(index, start));

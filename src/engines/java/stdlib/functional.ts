@@ -66,6 +66,8 @@ function libraryFunction(obj: JavaObject, args: JavaValue[], ctx: StdlibContext)
   const first = f.get('first'), then = f.get('then');
   /** A Function, or one of its primitive kin (IntUnaryOperator.applyAsInt, #118). */
   const apply = (fn: JavaValue | undefined, a: JavaValue[]) => applyFunction(fn, (fn && functionShape(fn, ctx)?.name) ?? 'apply', a, ctx);
+  // One the library made for itself (Pattern.asPredicate(), #118).
+  if (typeof obj.native === 'function') return (obj.native as (a: JavaValue[]) => JavaValue)(args);
   switch (kind) {
     case 'identity': return args[0];
     case 'andThen': return apply(then, [apply(first, args)]);

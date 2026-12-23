@@ -996,3 +996,9 @@ f(); ## static void f() { int y; System.out.println(y); new Exception(); } class
 ## int a = g(); Main() throws java.io.IOException {} Main(int x) {} int g() throws java.io.IOException { return 1; }
 ## int a = g(); Main() throws java.io.IOException {} Main(int x) { this(); } int g() throws java.io.IOException { return 1; }
 ## final int z; { int q = 1; } Main() { } Main(int k) { z = 1; }
+Pattern p = new Pattern("a"); ## ## import java.util.regex.*;
+Pattern p = Pattern.compile("a"); p.find("b"); ## ## import java.util.regex.*;
+Matcher m = Pattern.compile("a").matcher("a"); m.groups(); ## ## import java.util.regex.*;
+Matcher m = "a".matches("a"); ## ## import java.util.regex.*;
+Pattern p = new Pattern("a", 0); ## ## import java.util.regex.*;
+Pattern p = Pattern.compile("a").find(); ## ## import java.util.regex.*;

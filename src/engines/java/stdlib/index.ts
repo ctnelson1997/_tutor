@@ -25,6 +25,7 @@ import './values';
 import './bigNumbers';
 import './decimalFormat';
 import './atomics';
+import './matcher';
 export { addStandardStreams, SYSTEM_OUT_ID, SYSTEM_ERR_ID, SYSTEM_IN_ID, systemInMethod, printMethod, bytesText, writeText } from './io';
 export {
   isExceptionClass,

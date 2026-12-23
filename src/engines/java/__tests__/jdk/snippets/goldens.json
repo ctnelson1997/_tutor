@@ -2993,6 +2993,24 @@
   },
   "## final int z; { int q = 1; } Main() { } Main(int k) { z = 1; }": {
    "javac": "Main.java:7: error: variable z might not have been initialized\n  final int z; { int q = 1; } Main() { } Main(int k) { z = 1; }\n                                       ^\n1 error"
+  },
+  "Pattern p = new Pattern(\"a\"); ## ## import java.util.regex.*;": {
+   "javac": "Main.java:9: error: constructor Pattern in class Pattern cannot be applied to given types;\n    Pattern p = new Pattern(\"a\");\n                ^\n  required: String,int\n  found:    String\n  reason: actual and formal argument lists differ in length\n1 error"
+  },
+  "Pattern p = Pattern.compile(\"a\"); p.find(\"b\"); ## ## import java.util.regex.*;": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Pattern p = Pattern.compile(\"a\"); p.find(\"b\");\n                                       ^\n  symbol:   method find(String)\n  location: variable p of type Pattern\n1 error"
+  },
+  "Matcher m = Pattern.compile(\"a\").matcher(\"a\"); m.groups(); ## ## import java.util.regex.*;": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Matcher m = Pattern.compile(\"a\").matcher(\"a\"); m.groups();\n                                                    ^\n  symbol:   method groups()\n  location: variable m of type Matcher\n1 error"
+  },
+  "Matcher m = \"a\".matches(\"a\"); ## ## import java.util.regex.*;": {
+   "javac": "Main.java:9: error: incompatible types: boolean cannot be converted to Matcher\n    Matcher m = \"a\".matches(\"a\");\n                           ^\n1 error"
+  },
+  "Pattern p = new Pattern(\"a\", 0); ## ## import java.util.regex.*;": {
+   "javac": "Main.java:9: error: Pattern(String,int) has private access in Pattern\n    Pattern p = new Pattern(\"a\", 0);\n                ^\n1 error"
+  },
+  "Pattern p = Pattern.compile(\"a\").find(); ## ## import java.util.regex.*;": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Pattern p = Pattern.compile(\"a\").find();\n                                    ^\n  symbol:   method find()\n  location: class Pattern\n1 error"
   }
  },
  "programs": {
@@ -5211,6 +5229,227 @@
   },
   "## int a = g(); Main() throws java.io.IOException {} Main(int x) throws Exception {} int g() throws java.io.IOException { return 1; }": {
    "stdout": ""
+  },
+  "Matcher m = Pattern.compile(\"(\\\\w+)@(\\\\w+)\\\\.com\").matcher(\"bob@site.com, amy@work.com\"); while (m.find()) System.out.println(m.group() + \" \" + m.group(1) + \" at \" + m.group(2) + \" \" + m.start() + \"-\" + m.end() + \" \" + m.start(2) + \"-\" + m.end(2)); ## ## import java.util.regex.*;": {
+   "stdout": "bob@site.com bob at site 0-12 4-8\namy@work.com amy at work 14-26 18-22"
+  },
+  "Matcher m = Pattern.compile(\"(?<year>\\\\d{4})-(?<month>\\\\d\\\\d)\").matcher(\"on 2024-05 and 2023-11\"); while (m.find()) System.out.println(m.group(\"year\") + \"/\" + m.group(\"month\") + \" \" + m.start(\"month\") + \" \" + m.end(\"year\")); ## ## import java.util.regex.*;": {
+   "stdout": "2024/05 8 7\n2023/11 20 19"
+  },
+  "Matcher m = Pattern.compile(\"(?<year>\\\\d{4})\").matcher(\"2024\"); System.out.println(m.matches()); System.out.println(m.group(\"day\")); ## ## import java.util.regex.*;": {
+   "stdout": "true",
+   "exception": "java.lang.IllegalArgumentException"
+  },
+  "Matcher m = Pattern.compile(\"(?<year>\\\\d{4})\").matcher(\"2024\"); System.out.println(m.group(\"year\")); ## ## import java.util.regex.*;": {
+   "stdout": "",
+   "exception": "java.lang.IllegalStateException"
+  },
+  "Matcher m = Pattern.compile(\"(?<year>\\\\d{4})\").matcher(\"2024\"); System.out.println(m.start(\"year\")); ## ## import java.util.regex.*;": {
+   "stdout": "",
+   "exception": "java.lang.IllegalStateException"
+  },
+  "Matcher m = Pattern.compile(\"(a)|(b)\").matcher(\"b\"); System.out.println(m.find() + \" \" + m.group(1) + \" \" + m.group(2) + \" \" + m.start(1) + \" \" + m.end(1)); ## ## import java.util.regex.*;": {
+   "stdout": "true null b -1 -1"
+  },
+  "Matcher m = Pattern.compile(\"a\").matcher(\"b\"); System.out.println(m.find()); System.out.println(m.group()); ## ## import java.util.regex.*;": {
+   "stdout": "false",
+   "exception": "java.lang.IllegalStateException"
+  },
+  "Matcher m = Pattern.compile(\"a\").matcher(\"b\"); System.out.println(m.start()); ## ## import java.util.regex.*;": {
+   "stdout": "",
+   "exception": "java.lang.IllegalStateException"
+  },
+  "Matcher m = Pattern.compile(\"a\").matcher(\"b\"); System.out.println(m.end(0)); ## ## import java.util.regex.*;": {
+   "stdout": "",
+   "exception": "java.lang.IllegalStateException"
+  },
+  "Matcher m = Pattern.compile(\"(a)\").matcher(\"a\"); m.find(); System.out.println(m.group(2)); ## ## import java.util.regex.*;": {
+   "stdout": "",
+   "exception": "java.lang.IndexOutOfBoundsException"
+  },
+  "Matcher m = Pattern.compile(\"(a)\").matcher(\"a\"); m.find(); System.out.println(m.start(-1)); ## ## import java.util.regex.*;": {
+   "stdout": "",
+   "exception": "java.lang.IndexOutOfBoundsException"
+  },
+  "Matcher m = Pattern.compile(\"\\\\d+\").matcher(\"12 34 56\"); System.out.println(m.matches() + \" \" + m.lookingAt() + \" \" + m.find() + \" \" + m.group()); ## ## import java.util.regex.*;": {
+   "stdout": "false true true 34"
+  },
+  "Matcher m = Pattern.compile(\"\\\\d+\").matcher(\"12 34 56\"); System.out.println(m.find(4) + \" \" + m.group()); System.out.println(m.find() + m.group()); System.out.println(m.find(20)); ## ## import java.util.regex.*;": {
+   "stdout": "true 4\ntrue56",
+   "exception": "java.lang.IndexOutOfBoundsException"
+  },
+  "Matcher m = Pattern.compile(\"\\\\d+\").matcher(\"12 34 56\"); System.out.println(m.find(7)); System.out.println(m.find() + \" \" + m.group()); System.out.println(m.find(-1)); ## ## import java.util.regex.*;": {
+   "stdout": "true",
+   "exception": "java.lang.IllegalStateException"
+  },
+  "Matcher m = Pattern.compile(\"\\\\d+\").matcher(\"12 34 56\"); System.out.println(m); m.find(); System.out.println(m); m.region(1, 5); System.out.println(m + \" \" + m.regionStart() + m.regionEnd()); while (m.find()) System.out.println(m.group() + m.start()); m.reset(); System.out.println(m); ## ## import java.util.regex.*;": {
+   "stdout": "java.util.regex.Matcher[pattern=\\d+ region=0,8 lastmatch=]\njava.util.regex.Matcher[pattern=\\d+ region=0,8 lastmatch=12]\njava.util.regex.Matcher[pattern=\\d+ region=1,5 lastmatch=] 15\n21\n343\njava.util.regex.Matcher[pattern=\\d+ region=0,8 lastmatch=]"
+  },
+  "Matcher m = Pattern.compile(\"^b$\").matcher(\"abc\"); m.region(1, 2); System.out.println(m.find() + \" \" + m.start()); m.region(5, 6); ## ## import java.util.regex.*;": {
+   "stdout": "true 1",
+   "exception": "java.lang.IndexOutOfBoundsException"
+  },
+  "Matcher m = Pattern.compile(\"^b$\").matcher(\"abc\"); m.region(2, 1); ## ## import java.util.regex.*;": {
+   "stdout": "",
+   "exception": "java.lang.IndexOutOfBoundsException"
+  },
+  "Matcher m = Pattern.compile(\"^b$\").matcher(\"abc\"); m.region(2, 7); ## ## import java.util.regex.*;": {
+   "stdout": "",
+   "exception": "java.lang.IndexOutOfBoundsException"
+  },
+  "Matcher m = Pattern.compile(\"[aeiou]\").matcher(\"hello world\"); System.out.println(m.replaceAll(\"*\") + \" \" + m.replaceFirst(\"*\") + \" \" + m.replaceAll(r -> r.group().toUpperCase()) + \" \" + m.replaceFirst(r -> \"<\" + r.start() + \">\")); ## ## import java.util.regex.*;": {
+   "stdout": "h*ll* w*rld h*llo world hEllO wOrld h<1>llo world"
+  },
+  "Matcher m = Pattern.compile(\"(\\\\w)(\\\\w*)\").matcher(\"the quick fox\"); StringBuilder sb = new StringBuilder(); while (m.find()) m.appendReplacement(sb, m.group(1).toUpperCase() + \"$2\"); m.appendTail(sb); System.out.println(sb); ## ## import java.util.regex.*;": {
+   "stdout": "The Quick Fox"
+  },
+  "Matcher m = Pattern.compile(\"(\\\\w)(\\\\w*)\").matcher(\"the quick fox!\"); StringBuffer sb = new StringBuffer(); while (m.find()) { m.appendReplacement(sb, m.group(1).toUpperCase()); sb.append(m.group(2)); } System.out.println(m.appendTail(sb)); ## ## import java.util.regex.*;": {
+   "stdout": "The Quick Fox!"
+  },
+  "Matcher m = Pattern.compile(\"a\").matcher(\"b\"); m.appendReplacement(new StringBuilder(), \"x\"); ## ## import java.util.regex.*;": {
+   "stdout": "",
+   "exception": "java.lang.IllegalStateException"
+  },
+  "Matcher m = Pattern.compile(\"a\").matcher(\"a\"); m.find(); m.appendReplacement(new StringBuilder(), \"$1\"); ## ## import java.util.regex.*;": {
+   "stdout": "",
+   "exception": "java.lang.IndexOutOfBoundsException"
+  },
+  "System.out.println(Pattern.compile(\"\\\\d+\").matcher(\"1 22 333\").results().map(MatchResult::group).collect(Collectors.toList())); System.out.println(Pattern.compile(\"\\\\d+\").matcher(\"1 22 333\").results().count()); System.out.println(Pattern.compile(\"\\\\d\").matcher(\"1 22 333\").results().mapToInt(r -> r.start()).sum()); ## ## import java.util.regex.*;": {
+   "stdout": "[1, 22, 333]\n3\n23"
+  },
+  "System.out.println(Pattern.compile(\"cat\", Pattern.CASE_INSENSITIVE).matcher(\"CAT Cat cat\").results().count() + \" \" + Pattern.compile(\"^a\", Pattern.MULTILINE).matcher(\"a\\na\\nb\").results().count() + \" \" + Pattern.compile(\"a.b\", Pattern.DOTALL).matcher(\"a\\nb\").matches() + \" \" + Pattern.compile(\"a b # hi\", Pattern.COMMENTS).matcher(\"ab\").matches() + \" \" + Pattern.compile(\"a.b\", Pattern.LITERAL).matcher(\"a.b\").matches()); ## ## import java.util.regex.*;": {
+   "stdout": "3 2 true true true"
+  },
+  "Pattern p = Pattern.compile(\"a+\", Pattern.CASE_INSENSITIVE | Pattern.MULTILINE); System.out.println(p + \" \" + p.pattern() + \" \" + p.flags() + \" \" + p.toString().length()); System.out.println(Pattern.compile(\"(?i)a\").flags() + \" \" + Pattern.compile(\"(?im)a\").flags() + \" \" + Pattern.compile(\"a\").flags()); ## ## import java.util.regex.*;": {
+   "stdout": "a+ a+ 10 2\n2 10 0"
+  },
+  "System.out.println(Pattern.CASE_INSENSITIVE + \" \" + Pattern.MULTILINE + \" \" + Pattern.DOTALL + \" \" + Pattern.COMMENTS + \" \" + Pattern.LITERAL + \" \" + Pattern.UNICODE_CASE + \" \" + Pattern.UNIX_LINES); ## ## import java.util.regex.*;": {
+   "stdout": "2 8 32 4 16 64 1"
+  },
+  "System.out.println(Pattern.quote(\"a.b\") + \" \" + Pattern.quote(\"a\\\\Eb\") + \" \" + \"xa.bx\".replaceAll(Pattern.quote(\"a.b\"), \"-\") + \" \" + Matcher.quoteReplacement(\"$1\\\\\") + \" \" + \"abc\".replaceAll(\"b\", Matcher.quoteReplacement(\"$1\\\\\"))); ## ## import java.util.regex.*;": {
+   "stdout": "\\Qa.b\\E \\Qa\\E\\\\E\\Qb\\E x-x \\$1\\\\ a$1\\c"
+  },
+  "System.out.println(Arrays.toString(Pattern.compile(\"[,;]\\\\s*\").split(\"a, b;c,,d,,\")) + Arrays.toString(Pattern.compile(\",\").split(\"a,b,c\", 2)) + Arrays.toString(Pattern.compile(\",\").split(\"a,b,,\", -1))); Pattern.compile(\",\").splitAsStream(\"x,y,,z,,\").forEach(s -> System.out.print(\"[\" + s + \"]\")); System.out.println(); ## ## import java.util.regex.*;": {
+   "stdout": "[a, b, c, , d][a, b,c][a, b, , ]\n[x][y][][z]"
+  },
+  "System.out.println(Stream.of(\"a1\", \"bb\", \"c3\", \"4\").filter(Pattern.compile(\"\\\\d\").asPredicate()).toList() + \" \" + Stream.of(\"a1\", \"bb\", \"c3\", \"4\").filter(Pattern.compile(\"\\\\d\").asMatchPredicate()).toList()); Predicate<String> p = Pattern.compile(\"^a\").asPredicate().negate(); System.out.println(p.test(\"abc\") + \" \" + p.test(\"b\")); ## ## import java.util.regex.*;": {
+   "stdout": "[a1, c3, 4] [4]\nfalse true"
+  },
+  "System.out.println(Pattern.matches(\"[A-Z]\\\\w*\", \"Hello\") + \" \" + Pattern.matches(\"[A-Z]\", \"Hello\")); ## ## import java.util.regex.*;": {
+   "stdout": "true false"
+  },
+  "try { Pattern.compile(\"(abc\"); } catch (PatternSyntaxException e) { System.out.println(e.getMessage()); System.out.println(e.getDescription() + \"|\" + e.getIndex() + \"|\" + e.getPattern()); } ## ## import java.util.regex.*;": {
+   "stdout": "Unclosed group near index 4\n(abc\nUnclosed group|4|(abc"
+  },
+  "Pattern.compile(\"[a-\"); ## ## import java.util.regex.*;": {
+   "stdout": "",
+   "exception": "java.util.regex.PatternSyntaxException"
+  },
+  "String s = null; Pattern.compile(s); ## ## import java.util.regex.*;": {
+   "stdout": "",
+   "exception": "java.lang.NullPointerException"
+  },
+  "String s = null; Pattern.compile(\"a\").matcher(s); ## ## import java.util.regex.*;": {
+   "stdout": "",
+   "exception": "java.lang.NullPointerException"
+  },
+  "String s = null; Pattern.matches(\"a\", s); ## ## import java.util.regex.*;": {
+   "stdout": "",
+   "exception": "java.lang.NullPointerException"
+  },
+  "Matcher m = Pattern.compile(\"a\").matcher(\"a\"); m.find(); String n = null; System.out.println(m.group(n)); ## ## import java.util.regex.*;": {
+   "stdout": "",
+   "exception": "java.lang.NullPointerException"
+  },
+  "Matcher m = Pattern.compile(\"(a)(b)?\").matcher(\"ac ab\"); m.find(); MatchResult r = m.toMatchResult(); m.find(); System.out.println(r.group() + r.group(2) + r.start() + \" \" + m.group() + m.group(2) + \" \" + r.groupCount() + r.hasMatch() + m.hasMatch()); ## ## import java.util.regex.*;": {
+   "stdout": "anull0 abb 2truetrue"
+  },
+  "Matcher m = Pattern.compile(\"a\").matcher(\"aba\"); m.find(); m.usePattern(Pattern.compile(\"b(a)\")); System.out.println(m + \" \" + m.hasMatch() + \" \" + m.groupCount() + m.find() + m.group(1)); m.usePattern(null); ## ## import java.util.regex.*;": {
+   "stdout": "java.util.regex.Matcher[pattern=b(a) region=0,3 lastmatch=] true 1truea",
+   "exception": "java.lang.IllegalArgumentException"
+  },
+  "Matcher m = Pattern.compile(\"a\").matcher(\"aba\"); m.find(); m.usePattern(Pattern.compile(\"b(a)\")); System.out.println(m.group() + m.start() + m.end() + m.group(1)); ## ## import java.util.regex.*;": {
+   "stdout": "null01null"
+  },
+  "Pattern p = Pattern.compile(\"a\"); Matcher m = p.matcher(\"aba\"); System.out.println(m.pattern() == p); System.out.println(p.equals(Pattern.compile(\"a\"))); System.out.println(m instanceof MatchResult); ## ## import java.util.regex.*;": {
+   "stdout": "true\nfalse\ntrue"
+  },
+  "Matcher m = Pattern.compile(\"a\").matcher(\"aba\"); m.reset(\"xax\"); System.out.println(m.find() + \" \" + m.start()); System.out.println(m.reset() == m); ## ## import java.util.regex.*;": {
+   "stdout": "true 1\ntrue"
+  },
+  "StringBuilder sb = new StringBuilder(\"a1b2\"); Matcher m = Pattern.compile(\"\\\\d\").matcher(sb); while (m.find()) System.out.print(m.group()); System.out.println(); ## ## import java.util.regex.*;": {
+   "stdout": "12"
+  },
+  "Matcher m = Pattern.compile(\"(\\\\d+)([a-z]?)\").matcher(\"10x 7\"); Map<String, Integer> t = new TreeMap<>(); while (m.find()) t.put(m.group(2), Integer.parseInt(m.group(1))); System.out.println(t); ## ## import java.util.regex.*;": {
+   "stdout": "{=7, x=10}"
+  },
+  "String log = \"2024-01-02 ERROR disk full\\n2024-01-03 INFO ok\"; Pattern p = Pattern.compile(\"^(\\\\S+) (ERROR|INFO) (.*)$\", Pattern.MULTILINE); Matcher m = p.matcher(log); while (m.find()) System.out.printf(\"%s|%s|%s%n\", m.group(1), m.group(2), m.group(3)); ## ## import java.util.regex.*;": {
+   "stdout": "2024-01-02|ERROR|disk full\n2024-01-03|INFO|ok"
+  },
+  "Scanner in = new Scanner(\"a1b22c\"); System.out.println(in.findInLine(\"\\\\d+\") + in.findInLine(Pattern.compile(\"\\\\d+\")) + in.findInLine(\"\\\\d+\")); ## ## import java.util.regex.*;": {
+   "stdout": "122null"
+  },
+  "Pattern p = Pattern.compile(\"a\", 1024); ## ## import java.util.regex.*;": {
+   "stdout": "",
+   "exception": "java.lang.IllegalArgumentException"
+  },
+  "Matcher m = Pattern.compile(\"(a\").matcher(\"a\"); ## ## import java.util.regex.*;": {
+   "stdout": "",
+   "exception": "java.util.regex.PatternSyntaxException"
+  },
+  "Matcher m = Pattern.compile(\"a\").matcher(\"aaa\"); System.out.println(m.replaceAll(\"b\")); System.out.println(m.find()); m.reset(); System.out.println(m.find()); ## ## import java.util.regex.*;": {
+   "stdout": "bbb\nfalse\ntrue"
+  },
+  "Matcher m = Pattern.compile(\"a\").matcher(\"aaa\"); System.out.println(m.replaceAll((String) null)); ## ## import java.util.regex.*;": {
+   "stdout": "",
+   "exception": "java.lang.NullPointerException"
+  },
+  "Matcher m = Pattern.compile(\"a\").matcher(\"aaa\"); System.out.println(m.replaceAll(r -> null)); ## ## import java.util.regex.*;": {
+   "stdout": "",
+   "exception": "java.lang.NullPointerException"
+  },
+  "Scanner in = new Scanner(\"a1b22c\\nd3\"); System.out.println(in.findInLine(\"\\\\d+\") + in.findInLine(Pattern.compile(\"\\\\d+\")) + in.findInLine(\"\\\\d+\")); System.out.println(in.nextLine() + \"|\" + in.findInLine(\".\").charAt(0) + in.next()); ## ## import java.util.regex.*;": {
+   "stdout": "122null\nc|d3"
+  },
+  "Scanner in = new Scanner(\"12\\nhello world\\n\"); int n = in.nextInt(); in.skip(\"(\\r\\n|[\\n\\r\\u2028\\u2029\\u0085])?\"); String s = in.nextLine(); System.out.println(n + s);": {
+   "stdout": "12hello world"
+  },
+  "Scanner in = new Scanner(\"abc\"); in.skip(\"b\");": {
+   "stdout": "",
+   "exception": "java.util.NoSuchElementException"
+  },
+  "Scanner in = new Scanner(\"abc 12\"); System.out.println(in.skip(\"a.\") == in); System.out.println(in.next() + in.findWithinHorizon(\"\\\\d\", 0) + in.findWithinHorizon(\"\\\\d\", 1) + in.findWithinHorizon(\"\\\\d\", 0));": {
+   "stdout": "true\nc12null"
+  },
+  "Scanner in = new Scanner(\"a12\"); System.out.println(in.findWithinHorizon(\"\\\\d\", 1)); System.out.println(in.findWithinHorizon(\"\\\\d\", 2)); System.out.println(in.findWithinHorizon(\"\\\\d\", -1));": {
+   "stdout": "null\n1",
+   "exception": "java.lang.IllegalArgumentException"
+  },
+  "Scanner in = new Scanner(\"a, b,c\"); in.useDelimiter(Pattern.compile(\"\\\\s*,\\\\s*\")); while (in.hasNext()) System.out.print(\"[\" + in.next() + \"]\"); System.out.println(); ## ## import java.util.regex.*;": {
+   "stdout": "[a][b][c]"
+  },
+  "Scanner in = new Scanner(\"A b\"); System.out.println(in.hasNext(Pattern.compile(\"a\", Pattern.CASE_INSENSITIVE)) + in.next(Pattern.compile(\"a\", 2)) + in.hasNext(Pattern.compile(\"a\"))); in.next(Pattern.compile(\"a\")); ## ## import java.util.regex.*;": {
+   "stdout": "trueAfalse",
+   "exception": "java.util.InputMismatchException"
+  },
+  "Scanner in = new Scanner(\"a1b2\"); in.useDelimiter(\"\\\\d\"); while (in.hasNext()) System.out.print(\"[\" + in.next() + \"]\"); System.out.println();": {
+   "stdout": "[a][b]"
+  },
+  "Scanner in = new Scanner(\"a1b2\"); in.useDelimiter(\"\"); while (in.hasNext()) System.out.print(\"[\" + in.next() + \"]\"); System.out.println();": {
+   "stdout": "[a][1][b][2]"
+  },
+  "Scanner in = new Scanner(\"x=1;y=2;;z\"); in.useDelimiter(\"[=;]\"); while (in.hasNext()) System.out.print(\"[\" + in.next() + \"]\"); System.out.println();": {
+   "stdout": "[x][1][y][2][][z]"
+  },
+  "Scanner in = new Scanner(\"a\"); String d = null; in.useDelimiter(d);": {
+   "stdout": "",
+   "exception": "java.lang.NullPointerException"
+  },
+  "Pattern p = Pattern.compile(\"a+\", Pattern.CASE_INSENSITIVE | Pattern.MULTILINE); System.out.println(p.flags() + \" \" + Pattern.compile(\"(?i)a\").flags() + \" \" + Pattern.compile(\"(?im)a(?-m)\").flags() + \" \" + Pattern.compile(\"a\").flags() + \" \" + Pattern.compile(\"(?i:a)b(?s).\").flags() + \" \" + Pattern.compile(\"(?i)a\", Pattern.LITERAL).flags()); ## ## import java.util.regex.*;": {
+   "stdout": "10 2 2 0 32 16"
+  },
+  "Matcher m = Pattern.compile(\"(?=b)?+\\\\B\").matcher(\"ab\"); StringBuilder sb = new StringBuilder(); if (m.find(1)) m.appendReplacement(sb, \"x\"); System.out.println(sb); ## ## import java.util.regex.*;": {
+   "stdout": "ax"
   }
  }
 }

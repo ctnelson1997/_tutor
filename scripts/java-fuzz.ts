@@ -175,6 +175,16 @@ const KINDS: Record<string, Kind> = {
       'byte[] b = new byte[{small}]; r.nextBytes(b); System.out.println(Arrays.toString(b));', 'System.out.println(r.nextGaussian() + " " + r.nextBoolean() + r.nextFloat());', 'r.setSeed({long});',
     ],
   },
+  matcher: {
+    setup: 'Pattern p = Pattern.compile({regex}); Matcher m = p.matcher({text}); StringBuilder sb = new StringBuilder();',
+    state: 'm + " " + sb',
+    statements: [
+      'System.out.println(m.find());', 'System.out.println(m.find());', 'System.out.println(m.find() ? m.group() + m.start() + "," + m.end() : "none");', 'System.out.println(m.groupCount() + " " + m.group());', 'System.out.println(m.group({near}));', 'System.out.println(m.start({near}) + " " + m.end({near}));',
+      'System.out.println(m.matches());', 'System.out.println(m.lookingAt());', 'm.reset();', 'm.reset({text});', 'm = Pattern.compile({regex}).matcher({text});', 'm = Pattern.compile({regex}).matcher({text});', 'm = Pattern.compile({regex}, Pattern.CASE_INSENSITIVE | Pattern.MULTILINE).matcher({text});', 'm = Pattern.compile({text}, Pattern.LITERAL).matcher({text});', 'm = Pattern.compile("{atom}{times}", Pattern.DOTALL).matcher({text});',
+      'System.out.println(m.find({wide}));', 'm.region({near}, {small});', 'System.out.println(m.replaceAll("[$0]"));', 'System.out.println(m.replaceFirst("-"));', 'System.out.println(m.replaceAll(r -> r.group().toUpperCase() + r.start()));', 'if (m.find()) m.appendReplacement(sb, "<$0>");', 'm.appendTail(sb);', 'sb.setLength(0);',
+      'System.out.println(m.results().map(r -> r.start() + ":" + r.group()).collect(Collectors.joining("|")));', 'System.out.println(Arrays.toString(Pattern.compile({regex}).split({text})));', 'System.out.println(Pattern.matches({regex}, {text}));', 'System.out.println(Pattern.compile(Pattern.quote({part})).matcher({text}).find());', 'System.out.println(Stream.of({text}, {text}, {text}).filter(Pattern.compile({regex}).asPredicate()).count());', 'MatchResult r = m.toMatchResult(); System.out.println(r.groupCount() + (r.hasMatch() ? r.group() : "-"));',
+    ],
+  },
   bigint: {
     expressions: [
       ...['add', 'subtract', 'multiply', 'divide', 'remainder', 'mod', 'gcd', 'modInverse', 'min', 'max', 'and', 'or', 'xor', 'andNot', 'compareTo', 'equals'].map(m => `{big}.${m}({big})`),
@@ -269,7 +279,7 @@ function program(kind: string): Program {
   const { members, setup, state: shown, statements, expressions } = KINDS[kind];
   const filled = Array.from({ length: STATEMENTS }, () => (statements ? fill(pick(statements)) : `System.out.println(${fill(pick(expressions!))});`));
   const lines = filled.map((s, i) => `    System.out.print("#${i} "); try { ${s} } catch (Exception e) { System.out.println(e); } ${shown ? `System.out.print(${shown}); ` : ''}System.out.println("~");`);
-  return { kind, statements: filled, source: `import java.math.*;\nimport java.text.*;\nimport java.util.*;\nimport java.util.concurrent.atomic.*;\nimport java.util.stream.*;\n\npublic class Main {\n${members ? `  ${members}\n` : ''}  public static void main(String[] args) {\n    ${fill(setup ?? '')}\n${lines.join('\n')}\n  }\n}\n` };
+  return { kind, statements: filled, source: `import java.math.*;\nimport java.text.*;\nimport java.util.*;\nimport java.util.concurrent.atomic.*;\nimport java.util.regex.*;\nimport java.util.stream.*;\n\npublic class Main {\n${members ? `  ${members}\n` : ''}  public static void main(String[] args) {\n    ${fill(setup ?? '')}\n${lines.join('\n')}\n  }\n}\n` };
 }
 
 function outputs(stdout: string): Map<number, string> {

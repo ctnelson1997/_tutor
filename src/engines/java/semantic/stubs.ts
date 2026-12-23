@@ -703,6 +703,83 @@ public class DecimalFormat extends NumberFormat {
 }
 `;
 
+/** java.util.regex (#118). */
+const JAVA_REGEX = `
+public final class Pattern implements java.io.Serializable {
+  private Pattern(String pattern, int flags) {}
+  public static final int UNIX_LINES = 1;
+  public static final int CASE_INSENSITIVE = 2;
+  public static final int COMMENTS = 4;
+  public static final int MULTILINE = 8;
+  public static final int LITERAL = 16;
+  public static final int DOTALL = 32;
+  public static final int UNICODE_CASE = 64;
+  public static final int CANON_EQ = 128;
+  public static final int UNICODE_CHARACTER_CLASS = 256;
+  public static Pattern compile(String regex);
+  public static Pattern compile(String regex, int flags);
+  public static boolean matches(String regex, CharSequence input);
+  public static String quote(String s);
+  public Matcher matcher(CharSequence input);
+  public String pattern();
+  public int flags();
+  public String[] split(CharSequence input);
+  public String[] split(CharSequence input, int limit);
+  public java.util.stream.Stream<String> splitAsStream(CharSequence input);
+  public java.util.function.Predicate<String> asPredicate();
+  public java.util.function.Predicate<String> asMatchPredicate();
+}
+public interface MatchResult {
+  int start();
+  int start(int group);
+  int start(String name);
+  int end();
+  int end(int group);
+  int end(String name);
+  String group();
+  String group(int group);
+  String group(String name);
+  int groupCount();
+  boolean hasMatch();
+}
+public final class Matcher implements MatchResult {
+  private Matcher(Pattern parent, CharSequence text) {}
+  public static String quoteReplacement(String s);
+  public boolean find();
+  public boolean find(int start);
+  public boolean matches();
+  public boolean lookingAt();
+  public int start();
+  public int start(int group);
+  public int start(String name);
+  public int end();
+  public int end(int group);
+  public int end(String name);
+  public String group();
+  public String group(int group);
+  public String group(String name);
+  public int groupCount();
+  public boolean hasMatch();
+  public Matcher reset();
+  public Matcher reset(CharSequence input);
+  public Matcher region(int start, int end);
+  public int regionStart();
+  public int regionEnd();
+  public Pattern pattern();
+  public Matcher usePattern(Pattern pattern);
+  public String replaceAll(String replacement);
+  public String replaceAll(java.util.function.Function<MatchResult, String> replacer);
+  public String replaceFirst(String replacement);
+  public String replaceFirst(java.util.function.Function<MatchResult, String> replacer);
+  public Matcher appendReplacement(StringBuffer sb, String replacement);
+  public Matcher appendReplacement(StringBuilder sb, String replacement);
+  public StringBuffer appendTail(StringBuffer sb);
+  public StringBuilder appendTail(StringBuilder sb);
+  public java.util.stream.Stream<MatchResult> results();
+  public MatchResult toMatchResult();
+}
+`;
+
 const JAVA_CONCURRENT = `
 public interface Callable<V> { V call() throws Exception; }
 `;
@@ -1454,6 +1531,15 @@ public final class Scanner implements Iterator<String>, java.io.Closeable {
   public Scanner useDelimiter(String pattern);
   public boolean hasNext(String pattern);
   public String next(String pattern);
+  public boolean hasNext(java.util.regex.Pattern pattern);
+  public String next(java.util.regex.Pattern pattern);
+  public Scanner useDelimiter(java.util.regex.Pattern pattern);
+  public Scanner skip(String pattern);
+  public Scanner skip(java.util.regex.Pattern pattern);
+  public String findInLine(String pattern);
+  public String findInLine(java.util.regex.Pattern pattern);
+  public String findWithinHorizon(String pattern, int horizon);
+  public String findWithinHorizon(java.util.regex.Pattern pattern, int horizon);
   public void close();
 }
 public class StringTokenizer {
@@ -1765,6 +1851,6 @@ export function libraryStubs(): { packageName: string; source: string }[] {
     { packageName: 'java.util.concurrent', source: JAVA_CONCURRENT },
     { packageName: 'java.util.concurrent.atomic', source: JAVA_ATOMIC },
     { packageName: 'java.nio.charset', source: JAVA_NIO_CHARSET + exceptions('java.nio.charset') },
-    { packageName: 'java.util.regex', source: exceptions('java.util.regex') },
+    { packageName: 'java.util.regex', source: JAVA_REGEX + exceptions('java.util.regex') },
   ];
 }
