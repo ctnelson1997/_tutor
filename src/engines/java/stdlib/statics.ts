@@ -62,7 +62,7 @@ import {
 import { BOXES, javaFormat } from './format';
 import { boxedHashCode, charRange, compareStrings } from './strings';
 import { CHARACTER_TESTS, toUpperCaseChar, toLowerCaseChar, numericValue as characterValue, digitValue } from './characters';
-import { hashCodeOf, formatHooks } from './hashing';
+import { hashCodeOf, formatHooks, identityHashOf } from './hashing';
 import { applyFunction, comparing, functionStatic, optionalStatic } from './functional';
 import {
   type Width,
@@ -579,6 +579,13 @@ function stringStatic(method: string, args: JavaValue[], ctx: StdlibContext): Ja
   return undefined;
 }
 
+/** The system properties programs print: Java 21, in the browser. */
+const PROPERTIES: Record<string, string> = {
+  'java.version': '21', 'java.specification.version': '21', 'java.vm.specification.version': '21', 'java.class.version': '65.0', 'java.vendor': 'JavaTutor', 'java.vm.name': 'JavaTutor',
+  'os.name': 'Browser', 'os.arch': 'web', 'os.version': '1', 'user.name': 'student', 'user.home': '/', 'user.dir': '/', 'java.io.tmpdir': '/tmp',
+  'line.separator': '\n', 'file.separator': '/', 'path.separator': ':', 'file.encoding': 'UTF-8', 'stdout.encoding': 'UTF-8', 'user.language': 'en', 'user.country': 'US',
+};
+
 function systemMethod(method: string, args: JavaValue[], ctx: StdlibContext): JavaValue | undefined {
   switch (method) {
     case 'currentTimeMillis': return javaLong(BigInt(currentMillis(ctx)));
@@ -586,6 +593,17 @@ function systemMethod(method: string, args: JavaValue[], ctx: StdlibContext): Ja
     case 'nanoTime': return javaLong(nanoTime(ctx));
     case 'lineSeparator': return javaString('\n');
     case 'exit': throw new HaltSignal();
+    case 'identityHashCode': return javaInt(identityHashOf(args[0], ctx));
+    case 'gc': return javaNull();
+    case 'getenv':
+      if (args[0].kind === 'null') throw new StdlibError('NullPointerException');
+      return javaNull();
+    case 'getProperty': {
+      const key = args[0].kind === 'string' ? args[0].value : undefined;
+      if (key === undefined) throw new StdlibError("NullPointerException: key can't be null");
+      if (key === '') throw new StdlibError("IllegalArgumentException: key can't be empty");
+      return Object.hasOwn(PROPERTIES, key) ? javaString(PROPERTIES[key]) : args[1] ?? javaNull();
+    }
     case 'setIn': setSystemIn(args[0], ctx); return javaNull();
     case 'arraycopy':
       arraycopy(args[0], javaValueToNumber(args[1]) | 0, args[2], javaValueToNumber(args[3]) | 0, javaValueToNumber(args[4]) | 0, ctx);

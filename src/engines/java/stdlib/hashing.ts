@@ -21,7 +21,7 @@
  * hashes, and isn't modeled.
  */
 
-import { type JavaValue, type JavaObjectRef, type HashTable, isBuiltinObject, isLibraryObject, javaValueToNumber, identityHash, collectionElements, mapContents } from '../types';
+import { type JavaValue, type JavaObjectRef, type HashTable, isBuiltinObject, isInterned, isLibraryObject, javaValueToNumber, identityHash, collectionElements, mapContents } from '../types';
 import { definedClass } from './registry';
 import type { StdlibContext } from './context';
 import { stringHashCode, boxedHashCode } from './strings';
@@ -31,6 +31,18 @@ import type { FormatHooks } from './format';
 /** System.identityHashCode, matching the hex an object's toString() prints. */
 export function identityHashCode(heapId: string): number {
   return parseInt(identityHash(heapId), 16);
+}
+
+/** System.identityHashCode(value) (#118): the same for the same object, 0 for null. A string or a box isn't on the heap; each Java object of theirs is one value here. */
+export function identityHashOf(value: JavaValue, ctx: StdlibContext): number {
+  if (value.kind === 'null') return 0;
+  if (value.kind === 'objectRef' || value.kind === 'arrayRef') return identityHashCode(value.heapId);
+  // Equal interned strings are one object.
+  if (value.kind === 'string' && isInterned(value)) return identityHashCode(String(2e9 + stringHashCode(value.value)));
+  const known = (ctx.identities ??= { count: 0, hashes: new WeakMap() });
+  let hash = known.hashes.get(value);
+  if (hash === undefined) known.hashes.set(value, (hash = identityHashCode(String(1e9 + ++known.count))));
+  return hash;
 }
 
 /**

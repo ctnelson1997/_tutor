@@ -225,6 +225,19 @@ public final class Class<T> {
   public String getName();
   public String getSimpleName();
   public String getTypeName();
+  public String getPackageName();
+  public Class<? super T> getSuperclass();
+  public Class<?>[] getInterfaces();
+  public Class<?> getComponentType();
+  public T[] getEnumConstants();
+  public boolean isInstance(Object o);
+  public boolean isInterface();
+  public boolean isArray();
+  public boolean isEnum();
+  public boolean isRecord();
+  public boolean isPrimitive();
+  public boolean isAnonymousClass();
+  public T cast(Object o);
   public String toString();
 }
 public abstract class Enum<E extends Enum<E>> implements Comparable<E> {
@@ -435,6 +448,11 @@ public final class System {
   public static long nanoTime();
   public static String lineSeparator();
   public static void exit(int status);
+  public static int identityHashCode(Object o);
+  public static String getProperty(String key);
+  public static String getProperty(String key, String def);
+  public static String getenv(String name);
+  public static void gc();
   public static void arraycopy(Object src, int srcPos, Object dest, int destPos, int length);
 }
 `;
@@ -2086,6 +2104,17 @@ public class StringTokenizer {
   public String nextToken(String delim);
   public Object nextElement();
   public int countTokens();
+}
+public final class UUID implements Comparable<UUID>, java.io.Serializable {
+  public UUID(long most, long least) {}
+  public static UUID randomUUID();
+  public static UUID nameUUIDFromBytes(byte[] name);
+  public static UUID fromString(String text);
+  public long getMostSignificantBits();
+  public long getLeastSignificantBits();
+  public int version();
+  public int variant();
+  public int compareTo(UUID other);
 }
 public final class Locale {
   public static final Locale US;

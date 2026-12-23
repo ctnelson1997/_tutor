@@ -1016,3 +1016,4 @@ var d = LocalDate.of(2024, 1, 31); d = LocalDateTime.of(2024, 1, 1, 0, 0); ## ##
 LocalDate a = LocalDate.of(2024, 1, 1); LocalDate b = a.atStartOfDay(); ## ## import java.time.*;
 Duration d = Duration.ofMinutes(90); long m = d.toMinutes(); int h = d.toHours(); ## ## import java.time.*;
 Comparable<LocalDate> c = LocalDate.EPOCH; ## ## import java.time.*;
+Class<String> c = String.class; Class<Integer> d = c;

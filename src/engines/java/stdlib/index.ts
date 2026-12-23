@@ -27,6 +27,7 @@ import './decimalFormat';
 import './atomics';
 import './matcher';
 import './time';
+import './uuid';
 export { addStandardStreams, SYSTEM_OUT_ID, SYSTEM_ERR_ID, SYSTEM_IN_ID, systemInMethod, printMethod, bytesText, writeText } from './io';
 export {
   isExceptionClass,

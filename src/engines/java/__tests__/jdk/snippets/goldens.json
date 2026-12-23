@@ -3053,6 +3053,9 @@
   },
   "Comparable<LocalDate> c = LocalDate.EPOCH; ## ## import java.time.*;": {
    "javac": "Main.java:9: error: incompatible types: LocalDate cannot be converted to Comparable<LocalDate>\n    Comparable<LocalDate> c = LocalDate.EPOCH;\n                                       ^\n1 error"
+  },
+  "Class<String> c = String.class; Class<Integer> d = c;": {
+   "javac": "Main.java:9: error: incompatible types: Class<String> cannot be converted to Class<Integer>\n    Class<String> c = String.class; Class<Integer> d = c;\n                                                       ^\n1 error"
   }
  },
  "programs": {
@@ -5572,6 +5575,95 @@
   },
   "List<LocalDate> l = List.of(LocalDate.EPOCH); LocalDate m = l.stream().max(LocalDate::compareTo).get(); System.out.println(m + \" \" + l.contains(LocalDate.of(1970, 1, 1)) + l.indexOf(LocalDate.EPOCH)); ## ## import java.time.*;": {
    "stdout": "1970-01-01 true0"
+  },
+  "System.out.println(new B().getClass().getSuperclass() + \" \" + new B().getClass().getSuperclass().getSuperclass() + \" \" + new Object().getClass().getSuperclass()); ## static class A {} static class B extends A {}": {
+   "stdout": "class Main$A class java.lang.Object null"
+  },
+  "Class<?> c = new B().getClass(); while (c != null) { System.out.print(c.getSimpleName() + \" \"); c = c.getSuperclass(); } System.out.println(); ## static class A {} static class B extends A {}": {
+   "stdout": "B A Object "
+  },
+  "System.out.println(Shape.class + \" \" + Shape.class.isInterface() + \" \" + Op.class.isEnum() + \" \" + P.class.isRecord() + \" \" + int[].class.isArray() + \" \" + int.class.isPrimitive() + \" \" + Op.class + \" \" + P.class.getSuperclass() + \" \" + Op.class.getSuperclass() + \" \" + Shape.class.getSuperclass()); ## interface Shape {} enum Op { ADD } record P(int x) {}": {
+   "stdout": "interface Main$Shape true true true true true class Main$Op class java.lang.Record class java.lang.Enum null"
+  },
+  "System.out.println(Arrays.toString(Op.class.getEnumConstants()) + \" \" + Arrays.toString(String.class.getEnumConstants())); Op[] all = Op.class.getEnumConstants(); System.out.println(all.length + all[1].name()); ## enum Op { ADD, SUB }": {
+   "stdout": "[ADD, SUB] null\n2SUB"
+  },
+  "System.out.println(Op.ADD.getClass() + \" \" + Op.ADD.getClass().isEnum() + \" \" + Op.ADD.getClass().getSuperclass() + \" \" + Op.SUB.getClass() + \" \" + Op.ADD.getDeclaringClass().isEnum() + Op.ADD.getClass().isAnonymousClass()); ## enum Op { ADD { }, SUB }": {
+   "stdout": "class Main$Op$1 false class Main$Op class Main$Op truetrue"
+  },
+  "System.out.println(Integer.class.isInstance(5) + \" \" + Number.class.isInstance(5) + \" \" + String.class.isInstance(5) + \" \" + A.class.isInstance(new B()) + \" \" + B.class.isInstance(new A()) + \" \" + A.class.isInstance(null)); ## static class A {} static class B extends A {}": {
+   "stdout": "true true false true false false"
+  },
+  "Object o = \"hi\"; String s = String.class.cast(o); System.out.println(s.length()); Integer i = Integer.class.cast(o);": {
+   "stdout": "2",
+   "exception": "java.lang.ClassCastException"
+  },
+  "Object o = new A(); B b = B.class.cast(o); ## static class A {} static class B extends A {}": {
+   "stdout": "",
+   "exception": "java.lang.ClassCastException"
+  },
+  "System.out.println(int[].class.getComponentType() + \" \" + String[].class.getComponentType() + \" \" + int[][].class.getComponentType() + \" \" + String.class.getComponentType() + \" \" + int[][].class.getComponentType().getSimpleName() + \" \" + A[].class.getComponentType().getSimpleName()); ## static class A {}": {
+   "stdout": "int class java.lang.String class [I null int[] A"
+  },
+  "System.out.println(String.class.getPackageName() + \" \" + ArrayList.class.getPackageName() + \" [\" + A.class.getPackageName() + \"] \" + int.class.getPackageName() + \" \" + int[].class.getPackageName() + \" \" + String[].class.getPackageName()); ## static class A {}": {
+   "stdout": "java.lang java.util [] java.lang java.lang java.lang"
+  },
+  "System.out.println(Arrays.toString(C.class.getInterfaces()) + \" \" + C.class.getInterfaces().length); ## interface I {} interface J {} static class C implements I, J {}": {
+   "stdout": "[interface Main$I, interface Main$J] 2"
+  },
+  "System.out.println(Integer.class.getSuperclass() + \" \" + String.class.getSuperclass() + \" \" + IllegalArgumentException.class.getSuperclass() + \" \" + new int[0].getClass().getSuperclass() + \" \" + MyEx.class.getSuperclass().getSuperclass()); ## static class MyEx extends RuntimeException {}": {
+   "stdout": "class java.lang.Number class java.lang.Object class java.lang.RuntimeException class java.lang.Object class java.lang.Exception"
+  },
+  "Object o = new Object() { }; System.out.println(o.getClass().getName() + \"[\" + o.getClass().getSimpleName() + \"]\" + o.getClass().isAnonymousClass() + o.getClass().getSuperclass());": {
+   "stdout": "Main$1[]trueclass java.lang.Object"
+  },
+  "String a = \"x\", b = \"x\", c = new String(\"x\"); System.out.println((System.identityHashCode(a) == System.identityHashCode(b)) + \" \" + (System.identityHashCode(a) == System.identityHashCode(c)) + \" \" + (System.identityHashCode(c) == System.identityHashCode(c)) + \" \" + System.identityHashCode(null) + (System.identityHashCode(c.intern()) == System.identityHashCode(a)));": {
+   "stdout": "true false true 0true"
+  },
+  "Integer a = 100, b = 100, c = 1000, d = 1000, e = c; System.out.println((System.identityHashCode(a) == System.identityHashCode(b)) + \" \" + (System.identityHashCode(c) == System.identityHashCode(d)) + \" \" + (System.identityHashCode(c) == System.identityHashCode(e)));": {
+   "stdout": "true false true"
+  },
+  "P p = new P(), q = new P(); System.out.println(p.equals(q) + \" \" + (System.identityHashCode(p) == p.hashCode()) + \" \" + (System.identityHashCode(p) == System.identityHashCode(p)) + \" \" + (System.identityHashCode(q) == System.identityHashCode(p))); ## static class P { public int hashCode() { return 1; } public boolean equals(Object o) { return o instanceof P; } }": {
+   "stdout": "true false true false"
+  },
+  "Object o = new Object(); System.out.println(System.identityHashCode(o) == o.hashCode()); int[] a = {1}; System.out.println(System.identityHashCode(a) == a.hashCode());": {
+   "stdout": "true\ntrue"
+  },
+  "System.out.println(System.getProperty(\"no.such\") + \" \" + System.getProperty(\"no.such\", \"def\") + \" \" + System.getProperty(\"java.version\").startsWith(\"21\") + \" \" + (System.getProperty(\"line.separator\") != null) + (System.getenv(\"NO_SUCH_VAR\") == null)); System.gc();": {
+   "stdout": "null def true truetrue"
+  },
+  "System.getProperty(\"\");": {
+   "stdout": "",
+   "exception": "java.lang.IllegalArgumentException"
+  },
+  "System.getProperty(null);": {
+   "stdout": "",
+   "exception": "java.lang.NullPointerException"
+  },
+  "UUID u = UUID.nameUUIDFromBytes(\"hello\".getBytes()); System.out.println(u + \" \" + u.version() + \" \" + u.variant() + \" \" + u.hashCode() + \" \" + u.getMostSignificantBits() + \" \" + u.getLeastSignificantBits() + \" \" + UUID.nameUUIDFromBytes(new byte[0]) + \" \" + UUID.nameUUIDFromBytes(\"The quick brown fox jumps over the lazy dog, again and again and again.\".getBytes()) + \" \" + UUID.nameUUIDFromBytes(\"é😀\".getBytes()));": {
+   "stdout": "5d41402a-bc4b-3a76-b971-9d911017c592 3 2 1215046239 6719722671305341558 -5084109257958767214 d41d8cd9-8f00-3204-a980-0998ecf8427e c32805bf-7ed4-369d-870e-3bc9928f873f 62b3afe3-b01f-3f80-952b-567d9b216cde"
+  },
+  "UUID a = new UUID(1L, 2L), b = UUID.fromString(\"00000000-0000-0001-0000-000000000002\"); System.out.println(a + \" \" + a.equals(b) + \" \" + a.compareTo(b) + \" \" + a.compareTo(new UUID(-1L, 0)) + \" \" + new UUID(-1L, -1L) + \" \" + a.compareTo(new UUID(1L, 3L)) + \" \" + UUID.fromString(\"1-2-3-4-5\") + \" \" + a.toString().length());": {
+   "stdout": "00000000-0000-0001-0000-000000000002 true 0 1 ffffffff-ffff-ffff-ffff-ffffffffffff -1 00000001-0002-0003-0004-000000000005 36"
+  },
+  "UUID r = UUID.randomUUID(); System.out.println(r.toString().length() + \" \" + r.version() + \" \" + r.variant() + \" \" + r.equals(UUID.fromString(r.toString())) + \" \" + r.equals(UUID.randomUUID()));": {
+   "stdout": "36 4 2 true false"
+  },
+  "UUID.fromString(\"nope\");": {
+   "stdout": "",
+   "exception": "java.lang.IllegalArgumentException"
+  },
+  "try { UUID.fromString(\"xxxxxxxx-0000-0001-0000-000000000002\"); } catch (IllegalArgumentException e) { System.out.println(e.getMessage()); } try { UUID.fromString(\"1-2-3\"); } catch (IllegalArgumentException e) { System.out.println(e.getMessage()); } try { UUID.fromString(\"00000000-0000-0001-0000-0000000000022\"); } catch (IllegalArgumentException e) { System.out.println(e.getMessage()); }": {
+   "stdout": "Error at index 0 in: \"xxxxxxxx\"\nInvalid UUID string: 1-2-3\nUUID string too large"
+  },
+  "Map<UUID, String> m = new HashMap<>(); m.put(new UUID(0, 5), \"a\"); m.put(new UUID(0, 3), \"b\"); m.put(new UUID(7, 3), \"c\"); System.out.println(m + \" \" + new TreeMap<>(m));": {
+   "stdout": "{00000000-0000-0000-0000-000000000003=b, 00000000-0000-0007-0000-000000000003=c, 00000000-0000-0000-0000-000000000005=a} {00000000-0000-0000-0000-000000000003=b, 00000000-0000-0000-0000-000000000005=a, 00000000-0000-0007-0000-000000000003=c}"
+  },
+  "Class<? extends Number> c = Integer.valueOf(5).getClass(); System.out.println(c == Integer.class); System.out.println(c.equals(Integer.class) + c.getName());": {
+   "stdout": "true\ntruejava.lang.Integer"
+  },
+  "System.out.println(new ArrayList<String>().getClass() == new ArrayList<Integer>().getClass()); System.out.println(List.class + \" \" + List.class.isInterface() + Map.Entry.class.getName() + Comparable.class);": {
+   "stdout": "true\ninterface java.util.List truejava.util.Map$Entryinterface java.lang.Comparable"
   }
  }
 }

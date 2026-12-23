@@ -454,6 +454,8 @@ export function internedString(s: string): JavaString {
   return { kind: 'string', value: s };
 }
 
+export const isInterned = (s: JavaString): boolean => !runtimeStrings.has(s);
+
 /** `a == b` on two strings: the same object, or two interned strings with the same characters. */
 export function sameString(a: JavaString, b: JavaString): boolean {
   return a === b || (a.value === b.value && !runtimeStrings.has(a) && !runtimeStrings.has(b));

@@ -22,6 +22,8 @@ export interface StdlibContext {
   random(): number;
   /** Preset stdin buffer consumed by `new Scanner(System.in)`. */
   stdin: string;
+  /** The identity hashes given to strings and boxes (System.identityHashCode, #118). */
+  identities?: { count: number; hashes: WeakMap<object, number> };
   /** How many milliseconds the program has slept, which its clocks are ahead by (clock.ts, #118). */
   slept?: number;
   /** System.in as the Scanners on it read it (#65): made by the first, shared by every later one. */

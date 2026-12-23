@@ -2854,7 +2854,11 @@ class Binder {
 
   private callNode(method: MethodSymbol, target: B.BExpr | undefined, chosen: Chosen, range: A.Range): B.BCall {
     const dispatch: B.BCall['dispatch'] = method.isStatic ? 'static' : method.modifiers.has('private') ? 'special' : 'virtual';
-    const node: B.BCall = { kind: 'Call', method, dispatch, target, args: chosen.args, type: chosen.returnType, range, ...(chosen.throws ? { throws: chosen.throws } : {}) };
+    // x.getClass() is a Class<? extends X's class> (JLS §4.3.2).
+    const type: JType = method.name === 'getClass' && method.owner === this.b.object && target && isReference(target.type) && !isLoose(target.type)
+      ? classType(this.lib.byName('Class')!, [{ tag: 'wildcard', kind: 'extends', bound: erasure(target.type) }])
+      : chosen.returnType;
+    const node: B.BCall = { kind: 'Call', method, dispatch, target, args: chosen.args, type, range, ...(chosen.throws ? { throws: chosen.throws } : {}) };
     for (const d of this.outerErrors.splice(0)) d.range = this.preferred(range);
     if (chosen.poly) this.polyNodes.add(node);
     if (chosen.generic) this.genericNodes.add(node);

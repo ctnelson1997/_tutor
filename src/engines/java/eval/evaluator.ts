@@ -2964,7 +2964,7 @@ export class Evaluator {
       }
       const obj = this.heap.get(target.heapId);
       if (isBuiltinObject(obj) && target.className === 'Class') {
-        const r = this.classMethod(target, name);
+        const r = this.classMethod(target, name, args, line);
         if (r) return r;
       }
       if (isBuiltinObject(obj) && target.className === 'StackTraceElement') {
@@ -3045,22 +3045,70 @@ export class Evaluator {
     return ref;
   }
 
-  /** The methods of a Class object JavaTutor has: getName, getSimpleName, toString. */
-  private classMethod(cls: JavaObjectRef, name: string): JavaValue | undefined {
+  /** The class or interface of a Class object, by its getName(); undefined for a primitive or array type. */
+  private classNamed(name: string): ClassSymbol | undefined {
+    const own = [...this.classes.keys()].find(c => c.binaryName === name);
+    if (own) return own;
+    const dot = name.lastIndexOf('.');
+    const [outer, ...inner] = name.slice(dot + 1).split('$');
+    return inner.reduce<ClassSymbol | undefined>((sym, n) => sym?.memberTypes.get(n), library().packages.get(name.slice(0, dot))?.get(outer));
+  }
+
+  private classObjectOf(sym: ClassSymbol): JavaValue {
+    return this.classObjectNamed(sym.binaryName, sym.isAnonymous ? '' : sym.name);
+  }
+
+  /** The methods of a Class object JavaTutor has. */
+  private classMethod(cls: JavaObjectRef, name: string, args: JavaValue[], line: number): JavaValue | undefined {
     const fields = (this.heap.get(cls.heapId) as JavaObject).fields;
+    const className = javaValueToString(fields.get('name')!, this.heap);
+    const isArray = className.startsWith('['), isPrimitive = !isArray && classText(className) === className;
+    const sym = isArray || isPrimitive ? undefined : this.classNamed(className);
+    const is = (test: boolean | undefined) => javaBool(test === true);
     switch (name) {
-      case 'getName': return fields.get('name');
-      case 'getTypeName': {
-        // As getName(), but an array as written: `int[]`, `java.lang.String[]`.
-        const name = javaValueToString(fields.get('name')!, this.heap);
-        const element = /^(\[+)(?:L(.*);|(.))$/.exec(name);
-        const primitives: Record<string, string> = { I: 'int', J: 'long', D: 'double', F: 'float', C: 'char', B: 'byte', S: 'short', Z: 'boolean' };
-        return javaString(element ? (element[2] ?? primitives[element[3]]) + '[]'.repeat(element[1].length) : name);
+      case 'isArray': return is(isArray);
+      case 'isPrimitive': return is(isPrimitive);
+      case 'isInterface': return is(sym?.isInterface);
+      case 'isEnum': return is(sym?.kind === 'enum' && !sym.isAnonymous);
+      case 'isRecord': return is(sym?.kind === 'record');
+      case 'isAnonymousClass': return is(sym?.isAnonymous);
+      case 'getPackageName': return javaString(isPrimitive ? 'java.lang' : /^\[*L?(?:(.*)\.)?/.exec(className)![1] ?? (isArray && !className.includes('L') ? 'java.lang' : ''));
+      case 'getEnumConstants': {
+        const constants = this.constantsOf(cls);
+        return constants && sym ? { kind: 'arrayRef', heapId: this.allocArray(sym.name, constants) } : javaNull();
       }
+      case 'getSuperclass': {
+        if (isPrimitive || sym?.isInterface || className === 'java.lang.Object') return javaNull();
+        if (isArray) return this.classObjectNamed('java.lang.Object', 'Object');
+        // The stubs leave out some of the library's superclasses (AbstractList).
+        const known = sym && (!sym.isLibrary || isExceptionClass(sym.name) || ['String', 'Record', 'Enum', 'Number', 'Boolean', 'Character'].includes(sym.name) || sym.superclass?.symbol.name === 'Number');
+        return known && sym.superclass ? this.classObjectOf(sym.superclass.symbol) : undefined;
+      }
+      case 'getInterfaces':
+        if (!sym || sym.isLibrary) return undefined;
+        return { kind: 'arrayRef', heapId: this.allocArray('Class', sym.interfaces.map(i => this.classObjectOf(i.symbol))) };
+      case 'getComponentType': {
+        if (!isArray) return javaNull();
+        const element = className.slice(1).replace(/^L(.*);$/, '$1');
+        const type = PRIMITIVE_CODES[element] ?? element;
+        return this.classObjectNamed(type, type.startsWith('[') ? `${this.arrayTypeName(type).replace(/^.*[.$]/, '')}` : type.replace(/^.*[.$]/, ''));
+      }
+      case 'isInstance': return is(sym && this.instanceOf(args[0], classType(sym)));
+      case 'cast':
+        if (args[0].kind !== 'null' && sym && !this.instanceOf(args[0], classType(sym))) throw new JavaRuntimeError('ClassCastException', `Cannot cast ${this.runtimeClassName(args[0])} to ${className}`, line);
+        return args[0];
+      case 'getName': return fields.get('name');
+      case 'getTypeName': return javaString(this.arrayTypeName(className));
       case 'getSimpleName': return fields.get('__simpleName__');
-      case 'toString': return javaString(classText(javaValueToString(fields.get('name')!, this.heap)));
+      case 'toString': return javaString(this.stringify(cls));
     }
     return undefined;
+  }
+
+  /** A class's getName(), but an array as written: `int[]`, `java.lang.String[]`. */
+  private arrayTypeName(name: string): string {
+    const element = /^(\[+)(?:L(.*);|(.))$/.exec(name);
+    return element ? (element[2] ?? PRIMITIVE_CODES[element[3]]) + '[]'.repeat(element[1].length) : name;
   }
 
   /** Class.getSimpleName(): `Dog` for Main$Dog, `String`, `int[]`. */
@@ -3488,7 +3536,10 @@ export class Evaluator {
         if (text) return text(obj, this.ctx);
         if (value.className === 'MapEntry') return this.stringify(obj.fields.get('key')!) + '=' + this.stringify(obj.fields.get('value')!);
         if (isOptionalClass(value.className)) return optionalText(obj, v => this.stringify(v));
-        if (value.className === 'Class') return classText(javaValueToString(obj.fields.get('name') ?? javaNull(), this.heap));
+        if (value.className === 'Class') {
+          const name = javaValueToString(obj.fields.get('name') ?? javaNull(), this.heap);
+          return this.classNamed(name)?.isInterface ? `interface ${name}` : classText(name);
+        }
         if (value.className === 'Locale') return javaValueToString(obj.fields.get('tag') ?? javaNull(), this.heap);
         if (value.className === 'StackTraceElement') {
           const f = (k: string) => javaValueToString(obj.fields.get(k) ?? javaNull(), this.heap);
@@ -3505,6 +3556,9 @@ export class Evaluator {
 }
 
 // ── Helpers ──
+
+/** The primitive types as an array's class name has them: `[I`. */
+const PRIMITIVE_CODES: Record<string, string> = { I: 'int', J: 'long', D: 'double', F: 'float', C: 'char', B: 'byte', S: 'short', Z: 'boolean' };
 
 /** Class.toString(): `class Main$Point`, or a primitive type's bare name (`int`). */
 function classText(name: string): string {
