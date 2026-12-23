@@ -4872,10 +4872,8 @@ class Binder {
         return this.fold({ kind: 'Binary', op, left: this.promote(left, t), right: this.promote(right, t), type: BOOLEAN, range });
       }
       if (isReference(lt) && isReference(rt)) {
-        if (!castable(lt, rt, this.b) && !castable(rt, lt, this.b)) {
-          this.error(`incomparable types: ${typeText(lt)} and ${typeText(rt)}`, opRange);
-          return this.errorExpr(range);
-        }
+        // (A boolean even so, as javac goes on.)
+        if (!castable(lt, rt, this.b) && !castable(rt, lt, this.b)) this.error(`incomparable types: ${typeText(lt)} and ${typeText(rt)}`, opRange);
         return { kind: 'RefEquals', negate: op === '!=', left, right, type: BOOLEAN, range };
       }
       return bad();

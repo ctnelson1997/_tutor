@@ -1813,3 +1813,5 @@ byte b = 1; int K = 3; byte v = b > 0 ? K : --K; byte w = b > 0 ? 1 : --K; ##
 byte b = 1; int K = 3; String v = switch (b) { case 1 -> K; case 2 -> K + 1; default -> --K; }; ##
 final int K = 5; byte b = 1; byte v = switch (b) { case 1 -> K; default -> K + 1; }; int j = --K; ##
 List<P> l = new ArrayList<>(); l.sort(Comparator.comparing((P p) -> p.n).thenComparing(p -> p.a)); ## ## class P { A a; int n; A get() { return a; } } class A { }
+Integer n = 1; long r = Math.round("q" != n); boolean b = "q" == n; int k = "q" == n; int j = ("q" == n) + 1; if ("q" == n) { } String s = "a" + ("q" == n); ##
+Integer n = 1; String s = "a"; int k = s == n ? 1 : "b"; while (s != n) { } ##
