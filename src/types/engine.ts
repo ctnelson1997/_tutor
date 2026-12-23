@@ -23,7 +23,7 @@ export interface HeapTypeDisplay {
   empty?: string | null;
 }
 
-/** Options passed to an engine's execute(). `stdin` feeds Java's Scanner and Python's input(). */
+/** Options passed to an engine's execute(). `stdin` feeds Java's Scanner, Python's input() and JavaScript's prompt(). */
 export interface EngineExecuteOptions {
   stdin?: string;
 }

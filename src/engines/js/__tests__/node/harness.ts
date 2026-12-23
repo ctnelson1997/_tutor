@@ -36,8 +36,8 @@ export const MAX_STEPS = 5000;
  * it and take the worker's reply (or the kill after `timeoutMs`); a program
  * that doesn't parse is reported in the engine's words.
  */
-export async function runJsTutor(source: string, timeoutMs = WORKER_TIMEOUT): Promise<WorkerMessage> {
-  return executeProgram(source, { makeWorker: nodeWorker, checkScript: nodeCheckScript, timeoutMs });
+export async function runJsTutor(source: string, timeoutMs = WORKER_TIMEOUT, stdin = ''): Promise<WorkerMessage> {
+  return executeProgram(source, { makeWorker: nodeWorker, checkScript: nodeCheckScript, timeoutMs, stdin });
 }
 
 /**

@@ -18,7 +18,7 @@ At each step the visualizer shows:
 
 - **Call Stack** — active function frames and block scopes with live variable values, closures, and `this` context
 - **Heap** — objects, arrays, functions, classes, Maps, Sets, and more displayed as cards with pointer arrows linking references (filterable by all frames / current frame, with an option to hide function objects)
-- **Console** — output from `console.log` / `print()`
+- **Console** — output from `console.log` / `print()`, with the input the program read (`Scanner`, `input()`, `prompt()`) from the panel under the code
 - **Condition badges** (JSTutor) — `true`/`false` pills annotated directly in the editor for `if`/`else if` and loop conditions
 - **Value change detection** — variables that changed between steps flash yellow so you can spot what just updated
 - **Sub-line highlighting** (JSTutor) — for-loop init, condition, and update clauses are individually highlighted as they execute
@@ -328,7 +328,7 @@ The Java engine is a teaching-oriented subset, not a full JVM. It does not curre
 
 **Sub-line for-loop highlighting** — for-loop init, condition, and update expressions carry column ranges through the snapshot pipeline, enabling precise sub-expression highlighting in the editor instead of whole-line highlighting.
 
-**URL-based sharing** — the Share button LZ-string-compresses the code into the URL, with the stdin panel's text when the program reads input (a shared `Scanner` or `input()` program runs with its author's input). Shared links open a security interstitial with a read-only code preview and a static analysis scan before execution. View options (like "hide functions") are encoded as query parameters.
+**URL-based sharing** — the Share button LZ-string-compresses the code into the URL, with the stdin panel's text when the program reads input (a shared `Scanner`, `input()` or `prompt()` program runs with its author's input). Shared links open a security interstitial with a read-only code preview and a static analysis scan before execution. View options (like "hide functions") are encoded as query parameters.
 
 **Standalone HTML export** — the Export button (next to Share/Embed) downloads a self-contained `.html` file. The flow:
 
