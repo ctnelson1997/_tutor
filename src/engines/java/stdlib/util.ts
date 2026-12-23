@@ -26,14 +26,15 @@ import {
   qualifiedLibraryName,
 } from '../types';
 import { type StdlibContext, StdlibError } from './context';
+import { definedClass, objectOfClass } from './registry';
 import { applyFunction } from './functional';
 
 /** Class names that store their contents in a `__data__` backing array. */
 export const LIST_LIKE = new Set([
   'ArrayList', 'LinkedList', 'Vector', 'Stack', 'ArrayDeque', 'PriorityQueue',
 ]);
-export const SET_LIKE = new Set(['HashSet', 'LinkedHashSet', 'TreeSet']);
-export const MAP_LIKE = new Set(['HashMap', 'LinkedHashMap', 'TreeMap']);
+export const SET_LIKE = new Set(['HashSet', 'LinkedHashSet', 'TreeSet', 'EnumSet']);
+export const MAP_LIKE = new Set(['HashMap', 'LinkedHashMap', 'TreeMap', 'EnumMap', 'Hashtable']);
 /**
  * Views of another collection (#21): a map's keySet(), values() and
  * entrySet(), and a list's subList(). The collection they show is their
@@ -184,6 +185,11 @@ function collectionEquals(obj: JavaObject, other: JavaValue, ctx: StdlibContext)
     if (o?.className !== 'MapEntry') return false;
     return valuesEqual(obj.fields.get('key')!, o.fields.get('key')!, ctx) && valuesEqual(obj.fields.get('value')!, o.fields.get('value')!, ctx);
   }
+  const defined = definedClass(obj.className)?.equals;
+  if (defined) {
+    const same = objectOfClass(other, obj.className, ctx);
+    return same !== undefined && defined(obj, same, ctx);
+  }
   const kind = collectionKind(obj);
   if (kind === undefined || kind === 'collection') return undefined;
   const o = builtinObject(other, ctx);
@@ -213,8 +219,16 @@ export function compareValues(a: JavaValue, b: JavaValue, ctx: StdlibContext): n
     const r = ctx.invokeUserMethod(a, 'compareTo', [b]);
     if (r !== undefined) return javaValueToNumber(r);
     // Only a class that implements Comparable has a natural order (#62).
-    const library = isBuiltinObject(ctx.heap.get(a.heapId));
-    const name = library ? qualifiedLibraryName(a.className) : ctx.binaryName?.(a.className) ?? a.className;
+    const obj = ctx.heap.get(a.heapId);
+    const library = isBuiltinObject(obj);
+    const defined = library ? definedClass(a.className)?.compare : undefined;
+    if (defined) {
+      if (b.kind === 'null') throw new StdlibError('NullPointerException');
+      const same = objectOfClass(b, a.className, ctx);
+      if (!same) throw new StdlibError(`ClassCastException: ${classCastMessage(ctx.className?.(b) ?? 'java.lang.Object', false, qualifiedLibraryName(a.className))}`);
+      return defined(obj as JavaObject, same, ctx);
+    }
+    const name = library ? ctx.className?.(a) ?? qualifiedLibraryName(a.className) : ctx.binaryName?.(a.className) ?? a.className;
     throw new StdlibError(`ClassCastException: ${classCastMessage(name, !library, 'java.lang.Comparable')}`);
   }
   return compareJava(a, b);
@@ -227,7 +241,7 @@ export function compareValues(a: JavaValue, b: JavaValue, ctx: StdlibContext): n
  * reversed() the `base` comparator it reverses. The drawing shows both.
  */
 export function libraryComparator(
-  order: 'natural' | 'reverse' | 'caseInsensitive' | 'comparing' | 'comparingInt' | 'comparingDouble' | 'comparingLong' | 'then',
+  order: 'natural' | 'reverse' | 'caseInsensitive' | 'nullsFirst' | 'nullsLast' | 'comparing' | 'comparingInt' | 'comparingDouble' | 'comparingLong' | 'then',
   base: JavaValue | undefined,
   ctx: StdlibContext,
   parts: Record<string, JavaValue> = {},
@@ -257,6 +271,13 @@ export function compareWith(cmp: JavaValue | undefined, a: JavaValue, b: JavaVal
     const order = fields.get('order');
     const base = fields.get('base');
     if (order?.kind === 'string' && order.value === 'reverse') return compareWith(base, b, a, ctx);
+    if (order?.kind === 'string' && order.value.startsWith('nulls')) {
+      // Comparator.nullsFirst(c), nullsLast(c) (#118): null before (or after) everything, the rest by c, or all equal without one.
+      const first = order.value === 'nullsFirst';
+      if (a.kind === 'null') return b.kind === 'null' ? 0 : first ? -1 : 1;
+      if (b.kind === 'null') return first ? 1 : -1;
+      return base ? compareWith(base, a, b, ctx) : 0;
+    }
     if (order?.kind === 'string' && order.value === 'caseInsensitive') {
       const x = javaValueToString(a, ctx.heap).toLowerCase(), y = javaValueToString(b, ctx.heap).toLowerCase();
       return x < y ? -1 : x > y ? 1 : 0;

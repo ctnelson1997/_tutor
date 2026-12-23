@@ -48,8 +48,10 @@ const POOLS: Record<string, readonly (string | number)[]> = {
   token: [12, -3, '+7', 4.5, '1e3', 'abc', 'true', 'FALSE', 9999999999, '1,234', '.5', '0x1F', '007', '-', 'a1', '3.', '12abc', '1_0', '99999999999999999999'],
   gap: [' ', ' ', '\\n', '\\n', '  ', '\\n\\n', '\\t', ' \\n'],
   List: ['ArrayList', 'LinkedList', 'Vector'],
-  Map: ['HashMap', 'TreeMap', 'LinkedHashMap'],
+  Map: ['HashMap', 'TreeMap', 'LinkedHashMap', 'Hashtable'],
   Deque: ['ArrayDeque', 'LinkedList'],
+  day: ['Day.MON', 'Day.TUE', 'Day.WED', 'Day.THU', 'Day.FRI', 'Day.SAT', 'Day.SUN'],
+
   order: ['', 'Collections.reverseOrder()', '(a, b) -> a % 5 - b % 5'],
   source: ['Stream.of(5, 3, 8, 3, 1)', 'List.of(4, 9, 2, 7).stream()', 'IntStream.range(1, 9).boxed()', 'Stream.iterate(1, q -> q * 3).limit(6)', 'Arrays.stream(new Integer[]{2, 2, 1})', 'new TreeSet<>(List.of(8, 3, 5)).stream()', 'new TreeSet<>(List.of(8, 3, 5)).descendingSet().stream()', 'new TreeMap<>(Map.of(4, "d", 1, "a", 9, "z")).keySet().stream()', 'new ArrayDeque<>(List.of(7, 1, 7)).stream()', 'new HashSet<>(List.of(17, 1, 33)).stream()', 'Stream.concat(Stream.of(6, 2), List.of(2, 5).stream())', '"hello".chars().boxed()', 'Stream.<Integer>empty()'],
   stage: ['', '', '.filter(q -> q % 2 != 0)', '.filter(q -> q % 3 != 0)', '.map(q -> q * 2)', '.map(q -> q * -1)', '.distinct()', '.sorted()', '.sorted(Comparator.reverseOrder())', '.skip({near})', '.limit({near})', '.peek(q -> System.out.print(q + ";"))', '.takeWhile(q -> q < {small})', '.dropWhile(q -> q > {near})', '.flatMap(q -> Stream.of(q, -q))', '.mapToInt(q -> q).boxed()'],
@@ -57,6 +59,8 @@ const POOLS: Record<string, readonly (string | number)[]> = {
 };
 
 interface Kind {
+  /** Members of the class: an enum the statements use. */
+  members?: string;
   /** Declarations before the statements. */
   setup?: string;
   /** What to print after each statement: the state the statements change. */
@@ -136,6 +140,33 @@ const KINDS: Record<string, Kind> = {
       'for (Map.Entry<String, Integer> e : m.entrySet()) if (e.getValue() == {small}) e.setValue(100);', 'm.putAll(Map.of({key}, {small}));', 'm = new HashMap<>(m);', 'm.put(null, {small});', 'System.out.println(new HashSet<>(m.values()));',
     ],
   },
+  cursor: {
+    setup: 'List<Integer> a = new {List}<>(List.of(5, 3, 9, 1)); List<Integer> v = {near} > 0 ? a : a.subList(1, 3); ListIterator<Integer> it = v.listIterator();',
+    state: 'a + " " + it.nextIndex()',
+    statements: [
+      'System.out.println(it.next());', 'System.out.println(it.next());', 'System.out.println(it.hasPrevious() ? it.previous() : it.hasNext());', 'System.out.println(it.previous());', 'it.set({small});', 'it.add({small});', 'it.remove();',
+      'it = v.listIterator({index});', 'a.set({near}, 7);', 'a.add({small}); it = a.listIterator(a.size());', 'while (it.hasPrevious()) if (it.previous() % 2 == 0) it.remove();', 'while (it.hasNext()) it.set(it.next() + 1);', 'a.add(0);',
+    ],
+  },
+  enums: {
+    members: 'enum Day { MON, TUE, WED, THU, FRI, SAT, SUN }',
+    setup: 'EnumMap<Day, Integer> m = new EnumMap<>(Day.class); EnumSet<Day> s = EnumSet.noneOf(Day.class);',
+    state: 'm + " " + s',
+    statements: [
+      'm.put({day}, {small}); s.add({day});', 'System.out.println(m.put({day}, {small}) + " " + s.add({day}));', 'System.out.println(m.remove({day}) + " " + s.remove({day}));', 'm.merge({day}, {small}, Integer::sum);', 'm.computeIfAbsent({day}, d -> d.ordinal());',
+      'System.out.println(m.containsKey({day}) + " " + m.get({day}) + " " + s.contains({day}) + m.containsValue({small}));', 's = EnumSet.complementOf(s);', 's = EnumSet.range({day}, {day});', 's.addAll(List.of({day}, {day}));', 's.retainAll(EnumSet.of({day}, {day}, {day}));',
+      'for (Day d : m.keySet()) if (d.ordinal() % 3 == {near}) m.remove(d);', 'for (Day d : s) if (d.ordinal() % 2 == 0) s.remove(d); else s.add({day});', 's.removeIf(d -> d.ordinal() > {small});', 'for (Map.Entry<Day, Integer> e : m.entrySet()) e.setValue(e.getValue() + 1);',
+      'Iterator<Day> i = m.keySet().iterator(); while (i.hasNext()) if (i.next().ordinal() > {small}) i.remove();', 'm.values().remove({small});', 'System.out.println(m.equals(new HashMap<>(m)) + " " + s.equals(new HashSet<>(s)) + s.size());', 'm.keySet().removeAll(s);', 's.removeAll(m.keySet());',
+    ],
+  },
+  random: {
+    setup: 'Random r = new Random({int});',
+    statements: [
+      'System.out.println(r.nextInt({int}));', 'System.out.println(r.nextInt({int}, {int}));', 'System.out.println(r.nextLong({long}));', 'System.out.println(r.nextLong({long}, {long}));', 'System.out.println(r.nextDouble({double}));', 'System.out.println(r.nextDouble({double}, {double}));',
+      'System.out.println(r.ints(3).sum() + " " + r.longs(2).sum());', 'System.out.println(r.ints(4, {near}, {tens}).boxed().toList());', 'System.out.println(r.longs(3, -7, {tens}).boxed().toList());', 'System.out.println(r.doubles(2, {near}, {small}).boxed().toList());',
+      'byte[] b = new byte[{small}]; r.nextBytes(b); System.out.println(Arrays.toString(b));', 'System.out.println(r.nextGaussian() + " " + r.nextBoolean() + r.nextFloat());', 'r.setSeed({long});',
+    ],
+  },
   tree: {
     setup: 'TreeMap<Integer, String> m = new TreeMap<>({order}); TreeSet<Integer> t = new TreeSet<>(); NavigableMap<Integer, String> mv = m.descendingMap(), mh = m.headMap(40, true); NavigableSet<Integer> tv = t.tailSet(30, true), td = tv.descendingSet();',
     state: 'm + " " + t + " " + mv + mh + tv + td',
@@ -192,10 +223,10 @@ interface Program { kind: string; statements: string[]; source: string }
 
 /** Each statement's output comes between `#<n> ` and `~`, so the two runs can be compared statement by statement. */
 function program(kind: string): Program {
-  const { setup, state: shown, statements, expressions } = KINDS[kind];
+  const { members, setup, state: shown, statements, expressions } = KINDS[kind];
   const filled = Array.from({ length: STATEMENTS }, () => (statements ? fill(pick(statements)) : `System.out.println(${fill(pick(expressions!))});`));
   const lines = filled.map((s, i) => `    System.out.print("#${i} "); try { ${s} } catch (Exception e) { System.out.println(e); } ${shown ? `System.out.print(${shown}); ` : ''}System.out.println("~");`);
-  return { kind, statements: filled, source: `import java.util.*;\nimport java.util.stream.*;\n\npublic class Main {\n  public static void main(String[] args) {\n    ${fill(setup ?? '')}\n${lines.join('\n')}\n  }\n}\n` };
+  return { kind, statements: filled, source: `import java.util.*;\nimport java.util.stream.*;\n\npublic class Main {\n${members ? `  ${members}\n` : ''}  public static void main(String[] args) {\n    ${fill(setup ?? '')}\n${lines.join('\n')}\n  }\n}\n` };
 }
 
 function outputs(stdout: string): Map<number, string> {

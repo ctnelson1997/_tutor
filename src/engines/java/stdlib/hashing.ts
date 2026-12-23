@@ -22,6 +22,7 @@
  */
 
 import { type JavaValue, type JavaObjectRef, type HashTable, isBuiltinObject, isLibraryObject, javaValueToNumber, identityHash, collectionElements, mapContents } from '../types';
+import { definedClass } from './registry';
 import type { StdlibContext } from './context';
 import { stringHashCode, boxedHashCode } from './strings';
 import { collectionKind, valuesEqual } from './util';
@@ -61,6 +62,8 @@ export function libraryHashCode(value: JavaObjectRef, ctx: StdlibContext): numbe
   const obj = ctx.heap.get(value.heapId);
   if (!isLibraryObject(obj)) return identityHashCode(value.heapId);
   if (obj.className === 'MapEntry') return hashCodeOf(obj.fields.get('key')!, ctx) ^ hashCodeOf(obj.fields.get('value')!, ctx);
+  const defined = definedClass(obj.className)?.hash;
+  if (defined) return defined(obj, ctx) | 0;
   const kind = collectionKind(obj);
   if (kind === 'map') {
     const { keys, values } = mapContents(obj, ctx.heap)!;

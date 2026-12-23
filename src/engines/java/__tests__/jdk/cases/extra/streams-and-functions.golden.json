@@ -1,0 +1,8 @@
+{
+  "stdout": "Ada=91 Di=91 Cy=78 Bo=null \n[null, apple, Fig, pear]\n8 7\ntrue false\nk1!\n[0, 1, 4, 9, 16, 25]\n[0, 1, 5, 14, 30, 55] -1 2\n32833 10\nIntSummaryStatistics{count=3, sum=13, min=3, average=4.333333, max=6}\n4.33 6 13\nDoubleSummaryStatistics{count=3, sum=4.100000, min=0.100000, average=1.366667, max=2.500000}\n78\n2432902008176640000 30000000000\n30 9\n1..9\n[36, 64, 85, 44, 80] 4\n[3.924229476595448, 1.2839681390077256] [876, 416]\n77 2.708177157776797\n<1><3><9><27>\nab\n",
+  "stderr": "",
+  "exitCode": 0,
+  "exception": null,
+  "compileError": null,
+  "sourceSha256": "4021bbb90bc5affa88a6e5faae1e7de6b1ecc4bf6567dbab7b05bf2b07fff10c"
+}

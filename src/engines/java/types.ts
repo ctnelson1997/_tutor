@@ -6,6 +6,7 @@
  */
 
 import { floatToString, doubleToString } from './numeric';
+import { definedClass } from './stdlib/registry';
 
 export type JavaPrimitiveType = 'int' | 'double' | 'boolean' | 'char' | 'long' | 'float' | 'byte' | 'short';
 export type JavaType = JavaPrimitiveType | 'String' | 'void' | 'null' | string; // string for class names
@@ -83,6 +84,8 @@ export interface JavaObject {
   lambda?: { text: string; run: unknown };
   /** A Throwable's own state (#64), apart from the fields its class declares (a field named `message` is the program's). */
   throwable?: ThrowableState;
+  /** What a library object defined in stdlib/registry.ts keeps that isn't drawn (a BigInteger's bigint, a Matcher's match, #118). */
+  native?: unknown;
   /** A Scanner's input and whether it is closed (#65); every Scanner on System.in shares one input. */
   scanner?: ScannerState;
 }
@@ -142,8 +145,8 @@ export interface LibraryState {
   settle?: () => void;
   /** The length of a Vector's array, which its messages name. */
   capacity?: number;
-  /** Whose words an immutable list's index errors have: List.of's unless given. */
-  listOf?: 'emptyList' | 'singletonList' | 'nCopies' | 'toList';
+  /** What made an immutable collection or an entry, which decides its class (runtimeClass.ts) and its index errors' words: List.of and its kin unless given. */
+  madeBy?: string;
   /** An Iterator's position, see stdlib/iteration.ts. */
   iteration?: IterationState;
 }
@@ -192,6 +195,10 @@ export interface IterationState {
   descending?: boolean;
   forgetMeNot?: JavaValue[];
   lastRetElement?: JavaValue;
+  /** For an EnumSet's iterator (#118): the elements it had when the iterator was made, which are the ones given. */
+  snapshot?: readonly JavaValue[];
+  /** For an iterator that never fails (EnumMap's, #118): the element it last gave, which it goes on from. */
+  lastKey?: JavaValue;
 }
 
 /** Is this heap entry a standard-library object (see JavaObject.builtin)? */
@@ -319,11 +326,12 @@ export function identityHash(heapId: string): string {
 }
 
 const JAVA_LANG = new Set(['Object', 'String', 'Integer', 'Long', 'Short', 'Byte', 'Double', 'Float', 'Character', 'Boolean', 'Number', 'StringBuilder', 'StringBuffer', 'CharSequence', 'Comparable', 'Iterable']);
-const JAVA_UTIL = new Set(['ArrayList', 'LinkedList', 'Vector', 'Stack', 'ArrayDeque', 'PriorityQueue', 'HashSet', 'LinkedHashSet', 'TreeSet', 'HashMap', 'LinkedHashMap', 'TreeMap', 'List', 'Set', 'Map', 'Queue', 'Deque', 'Collection', 'Scanner', 'Random', 'Iterator', 'Comparator']);
+const JAVA_UTIL = new Set(['ArrayList', 'LinkedList', 'Vector', 'Stack', 'ArrayDeque', 'PriorityQueue', 'HashSet', 'LinkedHashSet', 'TreeSet', 'HashMap', 'LinkedHashMap', 'TreeMap', 'List', 'Set', 'Map', 'Queue', 'Deque', 'Collection', 'Scanner', 'Random', 'Iterator', 'Comparator', 'Hashtable', 'EnumMap', 'EnumSet', 'ListIterator', 'Optional', 'OptionalInt', 'OptionalLong', 'OptionalDouble', 'StringTokenizer', 'Locale', 'Collections', 'Arrays', 'Objects']);
 
 /** A library class's full name, `java.lang.String`; any other name is returned as it is. */
 export function qualifiedLibraryName(name: string): string {
-  return JAVA_LANG.has(name) ? `java.lang.${name}` : JAVA_UTIL.has(name) ? `java.util.${name}` : name;
+  const defined = definedClass(name);
+  return defined ? `${defined.package}.${name}` : JAVA_LANG.has(name) ? `java.lang.${name}` : JAVA_UTIL.has(name) ? `java.util.${name}` : name;
 }
 
 /**
@@ -376,6 +384,9 @@ export function javaValueToString(val: JavaValue, heap: Map<string, JavaHeapEntr
           const v = obj.fields.get('value');
           if (v && v.kind === 'string') return v.value;
         }
+        if (obj.enumConstant) return obj.enumConstant.name;
+        const text = definedClass(val.className)?.text;
+        if (text) return text(obj, { heap });
         // Map.Entry -> key=value
         if (val.className === 'MapEntry') {
           const k = obj.fields.get('key'), v = obj.fields.get('value');

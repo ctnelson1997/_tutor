@@ -440,11 +440,97 @@ ${printOverloads('print')}
 }
 `;
 
+/** IntSummaryStatistics and its kin (#118). */
+function statistics(name: string, type: string, sum: string): string {
+  return `public class ${name}SummaryStatistics implements ${name}Consumer {
+  public ${name}SummaryStatistics() {}
+  public void accept(${type} value);
+  public void combine(${name}SummaryStatistics other);
+  public final long getCount();
+  public final ${sum} getSum();
+  public final ${type} getMin();
+  public final ${type} getMax();
+  public final double getAverage();
+}`;
+}
+
+/** What every kind of stream has besides its stages (sequential streams only: parallel() changes nothing a program can see here). */
+function anyStream(stream: string, element: string): string {
+  return `  ${stream} parallel();
+  ${stream} sequential();
+  ${stream} unordered();
+  ${stream} onClose(Runnable action);
+  boolean isParallel();
+  Iterator<${element}> iterator();
+  void close();`;
+}
+
+/** IntStream, LongStream and DoubleStream. */
+function primitiveStream(name: string, type: string, sum: string): string {
+  const box = name === 'Int' ? 'Integer' : name;
+  const others = ['Int', 'Long', 'Double'].filter(o => o !== name)
+    .map(o => `  ${o}Stream mapTo${o}(${name}To${o}Function f);`).join('\n');
+  return `public interface ${name}Stream {
+  ${name}Stream filter(${name}Predicate p);
+  ${name}Stream map(${name}UnaryOperator f);
+  <U> Stream<U> mapToObj(${name}Function<? extends U> f);
+${others}
+${name === 'Int' ? '  LongStream asLongStream();\n' : ''}${name === 'Double' ? '' : '  DoubleStream asDoubleStream();\n'}  ${name}Stream flatMap(${name}Function<? extends ${name}Stream> f);
+  Stream<${box}> boxed();
+  ${name}Stream distinct();
+  ${name}Stream sorted();
+  ${name}Stream peek(${name}Consumer action);
+  ${name}Stream limit(long n);
+  ${name}Stream skip(long n);
+  void forEach(${name}Consumer action);
+  void forEachOrdered(${name}Consumer action);
+  ${sum} sum();
+  long count();
+  Optional${name} min();
+  Optional${name} max();
+  OptionalDouble average();
+  ${name}SummaryStatistics summaryStatistics();
+  ${type} reduce(${type} identity, ${name}BinaryOperator op);
+  Optional${name} reduce(${name}BinaryOperator op);
+  <R> R collect(Supplier<R> supplier, Obj${name}Consumer<R> accumulator, BiConsumer<R, R> combiner);
+  boolean anyMatch(${name}Predicate p);
+  boolean allMatch(${name}Predicate p);
+  boolean noneMatch(${name}Predicate p);
+  Optional${name} findFirst();
+  Optional${name} findAny();
+  ${type}[] toArray();
+  ${name}Stream takeWhile(${name}Predicate p);
+  ${name}Stream dropWhile(${name}Predicate p);
+${anyStream(`${name}Stream`, box)}
+${name === 'Double' ? '' : `  static ${name}Stream range(${type} from, ${type} to);\n  static ${name}Stream rangeClosed(${type} from, ${type} to);\n`}  static ${name}Stream of(${type}... values);
+  static ${name}Stream empty();
+  static ${name}Stream iterate(${type} seed, ${name}UnaryOperator f);
+  static ${name}Stream iterate(${type} seed, ${name}Predicate hasNext, ${name}UnaryOperator next);
+  static ${name}Stream generate(${name}Supplier s);
+  static ${name}Stream concat(${name}Stream a, ${name}Stream b);
+}`;
+}
+
 const JAVA_UTIL = `
 public interface Iterator<E> {
   boolean hasNext();
   E next();
   default void remove() {}
+  default void forEachRemaining(Consumer<? super E> action) {}
+}
+public interface ListIterator<E> extends Iterator<E> {
+  boolean hasPrevious();
+  E previous();
+  int nextIndex();
+  int previousIndex();
+  void remove();
+  void set(E e);
+  void add(E e);
+}
+public interface Enumeration<E> {
+  boolean hasMoreElements();
+  E nextElement();
+  default Iterator<E> asIterator() {}
 }
 public interface Comparator<T> {
   int compare(T a, T b);
@@ -462,6 +548,8 @@ public interface Comparator<T> {
   static <T> Comparator<T> comparingInt(ToIntFunction<? super T> key);
   static <T> Comparator<T> comparingLong(ToLongFunction<? super T> key);
   static <T> Comparator<T> comparingDouble(ToDoubleFunction<? super T> key);
+  static <T> Comparator<T> nullsFirst(Comparator<? super T> c);
+  static <T> Comparator<T> nullsLast(Comparator<? super T> c);
 }
 public final class Optional<T> {
   public static <T> Optional<T> of(T value);
@@ -490,9 +578,25 @@ public final class OptionalInt {
   public boolean isEmpty();
   public int orElse(int other);
   public int orElseThrow();
+  public int orElseGet(IntSupplier supplier);
+  public java.util.stream.IntStream stream();
   public <X extends Throwable> int orElseThrow(Supplier<? extends X> exceptionSupplier) throws X;
   public void ifPresent(IntConsumer action);
   public void ifPresentOrElse(IntConsumer action, Runnable emptyAction);
+}
+public final class OptionalLong {
+  public static OptionalLong of(long value);
+  public static OptionalLong empty();
+  public long getAsLong();
+  public boolean isPresent();
+  public boolean isEmpty();
+  public long orElse(long other);
+  public long orElseThrow();
+  public long orElseGet(LongSupplier supplier);
+  public java.util.stream.LongStream stream();
+  public <X extends Throwable> long orElseThrow(Supplier<? extends X> exceptionSupplier) throws X;
+  public void ifPresent(LongConsumer action);
+  public void ifPresentOrElse(LongConsumer action, Runnable emptyAction);
 }
 public final class OptionalDouble {
   public static OptionalDouble of(double value);
@@ -502,6 +606,8 @@ public final class OptionalDouble {
   public boolean isEmpty();
   public double orElse(double other);
   public double orElseThrow();
+  public double orElseGet(DoubleSupplier supplier);
+  public java.util.stream.DoubleStream stream();
   public <X extends Throwable> double orElseThrow(Supplier<? extends X> exceptionSupplier) throws X;
   public void ifPresent(DoubleConsumer action);
   public void ifPresentOrElse(DoubleConsumer action, Runnable emptyAction);
@@ -523,6 +629,7 @@ public interface Collection<E> extends Iterable<E> {
   Iterator<E> iterator();
   default boolean removeIf(Predicate<? super E> filter) {}
   default java.util.stream.Stream<E> stream() {}
+  default java.util.stream.Stream<E> parallelStream() {}
 }
 public interface List<E> extends Collection<E> {
   E get(int index);
@@ -532,6 +639,8 @@ public interface List<E> extends Collection<E> {
   int indexOf(Object o);
   int lastIndexOf(Object o);
   List<E> subList(int from, int to);
+  ListIterator<E> listIterator();
+  ListIterator<E> listIterator(int index);
   void sort(Comparator<? super E> c);
   default void replaceAll(UnaryOperator<E> op) {}
   boolean addAll(int index, Collection<? extends E> c);
@@ -572,6 +681,9 @@ public class Vector<E> implements List<E> {
   public void setElementAt(E e, int index);
   public void removeAllElements();
   public boolean removeElement(Object o);
+  public Enumeration<E> elements();
+  public void copyInto(Object[] a);
+  public void setSize(int size);
 }
 public class Stack<E> extends Vector<E> {
   public Stack() {}
@@ -717,6 +829,7 @@ public interface Map<K, V> {
 ${mapOf}
   static <K, V> Map.Entry<K, V> entry(K k, V v);
   static <K, V> Map<K, V> copyOf(Map<? extends K, ? extends V> m);
+  static <K, V> Map<K, V> ofEntries(Map.Entry<? extends K, ? extends V>... entries);
   interface Entry<K, V> {
     K getKey();
     V getValue();
@@ -793,6 +906,59 @@ public class TreeMap<K, V> implements NavigableMap<K, V> {
   public TreeMap(Comparator<? super K> c) {}
   public TreeMap(Map<? extends K, ? extends V> m) {}
 }
+public class Hashtable<K, V> implements Map<K, V> {
+  public Object clone();
+  public Hashtable() {}
+  public Hashtable(int capacity) {}
+  public Hashtable(int capacity, float loadFactor) {}
+  public Hashtable(Map<? extends K, ? extends V> m) {}
+  public Enumeration<K> keys();
+  public Enumeration<V> elements();
+  public boolean contains(Object value);
+}
+public class EnumMap<K extends Enum<K>, V> implements Map<K, V> {
+  public EnumMap<K, V> clone();
+  public EnumMap(Class<K> keyType) {}
+  public EnumMap(Map<K, ? extends V> m) {}
+}
+public abstract class EnumSet<E extends Enum<E>> implements Set<E> {
+  private EnumSet() {}
+  public EnumSet<E> clone();
+  public static <E extends Enum<E>> EnumSet<E> noneOf(Class<E> type);
+  public static <E extends Enum<E>> EnumSet<E> allOf(Class<E> type);
+  public static <E extends Enum<E>> EnumSet<E> of(E first, E... rest);
+  public static <E extends Enum<E>> EnumSet<E> range(E from, E to);
+  public static <E extends Enum<E>> EnumSet<E> copyOf(Collection<E> c);
+  public static <E extends Enum<E>> EnumSet<E> complementOf(EnumSet<E> s);
+}
+public abstract class AbstractMap<K, V> implements Map<K, V> {
+  protected AbstractMap() {}
+  public static class SimpleEntry<K, V> implements Map.Entry<K, V> {
+    public SimpleEntry(K key, V value) {}
+    public SimpleEntry(Map.Entry<? extends K, ? extends V> entry) {}
+    public K getKey();
+    public V getValue();
+    public V setValue(V value);
+  }
+  public static class SimpleImmutableEntry<K, V> implements Map.Entry<K, V> {
+    public SimpleImmutableEntry(K key, V value) {}
+    public SimpleImmutableEntry(Map.Entry<? extends K, ? extends V> entry) {}
+    public K getKey();
+    public V getValue();
+    public V setValue(V value);
+  }
+}
+${statistics('Int', 'int', 'long')}
+${statistics('Long', 'long', 'long')}
+${statistics('Double', 'double', 'double')}
+public final class StringJoiner {
+  public StringJoiner(CharSequence delimiter) {}
+  public StringJoiner(CharSequence delimiter, CharSequence prefix, CharSequence suffix) {}
+  public StringJoiner add(CharSequence s);
+  public StringJoiner setEmptyValue(CharSequence s);
+  public StringJoiner merge(StringJoiner other);
+  public int length();
+}
 public final class Arrays {
   private Arrays() {}
   public static String toString($any a);
@@ -817,6 +983,22 @@ ${arrayCopies}
   public static <T> java.util.stream.Stream<T> stream(T[] a, int from, int to);
   public static java.util.stream.IntStream stream(int[] a, int from, int to);
   public static java.util.stream.DoubleStream stream(double[] a, int from, int to);
+  public static java.util.stream.LongStream stream(long[] a);
+  public static java.util.stream.LongStream stream(long[] a, int from, int to);
+  public static void setAll(int[] a, IntUnaryOperator f);
+  public static void setAll(long[] a, IntToLongFunction f);
+  public static void setAll(double[] a, IntToDoubleFunction f);
+  public static <T> void setAll(T[] a, IntFunction<? extends T> f);
+  public static void parallelPrefix(int[] a, IntBinaryOperator op);
+  public static void parallelPrefix(long[] a, LongBinaryOperator op);
+  public static void parallelPrefix(double[] a, DoubleBinaryOperator op);
+  public static <T> void parallelPrefix(T[] a, BinaryOperator<T> op);
+  public static void parallelSort($any a);
+  public static <T> void parallelSort(T[] a, Comparator<? super T> c);
+  public static int compare($any a, $any b);
+  public static <T> int compare(T[] a, T[] b, Comparator<? super T> c);
+  public static int mismatch($any a, $any b);
+  public static int deepHashCode(Object[] a);
 }
 public final class Collections {
   private Collections() {}
@@ -857,6 +1039,14 @@ public final class Collections {
   public static <T> Set<T> synchronizedSet(Set<T> set);
   public static <K, V> Map<K, V> synchronizedMap(Map<K, V> map);
   public static <T> boolean addAll(Collection<? super T> c, T... elements);
+  public static <T> void copy(List<? super T> dest, List<? extends T> src);
+  public static <T> boolean replaceAll(List<T> list, T oldValue, T newValue);
+  public static int indexOfSubList(List<?> source, List<?> target);
+  public static int lastIndexOfSubList(List<?> source, List<?> target);
+  public static <T> Enumeration<T> enumeration(Collection<T> c);
+  public static <T> ArrayList<T> list(Enumeration<T> e);
+  public static <T> Iterator<T> emptyIterator();
+  public static <T> Collection<T> synchronizedCollection(Collection<T> c);
 }
 public final class Objects {
   private Objects() {}
@@ -933,6 +1123,23 @@ public class Random {
   public float nextFloat();
   public double nextGaussian();
   public void setSeed(long seed);
+  public void nextBytes(byte[] bytes);
+  public double nextDouble(double bound);
+  public double nextDouble(double origin, double bound);
+  public long nextLong(long bound);
+  public long nextLong(long origin, long bound);
+  public java.util.stream.IntStream ints();
+  public java.util.stream.IntStream ints(long size);
+  public java.util.stream.IntStream ints(int origin, int bound);
+  public java.util.stream.IntStream ints(long size, int origin, int bound);
+  public java.util.stream.LongStream longs();
+  public java.util.stream.LongStream longs(long size);
+  public java.util.stream.LongStream longs(long origin, long bound);
+  public java.util.stream.LongStream longs(long size, long origin, long bound);
+  public java.util.stream.DoubleStream doubles();
+  public java.util.stream.DoubleStream doubles(long size);
+  public java.util.stream.DoubleStream doubles(double origin, double bound);
+  public java.util.stream.DoubleStream doubles(long size, double origin, double bound);
 }
 `;
 
@@ -957,7 +1164,10 @@ public interface Consumer<T> {
   void accept(T t);
   default Consumer<T> andThen(Consumer<? super T> after) {}
 }
-public interface BiConsumer<T, U> { void accept(T t, U u); }
+public interface BiConsumer<T, U> {
+  void accept(T t, U u);
+  default BiConsumer<T, U> andThen(BiConsumer<? super T, ? super U> after) {}
+}
 public interface Supplier<T> { T get(); }
 public interface Predicate<T> {
   boolean test(T t);
@@ -967,21 +1177,52 @@ public interface Predicate<T> {
   static <T> Predicate<T> isEqual(Object target);
   static <T> Predicate<T> not(Predicate<? super T> target);
 }
-public interface BiPredicate<T, U> { boolean test(T t, U u); }
+public interface BiPredicate<T, U> {
+  boolean test(T t, U u);
+  default BiPredicate<T, U> and(BiPredicate<? super T, ? super U> other) {}
+  default BiPredicate<T, U> or(BiPredicate<? super T, ? super U> other) {}
+  default BiPredicate<T, U> negate() {}
+}
 public interface ToIntFunction<T> { int applyAsInt(T t); }
 public interface ToLongFunction<T> { long applyAsLong(T t); }
 public interface ToDoubleFunction<T> { double applyAsDouble(T t); }
 public interface IntFunction<R> { R apply(int value); }
-public interface IntPredicate { boolean test(int value); }
-public interface IntUnaryOperator { int applyAsInt(int operand); }
+public interface IntPredicate {
+  boolean test(int value);
+  default IntPredicate and(IntPredicate other) {}
+  default IntPredicate or(IntPredicate other) {}
+  default IntPredicate negate() {}
+}
+public interface IntUnaryOperator {
+  int applyAsInt(int operand);
+  default IntUnaryOperator andThen(IntUnaryOperator after) {}
+  default IntUnaryOperator compose(IntUnaryOperator before) {}
+  static IntUnaryOperator identity();
+}
 public interface IntBinaryOperator { int applyAsInt(int left, int right); }
-public interface IntConsumer { void accept(int value); }
+public interface IntConsumer {
+  void accept(int value);
+  default IntConsumer andThen(IntConsumer after) {}
+}
 public interface IntSupplier { int getAsInt(); }
 public interface IntToDoubleFunction { double applyAsDouble(int value); }
-public interface DoublePredicate { boolean test(double value); }
-public interface DoubleUnaryOperator { double applyAsDouble(double operand); }
+public interface DoublePredicate {
+  boolean test(double value);
+  default DoublePredicate and(DoublePredicate other) {}
+  default DoublePredicate or(DoublePredicate other) {}
+  default DoublePredicate negate() {}
+}
+public interface DoubleUnaryOperator {
+  double applyAsDouble(double operand);
+  default DoubleUnaryOperator andThen(DoubleUnaryOperator after) {}
+  default DoubleUnaryOperator compose(DoubleUnaryOperator before) {}
+  static DoubleUnaryOperator identity();
+}
 public interface DoubleBinaryOperator { double applyAsDouble(double left, double right); }
-public interface DoubleConsumer { void accept(double value); }
+public interface DoubleConsumer {
+  void accept(double value);
+  default DoubleConsumer andThen(DoubleConsumer after) {}
+}
 public interface BooleanSupplier { boolean getAsBoolean(); }
 public interface DoubleFunction<R> { R apply(double value); }
 public interface DoubleSupplier { double getAsDouble(); }
@@ -989,13 +1230,26 @@ public interface DoubleToIntFunction { int applyAsInt(double value); }
 public interface DoubleToLongFunction { long applyAsLong(double value); }
 public interface IntToLongFunction { long applyAsLong(int value); }
 public interface LongBinaryOperator { long applyAsLong(long left, long right); }
-public interface LongConsumer { void accept(long value); }
+public interface LongConsumer {
+  void accept(long value);
+  default LongConsumer andThen(LongConsumer after) {}
+}
 public interface LongFunction<R> { R apply(long value); }
-public interface LongPredicate { boolean test(long value); }
+public interface LongPredicate {
+  boolean test(long value);
+  default LongPredicate and(LongPredicate other) {}
+  default LongPredicate or(LongPredicate other) {}
+  default LongPredicate negate() {}
+}
 public interface LongSupplier { long getAsLong(); }
 public interface LongToDoubleFunction { double applyAsDouble(long value); }
 public interface LongToIntFunction { int applyAsInt(long value); }
-public interface LongUnaryOperator { long applyAsLong(long operand); }
+public interface LongUnaryOperator {
+  long applyAsLong(long operand);
+  default LongUnaryOperator andThen(LongUnaryOperator after) {}
+  default LongUnaryOperator compose(LongUnaryOperator before) {}
+  static LongUnaryOperator identity();
+}
 public interface ObjDoubleConsumer<T> { void accept(T t, double value); }
 public interface ObjIntConsumer<T> { void accept(T t, int value); }
 public interface ObjLongConsumer<T> { void accept(T t, long value); }
@@ -1043,58 +1297,17 @@ public interface Stream<T> {
   Stream<T> dropWhile(Predicate<? super T> p);
   static <T> Stream<T> concat(Stream<? extends T> a, Stream<? extends T> b);
   static <T> Stream<T> ofNullable(T t);
+  LongStream mapToLong(ToLongFunction<? super T> f);
+  IntStream flatMapToInt(Function<? super T, ? extends IntStream> f);
+  LongStream flatMapToLong(Function<? super T, ? extends LongStream> f);
+  DoubleStream flatMapToDouble(Function<? super T, ? extends DoubleStream> f);
+  void forEachOrdered(Consumer<? super T> action);
+  <R> R collect(Supplier<R> supplier, BiConsumer<R, ? super T> accumulator, BiConsumer<R, R> combiner);
+${anyStream('Stream<T>', 'T')}
 }
-public interface IntStream {
-  IntStream filter(IntPredicate p);
-  IntStream map(IntUnaryOperator f);
-  <U> Stream<U> mapToObj(IntFunction<? extends U> f);
-  DoubleStream mapToDouble(IntToDoubleFunction f);
-  DoubleStream asDoubleStream();
-  Stream<Integer> boxed();
-  IntStream distinct();
-  IntStream sorted();
-  IntStream peek(IntConsumer action);
-  IntStream limit(long n);
-  IntStream skip(long n);
-  void forEach(IntConsumer action);
-  int sum();
-  long count();
-  OptionalInt min();
-  OptionalInt max();
-  OptionalDouble average();
-  int reduce(int identity, IntBinaryOperator op);
-  boolean anyMatch(IntPredicate p);
-  boolean allMatch(IntPredicate p);
-  boolean noneMatch(IntPredicate p);
-  OptionalInt findFirst();
-  int[] toArray();
-  static IntStream range(int from, int to);
-  static IntStream rangeClosed(int from, int to);
-  static IntStream of(int... values);
-  static IntStream iterate(int seed, IntUnaryOperator f);
-  IntStream takeWhile(IntPredicate p);
-  IntStream dropWhile(IntPredicate p);
-  static IntStream concat(IntStream a, IntStream b);
-}
-public interface DoubleStream {
-  DoubleStream filter(DoublePredicate p);
-  DoubleStream map(DoubleUnaryOperator f);
-  Stream<Double> boxed();
-  DoubleStream sorted();
-  DoubleStream limit(long n);
-  void forEach(DoubleConsumer action);
-  double sum();
-  long count();
-  OptionalDouble min();
-  OptionalDouble max();
-  OptionalDouble average();
-  double reduce(double identity, DoubleBinaryOperator op);
-  double[] toArray();
-  static DoubleStream of(double... values);
-  DoubleStream takeWhile(DoublePredicate p);
-  DoubleStream dropWhile(DoublePredicate p);
-  static DoubleStream concat(DoubleStream a, DoubleStream b);
-}
+${primitiveStream('Int', 'int', 'int')}
+${primitiveStream('Long', 'long', 'long')}
+${primitiveStream('Double', 'double', 'double')}
 public interface Collector<T, A, R> {}
 public final class Collectors {
   private Collectors() {}
@@ -1128,6 +1341,14 @@ public final class Collectors {
   public static <T> Collector<T, ?, Optional<T>> maxBy(Comparator<? super T> c);
   public static <T, A, R, RR> Collector<T, A, RR> collectingAndThen(Collector<T, A, R> downstream, Function<R, RR> finisher);
   public static <T, C extends Collection<T>> Collector<T, ?, C> toCollection(Supplier<C> collectionFactory);
+  public static <T> Collector<T, ?, IntSummaryStatistics> summarizingInt(ToIntFunction<? super T> f);
+  public static <T> Collector<T, ?, LongSummaryStatistics> summarizingLong(ToLongFunction<? super T> f);
+  public static <T> Collector<T, ?, DoubleSummaryStatistics> summarizingDouble(ToDoubleFunction<? super T> f);
+  public static <T> Collector<T, ?, T> reducing(T identity, BinaryOperator<T> op);
+  public static <T> Collector<T, ?, Optional<T>> reducing(BinaryOperator<T> op);
+  public static <T, U> Collector<T, ?, U> reducing(U identity, Function<? super T, ? extends U> mapper, BinaryOperator<U> op);
+  public static <T, R1, R2, R> Collector<T, ?, R> teeing(Collector<? super T, ?, R1> first, Collector<? super T, ?, R2> second, BiFunction<? super R1, ? super R2, R> merger);
+  public static <T, U, A, R> Collector<T, ?, R> flatMapping(Function<? super T, ? extends Stream<? extends U>> mapper, Collector<? super U, A, R> downstream);
 }
 `;
 

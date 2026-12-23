@@ -33,7 +33,8 @@ export interface TypeVarT { tag: 'typevar'; name: string; bound: JType; id: numb
 export interface WildcardT { tag: 'wildcard'; kind: 'extends' | 'super' | 'unbounded'; bound?: JType }
 export interface NullT { tag: 'null' }
 export interface VoidT { tag: 'void' }
-export interface DynamicT { tag: 'dynamic' }
+/** `gap` names the class of the JDK's that JavaTutor lacks, where that is why. */
+export interface DynamicT { tag: 'dynamic'; gap?: string }
 /** A type javac has reported an error for; `name` is what the program calls it, as later messages do. */
 export interface ErrorT { tag: 'error'; name?: string }
 

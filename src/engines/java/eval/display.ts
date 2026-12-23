@@ -21,7 +21,7 @@ import {
 } from '../types';
 import { stringLiteral, charLiteral } from '../literals';
 import { primitiveText } from '../../../utils/valueDisplay';
-import { SET_LIKE, scannerRemaining, tokenizerRemaining } from '../stdlib';
+import { SET_LIKE, definedClass, scannerRemaining, tokenizerRemaining } from '../stdlib';
 
 type Heap = Map<string, JavaHeapEntry>;
 
@@ -143,6 +143,8 @@ export function serializeObject(id: string, entry: JavaObject, heap: Heap): Heap
       properties: [...firstElements(elements, heap), ...own],
     };
   }
+  const draw = definedClass(cls)?.draw;
+  if (draw) return { id, objectType: 'object', label: cls, properties: draw(entry).map(([key, v]) => ({ key, value: javaToRuntime(v, heap) })) };
   if (cls === 'StringBuilder' || cls === 'StringBuffer') {
     return { id, objectType: 'object', label: cls, properties: [{ key: 'value', value: javaToRuntime(entry.fields.get('value') ?? javaNull(), heap) }] };
   }

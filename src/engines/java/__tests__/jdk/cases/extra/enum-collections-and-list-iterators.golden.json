@@ -1,0 +1,8 @@
+{
+  "stdout": "[10, 30, 50]\n2:50 1:30 0:10 0\n[7, 10, 30, 50] 10\n[ada, bob, cy, eve]\nchanged\nnull\nIndex: 9, Size: 4\n{MON=8, WED=4, FRI=7} false null\n{MON=8} true\n[SAT, SUN] [MON, TUE, WED, THU, FRI] [TUE, WED, THU] []\n[MON, WED, FRI, SAT] true true\ntrue\n{lazy=1, fox=1, quick=1, then=1, and=1, sleeps=1, over=1, the=2, dog=1, brown=1, jumps=1}\n45 true 1\nno nulls\n6 [1, 2, 3, null]\na=5 true {a=5, b=2}\nnothing\n{x, y} 6\n[9, 5, 3, 5, 2] 3 [9, 5, 3, 5, 2]\njava.util.ImmutableCollections$List12 false\njava.util.Arrays$ArrayList false\njava.util.ArrayList true\nclass java.util.ImmutableCollections$List12 cannot be cast to class java.util.ArrayList (java.util.ImmutableCollections$List12 and java.util.ArrayList are in module java.base of loader 'bootstrap')\n",
+  "stderr": "",
+  "exitCode": 0,
+  "exception": null,
+  "compileError": null,
+  "sourceSha256": "1fbceb003c425b66c30d559fa5a955cd92b35348b2fa0bf66f494b4aa2768bf7"
+}

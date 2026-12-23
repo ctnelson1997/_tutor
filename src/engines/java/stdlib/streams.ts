@@ -24,6 +24,7 @@
 import {
   type JavaValue,
   type JavaObject,
+  type JavaPrimitive,
   isJavaObject,
   isJavaArray,
   javaBool,
@@ -42,12 +43,12 @@ import { type StdlibContext, StdlibError } from './context';
 import { allocCollection, compareWith, valuesEqual } from './util';
 import { applyFunction, makeOptional } from './functional';
 import { timSort } from './timsort';
-import { callInstanceMethod, newBuiltin, immutableList, immutableSet, immutableMap, valueOrPut, replaceValues } from './collections';
+import { callInstanceMethod, newBuiltin, libraryIterator, immutableList, immutableSet, immutableMap, valueOrPut, replaceValues } from './collections';
 
 /** A long value (a bigint) as a bigint, whatever the function gave. */
 const longOf = (v: JavaValue) => (v.kind === 'primitive' && typeof v.value === 'bigint' ? v.value : BigInt(Math.trunc(javaValueToNumber(v))));
 
-type Kind = 'ref' | 'int' | 'double';
+type Kind = 'ref' | 'int' | 'long' | 'double';
 type Stage = (source: Iterator<JavaValue>) => Iterator<JavaValue>;
 
 interface Pipeline {
@@ -63,11 +64,15 @@ interface Pipeline {
   sorted?: boolean;
 }
 
-const STREAM_CLASSES: Record<Kind, string> = { ref: 'Stream', int: 'IntStream', double: 'DoubleStream' };
+const STREAM_CLASSES: Record<Kind, string> = { ref: 'Stream', int: 'IntStream', long: 'LongStream', double: 'DoubleStream' };
+const KIND_OF: Record<string, Kind> = { Stream: 'ref', IntStream: 'int', LongStream: 'long', DoubleStream: 'double' };
+/** The name of the function each kind of stream maps by. */
+const APPLY: Record<Kind, string> = { ref: 'apply', int: 'applyAsInt', long: 'applyAsLong', double: 'applyAsDouble' };
+const GET: Record<Kind, string> = { ref: 'get', int: 'getAsInt', long: 'getAsLong', double: 'getAsDouble' };
 const pipelines = new WeakMap<JavaObject, { pipeline: Pipeline; used: boolean }>();
 
 export function isStreamClass(name: string): boolean {
-  return name === 'Stream' || name === 'IntStream' || name === 'DoubleStream';
+  return Object.hasOwn(KIND_OF, name);
 }
 
 /** A stream object, drawn with its source and its stages so far. */
@@ -149,53 +154,60 @@ function arrayItems(value: JavaValue, ctx: StdlibContext): JavaValue[] {
 
 /** The streams' statics: Stream.of/empty/iterate/generate, IntStream.range/rangeClosed/of/iterate, DoubleStream.of, Arrays.stream, Collectors.*. */
 export function streamStatic(className: string, method: string, args: JavaValue[], ctx: StdlibContext): JavaValue | undefined {
-  const infinite = (kind: Kind, name: string, next: () => JavaValue) => makeStream({
-    kind, stages: [], names: [name],
+  if (className === 'Collectors') return collector(method, args, ctx);
+  if (`${className}.${method}` === 'Arrays.stream') return arrayStream(args, ctx);
+  const kind = KIND_OF[className];
+  const infinite = (next: () => JavaValue) => makeStream({
+    kind, stages: [], names: [`${className}.${method}(…)`],
     source: function* () { for (;;) yield next(); },
   }, ctx);
-  switch (`${className}.${method}`) {
-    case 'Stream.of': {
+  switch (method) {
+    case 'of': {
       const items = args.length === 1 && args[0].kind === 'arrayRef' ? arrayItems(args[0], ctx) : args;
-      return streamOf('ref', () => items, 'Stream.of(…)', undefined, ctx);
+      return streamOf(kind, () => items, `${className}.of(…)`, undefined, ctx);
     }
-    case 'Stream.empty': return streamOf('ref', () => [], 'Stream.empty()', undefined, ctx);
-    case 'IntStream.of': case 'DoubleStream.of': {
-      const items = args.length === 1 && args[0].kind === 'arrayRef' ? arrayItems(args[0], ctx) : args;
-      return streamOf(className === 'IntStream' ? 'int' : 'double', () => items, `${className}.of(…)`, undefined, ctx);
-    }
-    case 'IntStream.range': case 'IntStream.rangeClosed': {
+    case 'empty': return streamOf(kind, () => [], `${className}.empty()`, undefined, ctx);
+    case 'range': case 'rangeClosed': {
+      const name = `${className}.${method}(${args.map(a => String((a as JavaPrimitive).value)).join(', ')})`;
+      if (kind === 'long') {
+        const from = longOf(args[0]), to = longOf(args[1]) + (method === 'rangeClosed' ? 1n : 0n);
+        return makeStream({
+          kind, stages: [], names: [name],
+          source: function* () { for (let i = from; i < to; i++) yield javaLong(i); },
+          size: () => Math.max(Number(to - from), 0), sorted: true,
+        }, ctx);
+      }
       const from = javaValueToNumber(args[0]), to = javaValueToNumber(args[1]) + (method === 'rangeClosed' ? 1 : 0);
       return makeStream({
-        kind: 'int', stages: [], names: [`IntStream.${method}(${from}, ${javaValueToNumber(args[1])})`],
+        kind, stages: [], names: [name],
         source: function* () { for (let i = from; i < to; i++) yield javaInt(i); },
         size: () => Math.max(to - from, 0), sorted: true,
       }, ctx);
     }
-    case 'Stream.iterate': case 'IntStream.iterate': {
-      let current = args[0];
-      let first = true;
-      const fn = method === 'iterate' && className === 'IntStream' ? 'applyAsInt' : 'apply';
+    case 'iterate': {
+      const fn = APPLY[kind];
       if (args.length === 3) {
         // iterate(seed, hasNext, next) (#71): while hasNext holds, like a for loop.
         return makeStream({
-          kind: className === 'IntStream' ? 'int' : 'ref', stages: [], names: [`${className}.iterate(…)`],
+          kind, stages: [], names: [`${className}.iterate(…)`],
           source: function* () {
             for (let v = args[0]; javaValueToBoolean(applyFunction(args[1], 'test', [v], ctx)); v = applyFunction(args[2], fn, [v], ctx)) yield v;
           },
         }, ctx);
       }
-      return infinite(className === 'IntStream' ? 'int' : 'ref', `${className}.iterate(…)`, () => {
+      let current = args[0];
+      let first = true;
+      return infinite(() => {
         if (!first) current = applyFunction(args[1], fn, [current], ctx);
         first = false;
         return current;
       });
     }
-    case 'Stream.generate': return infinite('ref', 'Stream.generate(…)', () => applyFunction(args[0], 'get', [], ctx));
-    case 'Stream.ofNullable': return streamOf('ref', () => (args[0].kind === 'null' ? [] : [args[0]]), 'Stream.ofNullable(…)', undefined, ctx);
-    case 'Stream.concat': case 'IntStream.concat': case 'DoubleStream.concat': {
+    case 'generate': return infinite(() => applyFunction(args[0], GET[kind], [], ctx));
+    case 'ofNullable': return streamOf('ref', () => (args[0].kind === 'null' ? [] : [args[0]]), 'Stream.ofNullable(…)', undefined, ctx);
+    case 'concat': {
       // Both streams are used up by concat; their elements are read when the new one runs.
       const first = takePipeline(args[0], ctx), second = takePipeline(args[1], ctx);
-      const kind: Kind = className === 'IntStream' ? 'int' : className === 'DoubleStream' ? 'double' : 'ref';
       return makeStream({
         kind, stages: [], names: [`${className}.concat(…)`],
         source: function* () {
@@ -207,22 +219,30 @@ export function streamStatic(className: string, method: string, args: JavaValue[
         ...(first.size && second.size ? { size: () => first.size!() + second.size!() } : {}),
       }, ctx);
     }
-    case 'Arrays.stream': {
-      const arr = args[0].kind === 'arrayRef' ? ctx.heap.get(args[0].heapId) : undefined;
-      const type = arr && isJavaArray(arr) ? arr.elementType : 'Object';
-      const kind: Kind = type === 'int' ? 'int' : type === 'double' ? 'double' : 'ref';
-      if (args.length === 3) {
-        // Arrays.stream(a, from, to) (#71): the elements in the range, checked as Spliterators.checkFromToBounds does.
-        const length = arrayItems(args[0], ctx).length;
-        const from = javaValueToNumber(args[1]) | 0, to = javaValueToNumber(args[2]) | 0;
-        if (from < 0 || from > to || to > length) throw new StdlibError(`ArrayIndexOutOfBoundsException: origin(${from}) > fence(${to})`);
-        return streamOf(kind, () => arrayItems(args[0], ctx).slice(from, to), 'Arrays.stream(…)', args[0], ctx);
-      }
-      return streamOf(kind, () => arrayItems(args[0], ctx), 'Arrays.stream(…)', args[0], ctx);
-    }
   }
-  if (className === 'Collectors') return collector(method, args, ctx);
   return undefined;
+}
+
+/** Arrays.stream(a), or of the elements in a range (#71). */
+function arrayStream(args: JavaValue[], ctx: StdlibContext): JavaValue {
+  const arr = args[0].kind === 'arrayRef' ? ctx.heap.get(args[0].heapId) : undefined;
+  const type = arr && isJavaArray(arr) ? arr.elementType : 'Object';
+  const kind: Kind = type === 'int' || type === 'long' || type === 'double' ? type : 'ref';
+  if (args.length < 3) return streamOf(kind, () => arrayItems(args[0], ctx), 'Arrays.stream(…)', args[0], ctx);
+  // Checked as Spliterators.checkFromToBounds does.
+  const length = arrayItems(args[0], ctx).length;
+  const from = javaValueToNumber(args[1]) | 0, to = javaValueToNumber(args[2]) | 0;
+  if (from < 0 || from > to || to > length) throw new StdlibError(`ArrayIndexOutOfBoundsException: origin(${from}) > fence(${to})`);
+  return streamOf(kind, () => arrayItems(args[0], ctx).slice(from, to), 'Arrays.stream(…)', args[0], ctx);
+}
+
+/** Random.ints() and doubles() (#118): each number drawn as the stream asks for it, `size` of them or without end. */
+export function generatedStream(kind: Kind, name: string, size: number | undefined, sourceRef: JavaValue, next: () => JavaValue, ctx: StdlibContext): JavaValue {
+  return makeStream({
+    kind, stages: [], names: [name], sourceRef,
+    source: function* () { for (let i = 0; size === undefined || i < size; i++) yield next(); },
+    ...(size === undefined ? {} : { size: () => size }),
+  }, ctx);
 }
 
 /** A Collectors.* collector, drawn with what it does. */
@@ -238,6 +258,10 @@ function collector(method: string, args: JavaValue[], ctx: StdlibContext): JavaV
     toUnmodifiableList: [], toUnmodifiableSet: [], toUnmodifiableMap: ['keyMapper', 'valueMapper', 'mergeFunction'],
     mapping: ['mapper', 'downstream'], filtering: ['predicate', 'downstream'], minBy: ['comparator'], maxBy: ['comparator'],
     collectingAndThen: ['downstream', 'finisher'], toCollection: ['collectionFactory'],
+    // #118's.
+    summarizingInt: ['mapper'], summarizingLong: ['mapper'], summarizingDouble: ['mapper'],
+    reducing: args.length === 1 ? ['operator'] : args.length === 2 ? ['identity', 'operator'] : ['identity', 'mapper', 'operator'],
+    teeing: ['first', 'second', 'merger'], flatMapping: ['mapper', 'downstream'],
   };
   if (!Object.hasOwn(names, method)) return undefined;
   const fields = new Map<string, JavaValue>([['kind', javaString(method)]]);
@@ -268,13 +292,14 @@ export function streamMethod(ref: JavaValue, method: string, args: JavaValue[], 
     return makeStream({ ...p, kind, stages: [...p.stages, stage], names: [...p.names, name], size: known && size ? () => size(known()) : undefined, sorted }, ctx);
   };
   const same = (n: number) => n;
-  const fnName = (ref: string, int: string, dbl: string) => (p.kind === 'int' ? int : p.kind === 'double' ? dbl : ref);
   const f = args[0];
   switch (method) {
     case 'filter':
       return then('filter', function* (src) { for (let r = src.next(); !r.done; r = src.next()) if (javaValueToBoolean(applyFunction(f, 'test', [r.value], ctx))) yield r.value; }, p.kind, { sorted: !!p.sorted });
     case 'map':
-      return then('map', function* (src) { for (let r = src.next(); !r.done; r = src.next()) yield applyFunction(f, fnName('apply', 'applyAsInt', 'applyAsDouble'), [r.value], ctx); }, p.kind, { size: same, sorted: false });
+      return then('map', function* (src) { for (let r = src.next(); !r.done; r = src.next()) yield applyFunction(f, APPLY[p.kind], [r.value], ctx); }, p.kind, { size: same, sorted: false });
+    case 'mapToLong': case 'asLongStream':
+      return then(method, function* (src) { for (let r = src.next(); !r.done; r = src.next()) yield javaLong(longOf(method === 'mapToLong' ? applyFunction(f, 'applyAsLong', [r.value], ctx) : r.value)); }, 'long', { size: same, sorted: method === 'asLongStream' && !!p.sorted });
     case 'mapToInt':
       return then('mapToInt', function* (src) { for (let r = src.next(); !r.done; r = src.next()) yield javaInt(javaValueToNumber(applyFunction(f, 'applyAsInt', [r.value], ctx))); }, 'int', { size: same, sorted: false });
     case 'mapToDouble':
@@ -285,13 +310,17 @@ export function streamMethod(ref: JavaValue, method: string, args: JavaValue[], 
       return then('asDoubleStream', function* (src) { for (let r = src.next(); !r.done; r = src.next()) yield javaDouble(javaValueToNumber(r.value)); }, 'double', { size: same, sorted: !!p.sorted });
     case 'boxed':
       return then('boxed', function* (src) { for (let r = src.next(); !r.done; r = src.next()) yield r.value.kind === 'primitive' ? { ...r.value, boxed: true } : r.value; }, 'ref', { size: same, sorted: !!p.sorted });
-    case 'flatMap':
-      return then('flatMap', function* (src) {
+    // A sequential stream is all there is here, so these change nothing a program sees (#118).
+    case 'parallel': case 'sequential': case 'unordered': case 'onClose': return ref;
+    case 'isParallel': return javaBool(false);
+    case 'close': entry.used = true; return javaNull();
+    case 'flatMap': case 'flatMapToInt': case 'flatMapToLong': case 'flatMapToDouble':
+      return then(method, function* (src) {
         for (let r = src.next(); !r.done; r = src.next()) {
           const inner = applyFunction(f, 'apply', [r.value], ctx);
           if (inner.kind !== 'null') yield* drain(inner, ctx);
         }
-      }, p.kind, { sorted: false });
+      }, method === 'flatMap' ? p.kind : KIND_OF[`${method.slice('flatMapTo'.length)}Stream`], { sorted: false });
     case 'peek':
       return then('peek', function* (src) { for (let r = src.next(); !r.done; r = src.next()) { applyFunction(f, 'accept', [r.value], ctx); yield r.value; } }, p.kind, { size: same, sorted: !!p.sorted });
     case 'distinct':
@@ -365,8 +394,7 @@ export function streamMethod(ref: JavaValue, method: string, args: JavaValue[], 
     for (let r = it.next(); !r.done; r = it.next()) out.push(r.value);
     return out;
   };
-  const optional = (v: JavaValue | undefined) => makeOptional(p.kind === 'int' ? 'OptionalInt' : p.kind === 'double' ? 'OptionalDouble' : 'Optional', v, ctx);
-  const number = (n: number) => (p.kind === 'int' ? javaInt(n | 0) : javaDouble(n));
+  const optional = (v: JavaValue | undefined) => makeOptional(p.kind === 'int' ? 'OptionalInt' : p.kind === 'long' ? 'OptionalLong' : p.kind === 'double' ? 'OptionalDouble' : 'Optional', v, ctx);
   switch (method) {
     case 'forEach': case 'forEachOrdered': {
       const it = run();
@@ -382,23 +410,36 @@ export function streamMethod(ref: JavaValue, method: string, args: JavaValue[], 
     case 'sum':
       // A double stream's sum is compensated (#75).
       if (p.kind === 'double') return javaDouble(compensatedSum(all().map(v => javaValueToNumber(v))));
-      return number(all().reduce((s, v) => (s + javaValueToNumber(v)) | 0, 0));
+      if (p.kind === 'long') return javaLong(all().reduce((s, v) => BigInt.asIntN(64, s + longOf(v)), 0n));
+      return javaInt(all().reduce((s, v) => (s + javaValueToNumber(v)) | 0, 0));
     case 'average': {
       const items = all();
-      const values = items.map(v => javaValueToNumber(v));
-      const total = p.kind === 'double' ? compensatedSum(values) : values.reduce((s, v) => s + v, 0);
+      const total = p.kind === 'double' ? compensatedSum(items.map(v => javaValueToNumber(v)))
+        : Number(items.reduce((s, v) => BigInt.asIntN(64, s + longOf(v)), 0n));
       return makeOptional('OptionalDouble', items.length ? javaDouble(total / items.length) : undefined, ctx);
     }
     case 'min': case 'max': {
-      const items = all();
-      if (!items.length) return optional(undefined);
       const sign = method === 'min' ? 1 : -1;
-      const cmp = (a: JavaValue, b: JavaValue) => (p.kind === 'ref' ? compareWith(f, a, b, ctx) : javaValueToNumber(a) - javaValueToNumber(b));
-      return optional(items.reduce((best, v) => (sign * cmp(v, best) < 0 ? v : best)));
+      const cmp = (a: JavaValue, b: JavaValue) => (p.kind === 'ref' ? compareWith(f, a, b, ctx) : comparePrimitives(a, b));
+      // As reduce((a, b) -> cmp(a, b) <= 0 ? a : b) asks: the best so far first.
+      let best: JavaValue | undefined;
+      const it = run();
+      for (let r = it.next(); !r.done; r = it.next()) if (best === undefined || sign * cmp(best, r.value) > 0) best = r.value;
+      if (best?.kind === 'null') throw new StdlibError('NullPointerException');
+      return optional(best);
+    }
+    case 'summaryStatistics': {
+      const stats = newBuiltin(`${p.kind === 'int' ? 'Int' : p.kind === 'long' ? 'Long' : 'Double'}SummaryStatistics`, [], ctx)!;
+      for (const v of all()) callInstanceMethod(stats, 'accept', [v], ctx);
+      return stats;
+    }
+    case 'iterator': {
+      const it = run();
+      return libraryIterator(it, ctx);
     }
     case 'reduce': {
       const op = args.length >= 2 ? args[1] : args[0];
-      const name = fnName('apply', 'applyAsInt', 'applyAsDouble');
+      const name = APPLY[p.kind];
       const it = run();
       // reduce(identity, accumulator, combiner) (#71): a sequential stream never combines.
       if (args.length >= 2) {
@@ -432,9 +473,20 @@ export function streamMethod(ref: JavaValue, method: string, args: JavaValue[], 
         arrayItems(array, ctx).splice(0, items.length, ...items);
         return array;
       }
-      return { kind: 'arrayRef', heapId: ctx.allocArray(p.kind === 'int' ? 'int' : p.kind === 'double' ? 'double' : 'Object', items) };
+      return { kind: 'arrayRef', heapId: ctx.allocArray(p.kind === 'ref' ? 'Object' : p.kind, items) };
     }
-    case 'collect': return collect(f, all(), ctx);
+    case 'collect': {
+      const it = run();
+      if (args.length === 3) {
+        // collect(supplier, accumulator, combiner) (#118): a sequential stream never combines.
+        const container = applyFunction(args[0], 'get', [], ctx);
+        for (let r = it.next(); !r.done; r = it.next()) applyFunction(args[1], 'accept', [container, r.value], ctx);
+        return container;
+      }
+      const into = accumulator(f, ctx);
+      for (let r = it.next(); !r.done; r = it.next()) into.accept(r.value);
+      return into.finish();
+    }
   }
   return undefined;
 }
@@ -451,113 +503,194 @@ function* drain(stream: JavaValue, ctx: StdlibContext): Generator<JavaValue> {
   for (let r = it.next(); !r.done; r = it.next()) yield r.value;
 }
 
-/** Apply a collector to the elements: a list, a set, a joined string, a count, a sum or average, groups, or a map. */
-function collect(collectorRef: JavaValue, items: JavaValue[], ctx: StdlibContext): JavaValue {
+/** Two numbers of a primitive stream, ordered as Integer.compare or Double.compare orders them. */
+function comparePrimitives(a: JavaValue, b: JavaValue): number {
+  const x = (a as JavaPrimitive).value as number | bigint, y = (b as JavaPrimitive).value as number | bigint;
+  if (x < y) return -1;
+  if (x > y) return 1;
+  if (typeof x === 'bigint' || typeof y === 'bigint') return 0;
+  // NaN is the greatest, and -0.0 less than 0.0.
+  const rank = (v: number) => (Number.isNaN(v) ? 1 : Object.is(v, -0) ? -1 : 0);
+  return rank(x) - rank(y);
+}
+
+/** A collector taking a stream's elements one by one, as they come (#118: they were all taken first). */
+interface Accumulator { accept(v: JavaValue): void; finish(): JavaValue }
+
+/** Apply a collector to elements all at hand. */
+export function collect(collectorRef: JavaValue, items: readonly JavaValue[], ctx: StdlibContext): JavaValue {
+  const into = accumulator(collectorRef, ctx);
+  for (const v of items) into.accept(v);
+  return into.finish();
+}
+
+const boxed = (v: JavaPrimitive): JavaValue => ({ ...v, boxed: true });
+
+/** What a collector does with the elements: a list, a set, a joined string, a count, a sum or average, groups, or a map. */
+function accumulator(collectorRef: JavaValue, ctx: StdlibContext): Accumulator {
   if (collectorRef.kind !== 'objectRef') throw new StdlibError('NullPointerException');
   const fields = (ctx.heap.get(collectorRef.heapId) as JavaObject).fields;
   const kind = javaValueToString(fields.get('kind') ?? javaNull(), ctx.heap);
-  const add = (target: JavaValue, v: JavaValue) => callInstanceMethod(target, 'add', [v], ctx);
+  const add = (target: JavaValue, v: JavaValue) => void callInstanceMethod(target, 'add', [v], ctx);
+  const apply = (name: string, args: JavaValue[], method = 'apply') => applyFunction(fields.get(name), method, args, ctx);
+  const downstream = () => (fields.has('downstream') ? accumulator(fields.get('downstream')!, ctx) : listOf());
+  const listOf = (): Accumulator => {
+    const items: JavaValue[] = [];
+    return { accept: v => void items.push(v), finish: () => allocCollection('ArrayList', items, 'Object', ctx) };
+  };
   switch (kind) {
-    case 'toList': return allocCollection('ArrayList', [...items], 'Object', ctx);
+    case 'toList': return listOf();
     case 'toSet': {
       const set = newBuiltin('HashSet', [], ctx)!;
-      for (const v of items) add(set, v);
-      return set;
+      return { accept: v => add(set, v), finish: () => set };
     }
     case 'joining': {
       const text = (n: string) => (fields.has(n) ? javaValueToString(fields.get(n)!, ctx.heap) : '');
-      return javaString(text('prefix') + items.map(v => javaValueToString(v, ctx.heap)).join(text('delimiter')) + text('suffix'));
+      const parts: string[] = [];
+      return { accept: v => void parts.push(ctx.stringify?.(v) ?? javaValueToString(v, ctx.heap)), finish: () => javaString(text('prefix') + parts.join(text('delimiter')) + text('suffix')) };
     }
-    case 'counting': return { ...javaLong(BigInt(items.length)), boxed: true };
-    case 'summingInt': return { ...javaInt(items.reduce((s, v) => (s + javaValueToNumber(applyFunction(fields.get('mapper'), 'applyAsInt', [v], ctx))) | 0, 0)), boxed: true };
-    case 'averagingInt': {
-      const sum = items.reduce((s, v) => s + javaValueToNumber(applyFunction(fields.get('mapper'), 'applyAsInt', [v], ctx)), 0);
-      return { ...javaDouble(items.length ? sum / items.length : 0), boxed: true };
+    case 'counting': {
+      let n = 0n;
+      return { accept: () => void n++, finish: () => boxed(javaLong(n)) };
     }
-    case 'summingLong': case 'averagingLong': {
-      const sum = items.reduce((s, v) => BigInt.asIntN(64, s + longOf(applyFunction(fields.get('mapper'), 'applyAsLong', [v], ctx))), 0n);
-      if (kind === 'summingLong') return { ...javaLong(sum), boxed: true };
-      return { ...javaDouble(items.length ? Number(sum) / items.length : 0), boxed: true };
+    case 'summingInt': {
+      let sum = 0;
+      return { accept: v => { sum = (sum + javaValueToNumber(apply('mapper', [v], 'applyAsInt'))) | 0; }, finish: () => boxed(javaInt(sum)) };
+    }
+    case 'averagingInt': case 'summingLong': case 'averagingLong': {
+      let sum = 0n, n = 0;
+      const method = kind === 'averagingInt' ? 'applyAsInt' : 'applyAsLong';
+      return {
+        accept: v => { sum = BigInt.asIntN(64, sum + longOf(apply('mapper', [v], method))); n++; },
+        finish: () => boxed(kind === 'summingLong' ? javaLong(sum) : javaDouble(n ? Number(sum) / n : 0)),
+      };
     }
     case 'summingDouble': case 'averagingDouble': {
       // Compensated, as the JDK adds them (#75).
-      const sum = compensatedSum(items.map(v => javaValueToNumber(applyFunction(fields.get('mapper'), 'applyAsDouble', [v], ctx))));
-      return { ...javaDouble(kind === 'summingDouble' ? sum : items.length ? sum / items.length : 0), boxed: true };
+      const values: number[] = [];
+      return {
+        accept: v => void values.push(javaValueToNumber(apply('mapper', [v], 'applyAsDouble'))),
+        finish: () => { const sum = compensatedSum(values); return boxed(javaDouble(kind === 'summingDouble' ? sum : values.length ? sum / values.length : 0)); },
+      };
+    }
+    case 'summarizingInt': case 'summarizingLong': case 'summarizingDouble': {
+      const type = kind.slice('summarizing'.length);
+      const stats = newBuiltin(`${type}SummaryStatistics`, [], ctx)!;
+      return { accept: v => void callInstanceMethod(stats, 'accept', [apply('mapper', [v], `applyAs${type}`)], ctx), finish: () => stats };
     }
     case 'partitioningBy': {
       // A map of false and true, in that order, that refuses changes (Collectors.Partition).
-      const parts: [JavaValue[], JavaValue[]] = [[], []];
-      for (const v of items) parts[javaValueToBoolean(applyFunction(fields.get('predicate'), 'test', [v], ctx)) ? 1 : 0].push(v);
-      const downstream = fields.get('downstream');
-      const value = (group: JavaValue[]) => (downstream ? collect(downstream, group, ctx) : allocCollection('ArrayList', group, 'Object', ctx));
-      return immutableMap([{ ...javaBool(false), boxed: true }, { ...javaBool(true), boxed: true }], [value(parts[0]), value(parts[1])], false, ctx);
+      const parts = [downstream(), downstream()];
+      return {
+        accept: v => parts[javaValueToBoolean(apply('predicate', [v], 'test')) ? 1 : 0].accept(v),
+        finish: () => immutableMap([boxed(javaBool(false)), boxed(javaBool(true))], parts.map(p => p.finish()), false, ctx),
+      };
     }
     case 'toUnmodifiableList': case 'toUnmodifiableSet': {
-      if (items.some(v => v.kind === 'null')) throw new StdlibError('NullPointerException');
-      return kind === 'toUnmodifiableList' ? immutableList([...items], ctx) : immutableSet([...items], false, ctx);
+      const items: JavaValue[] = [];
+      return {
+        accept: v => void items.push(v),
+        finish: () => {
+          if (items.some(v => v.kind === 'null')) throw new StdlibError('NullPointerException');
+          return kind === 'toUnmodifiableList' ? immutableList(items, ctx) : immutableSet(items, false, ctx);
+        },
+      };
     }
-    case 'toUnmodifiableMap': {
-      // As toMap collects them, then an immutable copy that refuses null keys.
-      const asToMap = new Map(fields);
-      asToMap.set('kind', javaString('toMap'));
-      const map = collect({ kind: 'objectRef', heapId: ctx.allocObject('Collector', asToMap), className: 'Collector' }, items, ctx);
-      const contents = mapContents(ctx.heap.get((map as { heapId: string }).heapId) as JavaObject, ctx.heap)!;
-      if (contents.keys.some(k => k.kind === 'null')) throw new StdlibError('NullPointerException');
-      return immutableMap([...contents.keys], [...contents.values], false, ctx);
+    case 'mapping': {
+      const into = downstream();
+      return { accept: v => into.accept(apply('mapper', [v])), finish: () => into.finish() };
     }
-    case 'mapping':
-      return collect(fields.get('downstream')!, items.map(v => applyFunction(fields.get('mapper'), 'apply', [v], ctx)), ctx);
-    case 'filtering':
-      return collect(fields.get('downstream')!, items.filter(v => javaValueToBoolean(applyFunction(fields.get('predicate'), 'test', [v], ctx))), ctx);
+    case 'filtering': {
+      const into = downstream();
+      return { accept: v => { if (javaValueToBoolean(apply('predicate', [v], 'test'))) into.accept(v); }, finish: () => into.finish() };
+    }
+    case 'flatMapping': {
+      const into = downstream();
+      return {
+        accept: v => {
+          const inner = apply('mapper', [v]);
+          if (inner.kind !== 'null') for (const e of drain(inner, ctx)) into.accept(e);
+        },
+        finish: () => into.finish(),
+      };
+    }
     case 'minBy': case 'maxBy': {
       // BinaryOperator.minBy/maxBy: of equal ones, the first.
       const sign = kind === 'minBy' ? 1 : -1;
-      const best = items.reduce<JavaValue | undefined>((b, v) => (b === undefined || sign * compareWith(fields.get('comparator'), v, b, ctx) < 0 ? v : b), undefined);
-      if (best?.kind === 'null') throw new StdlibError('NullPointerException');
-      return makeOptional('Optional', best, ctx);
+      let best: JavaValue | undefined;
+      return {
+        accept: v => { if (best === undefined || sign * compareWith(fields.get('comparator'), best, v, ctx) > 0) best = v; },
+        finish: () => makeOptional('Optional', best?.kind === 'null' ? undefined : best, ctx),
+      };
     }
-    case 'collectingAndThen':
-      return applyFunction(fields.get('finisher'), 'apply', [collect(fields.get('downstream')!, items, ctx)], ctx);
+    case 'reducing': {
+      let value = fields.get('identity');
+      const has = value !== undefined;
+      return {
+        accept: v => {
+          const next = fields.has('mapper') ? apply('mapper', [v]) : v;
+          value = value === undefined ? next : apply('operator', [value, next]);
+        },
+        finish: () => (has ? value! : makeOptional('Optional', value, ctx)),
+      };
+    }
+    case 'teeing': {
+      const both = [accumulator(fields.get('first')!, ctx), accumulator(fields.get('second')!, ctx)];
+      return { accept: v => both.forEach(b => b.accept(v)), finish: () => apply('merger', both.map(b => b.finish())) };
+    }
+    case 'collectingAndThen': {
+      const into = downstream();
+      return { accept: v => into.accept(v), finish: () => apply('finisher', [into.finish()]) };
+    }
     case 'toCollection': {
-      const target = applyFunction(fields.get('collectionFactory'), 'get', [], ctx);
-      for (const v of items) add(target, v);
-      return target;
+      const target = apply('collectionFactory', [], 'get');
+      return { accept: v => add(target, v), finish: () => target };
     }
     case 'groupingBy': {
-      const map = fields.has('mapFactory') ? applyFunction(fields.get('mapFactory'), 'get', [], ctx) : newBuiltin('HashMap', [], ctx)!;
+      const map = fields.has('mapFactory') ? apply('mapFactory', [], 'get') : newBuiltin('HashMap', [], ctx)!;
       // Each element's key looked for, and put, by computeIfAbsent, as groupingBy's accumulator does (#68, #134); a key's value is its group's number until all are in.
-      const groups: JavaValue[][] = [];
-      for (const v of items) {
-        const key = applyFunction(fields.get('classifier'), 'apply', [v], ctx);
-        if (key.kind === 'null') throw new StdlibError('NullPointerException: element cannot be mapped to a null key');
-        const group = valueOrPut(map, key, () => javaInt(groups.push([]) - 1), ctx);
-        groups[javaValueToNumber(group)].push(v);
-      }
-      const downstream = fields.get('downstream');
-      const results = groups.map(group => (downstream ? collect(downstream, group, ctx) : allocCollection('ArrayList', group, 'Object', ctx)));
-      replaceValues(map, group => results[javaValueToNumber(group)], ctx);
-      return map;
+      const groups: Accumulator[] = [];
+      return {
+        accept: v => {
+          const key = apply('classifier', [v]);
+          if (key.kind === 'null') throw new StdlibError('NullPointerException: element cannot be mapped to a null key');
+          const group = valueOrPut(map, key, () => javaInt(groups.push(downstream()) - 1), ctx);
+          groups[javaValueToNumber(group)].accept(v);
+        },
+        finish: () => {
+          const results = groups.map(group => group.finish());
+          replaceValues(map, group => results[javaValueToNumber(group)], ctx);
+          return map;
+        },
+      };
     }
-    case 'toMap': {
-      const map = fields.has('mapFactory') ? applyFunction(fields.get('mapFactory'), 'get', [], ctx) : newBuiltin('HashMap', [], ctx)!;
-      for (const v of items) {
-        const key = applyFunction(fields.get('keyMapper'), 'apply', [v], ctx);
-        const value = applyFunction(fields.get('valueMapper'), 'apply', [v], ctx);
-        if (value.kind === 'null') throw new StdlibError('NullPointerException');
-        // With a merge function, Map.merge puts each element (#71: a duplicate key merged, not an error).
-        if (fields.has('mergeFunction')) {
-          callInstanceMethod(map, 'merge', [key, value, fields.get('mergeFunction')!], ctx);
-          continue;
-        }
-        const contents = mapContents(ctx.heap.get((map as { heapId: string }).heapId) as JavaObject, ctx.heap)!;
-        const i = contents.keys.findIndex(k => valuesEqual(k, key, ctx));
-        if (i >= 0) {
-          const show = (x: JavaValue) => javaValueToString(x, ctx.heap);
-          throw new StdlibError(`IllegalStateException: Duplicate key ${show(key)} (attempted merging values ${show(contents.values[i])} and ${show(value)})`);
-        }
-        callInstanceMethod(map, 'put', [key, value], ctx);
-      }
-      return map;
+    case 'toMap': case 'toUnmodifiableMap': {
+      const map = fields.has('mapFactory') ? apply('mapFactory', [], 'get') : newBuiltin('HashMap', [], ctx)!;
+      const contents = () => mapContents(ctx.heap.get((map as { heapId: string }).heapId) as JavaObject, ctx.heap)!;
+      return {
+        accept: v => {
+          const key = apply('keyMapper', [v]), value = apply('valueMapper', [v]);
+          if (value.kind === 'null') throw new StdlibError('NullPointerException');
+          // With a merge function, Map.merge puts each element (#71: a duplicate key merged, not an error).
+          if (fields.has('mergeFunction')) {
+            callInstanceMethod(map, 'merge', [key, value, fields.get('mergeFunction')!], ctx);
+            return;
+          }
+          const i = contents().keys.findIndex(k => valuesEqual(k, key, ctx));
+          if (i >= 0) {
+            const show = (x: JavaValue) => ctx.stringify?.(x) ?? javaValueToString(x, ctx.heap);
+            throw new StdlibError(`IllegalStateException: Duplicate key ${show(key)} (attempted merging values ${show(contents().values[i])} and ${show(value)})`);
+          }
+          callInstanceMethod(map, 'put', [key, value], ctx);
+        },
+        finish: () => {
+          if (kind === 'toMap') return map;
+          // As toMap collects them, then an immutable copy that refuses null keys.
+          const { keys, values } = contents();
+          if (keys.some(k => k.kind === 'null')) throw new StdlibError('NullPointerException');
+          return immutableMap([...keys], [...values], false, ctx);
+        },
+      };
     }
   }
   throw new StdlibError(`The collector ${kind} isn't supported in JavaTutor yet`);

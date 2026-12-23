@@ -23,7 +23,7 @@ import { hexString } from './numbers';
 /** What follows a %: an argument index, flags (`<` is the previous argument again), width, precision, a t of the dates' conversions, and the conversion. */
 const SPEC = /%(\d+\$)?([-#+ 0,(<]*)(\d+)?(\.\d+)?([tT])?([a-zA-Z%])/y;
 
-const BOXES: Record<string, string> = {
+export const BOXES: Record<string, string> = {
   int: 'Integer', long: 'Long', short: 'Short', byte: 'Byte', char: 'Character',
   float: 'Float', double: 'Double', boolean: 'Boolean',
 };

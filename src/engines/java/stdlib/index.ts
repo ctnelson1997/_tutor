@@ -20,6 +20,8 @@ export {
 export { LIST_LIKE, SET_LIKE, MAP_LIKE, VIEW_CLASSES, charArrayText, valuesEqual, libraryEquals, elementsOf } from './util';
 export { hashCodeOf, libraryHashCode, identityHashCode, formatHooks } from './hashing';
 export { selfCalling, FILLED_BY } from './selfCalls';
+export { definedClass, enumValues } from './registry';
+import './values';
 export {
   isExceptionClass,
   newException,
@@ -31,4 +33,5 @@ export {
   throwableFromArgs,
 } from './exceptions';
 export { stringMethod, stringBuilderMethod, newStringBuilder, boxedMethod, newString, stringHashCode, boxedHashCode } from './strings';
+export { isLibraryInstance, runtimeClass } from './runtimeClass';
 export { isLibrarySubtype, isStringType, isBoxedInstanceOf, isKnownLibraryType } from './hierarchy';

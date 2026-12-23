@@ -286,7 +286,7 @@ describe('library gaps say what JavaTutor lacks, never a javac error on valid co
   });
 
   it("names a JDK overload the stubs lack as unsupported, and keeps javac's errors for calls no JDK overload takes", () => {
-    expect(run('System.out.println(new Random(1).nextLong(5L));').error).toBe("Line 5: Random.nextLong(long) isn't supported in JavaTutor yet");
+    expect(run('System.out.println(new Random(1).nextGaussian(0, 2));').error).toBe("Line 5: Random.nextGaussian(double, double) isn't supported in JavaTutor yet");
     expect(run('System.out.println(Math.sqrt("x"));').failure?.kind).toBe('compile');
     expect(run('String[] p = "a,b".split(1);').failure?.kind).toBe('compile');
     // Collections.sort(List<S>) is the stubs' own overload: its bound is javac's error (#62), not a gap.
@@ -297,6 +297,16 @@ describe('library gaps say what JavaTutor lacks, never a javac error on valid co
     expect(run('System.out.println(java.math.BigInteger.ONE);').error).toBe("Line 5: The BigInteger class isn't supported in JavaTutor yet");
     expect(run('System.out.println(BigInteger.ONE);', 'import java.math.BigInteger;').error).toBe("Line 5: The BigInteger class isn't supported in JavaTutor yet");
     expect(run('DecimalFormat df = new DecimalFormat("#.00");', 'import java.text.DecimalFormat;').error).toContain("DecimalFormat class isn't supported in JavaTutor yet");
+  });
+
+  it("doesn't guess whether an object is of a class JavaTutor lacks (#118)", () => {
+    expect(run('Object o = "x"; System.out.println(o instanceof java.awt.Color);').error).toBe("Line 5: The Color class isn't supported in JavaTutor yet");
+    expect(run('Object o = "x"; java.awt.Color c = (java.awt.Color) o;').error).toBe("Line 5: The Color class isn't supported in JavaTutor yet");
+    expect(run('Object o = "x"; System.out.println(switch (o) { case java.awt.Color c -> 1; default -> 2; });').error).toBe("Line 5: The Color class isn't supported in JavaTutor yet");
+    // AbstractList isn't there to extend, but which of the library's objects are one is known.
+    const known = run('Object o = new ArrayList<Integer>(); System.out.println((o instanceof AbstractList) + " " + (List.of(1) instanceof AbstractList) + " " + ((Object) "x" instanceof AbstractList));');
+    expect(known.error).toBeUndefined();
+    expect(known.snapshots.at(-1)!.stdout).toEqual(['true false false']);
   });
 
   it('runs the overloads courses use: Character by code point, nextInt(origin, bound), toArray(String[]::new), orElseThrow(supplier), StringTokenizer', () => {

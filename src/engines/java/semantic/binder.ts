@@ -647,7 +647,7 @@ class Declarer {
         const resolved = this.resolveClassType(t, ctx, extraVars);
         if (resolved) return resolved;
         // A class the JDK has and JavaTutor lacks (Thread, LocalDate, …): what uses it is reported when it runs.
-        if (isLibraryGap(t.parts.map(p => p.name), ctx.imports)) return DYNAMIC;
+        if (isLibraryGap(t.parts.map(p => p.name), ctx.imports)) return { tag: 'dynamic', gap: t.parts[t.parts.length - 1].name };
         this.noSuchClass(t, ctx);
         return { tag: 'error', name: t.parts.map(p => p.name).join('.') };
       }
@@ -2271,7 +2271,7 @@ class Binder {
       const type = inferred ? readType(from, this.objectType) : this.resolveType(p.type);
       if (!inferred && isPrimitive(type) && isTopLevel) this.error(`unexpected type\n  required: class or array\n  found:    ${typeText(type)}`, at);
       else if (!inferred) this.checkPattern(from, type, at);
-      return { kind: 'type', type, binding: this.declareLocal(p.name, type, 'pattern', p.modifiers.includes('final'), p.range), total: isSubtype(erasure(from), erasure(type), this.b) };
+      return { kind: 'type', type, binding: this.declareLocal(p.name, type, 'pattern', p.modifiers.includes('final'), p.range), total: !(type.tag === 'dynamic' && type.gap) && isSubtype(erasure(from), erasure(type), this.b) };
     }
     let type = this.resolveType(p.type);
     if (type.tag === 'class' && type.symbol.kind !== 'record') {

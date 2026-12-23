@@ -82,12 +82,17 @@ import {
   throwableState,
   throwableFromArgs,
   qualifiedExceptionName,
+  isKnownLibraryType,
+  isLibraryInstance,
   isLibrarySubtype,
+  runtimeClass,
   isStringType,
   isBoxedInstanceOf,
   identityHashCode,
   hashCodeOf,
   formatHooks,
+  definedClass,
+  enumValues,
   libraryHashCode,
   valuesEqual,
   libraryEquals,
@@ -281,7 +286,7 @@ interface FailureSite {
 /** The methods of the functional interfaces, with their arities: what a class implementing one provides (#16). */
 const FUNCTION_METHODS: [string, number[]][] = [
   ['compare', [2]], ['apply', [1, 2]], ['accept', [1, 2]], ['test', [1, 2]], ['applyAsInt', [1, 2]], ['applyAsDouble', [1, 2]],
-  ['applyAsLong', [1]], ['get', [0]], ['getAsInt', [0]], ['run', [0]],
+  ['applyAsLong', [1, 2]], ['get', [0]], ['getAsInt', [0]], ['getAsLong', [0]], ['getAsDouble', [0]], ['run', [0]],
 ];
 
 /**
@@ -341,7 +346,7 @@ const QUERIED = new Set([
   'ArrayList', 'LinkedList', 'Vector', 'Stack', 'ArrayDeque', 'PriorityQueue', 'HashSet', 'LinkedHashSet', 'TreeSet',
   'HashMap', 'LinkedHashMap', 'TreeMap', 'StringBuilder', 'StringBuffer',
 ]);
-const IMMUTABLE_LIBRARY = new Set(['Optional', 'OptionalInt', 'OptionalDouble', 'Class', 'StackTraceElement']);
+const IMMUTABLE_LIBRARY = new Set(['Optional', 'OptionalInt', 'OptionalLong', 'OptionalDouble', 'Class', 'StackTraceElement']);
 const STATIC_QUERIES = new Set([
   'Arrays.toString', 'Arrays.deepToString', 'Arrays.equals', 'Arrays.deepEquals', 'Arrays.hashCode', 'Arrays.deepHashCode',
   'Arrays.binarySearch', 'Arrays.stream', 'Arrays.copyOf', 'Arrays.copyOfRange', 'Arrays.asList',
@@ -468,6 +473,7 @@ export class Evaluator {
       className: value => this.runtimeClassName(value),
       functionShape: value => this.functionShape(value),
       storeCheck: (value, elementType) => this.unstorable(value, elementType),
+      enumConstants: value => this.constantsOf(value),
     };
   }
 
@@ -1080,6 +1086,18 @@ export class Evaluator {
     const rt = this.classes.get(cls)!;
     return [...rt.statics.values()].filter(s => s.field.enumOrdinal !== undefined)
       .sort((a, b) => a.field.enumOrdinal! - b.field.enumOrdinal!).map(s => s.value);
+  }
+
+  /** The constants of the enum a Class object (`Day.class`) or one of its constants is of (#118), its class initialized first. */
+  private constantsOf(value: JavaValue): JavaValue[] | undefined {
+    const obj = value.kind === 'objectRef' ? this.heap.get(value.heapId) as JavaObject | undefined : undefined;
+    if (!obj) return undefined;
+    const simple = obj.enumConstant?.enumName ?? (value as JavaObjectRef).className;
+    const name = obj.enumConstant ? simple : simple === 'Class' ? javaValueToString(obj.fields.get('name') ?? javaNull(), this.heap) : '';
+    const cls = [...this.classes.keys()].find(c => c.kind === 'enum' && (obj.enumConstant ? c.name === name : c.binaryName === name));
+    if (!cls) return enumValues(name.slice(name.lastIndexOf('.') + 1), this.ctx);
+    this.drive(this.initClass(cls));
+    return this.enumConstants(cls);
   }
 
   private newThrowable(className: string, message: string | null, cause?: JavaValue): JavaValue {
@@ -2401,12 +2419,12 @@ export class Evaluator {
     }
     if (v.kind === 'null') return v;
     if (t.tag === 'class' && v.kind === 'primitive' && !v.boxed) v = this.box(v);
-    if (t.tag === 'typevar' || t.tag === 'dynamic' || t.tag === 'error') return v;
+    if (t.tag === 'typevar' || (t.tag === 'dynamic' && !t.gap) || t.tag === 'error') return v;
     if (!this.instanceOf(v, t)) {
       // HotSpot names each class's module and loader (#75): java.base's for the library's, 'app' for the program's.
       const target = erasure(t);
       const targetIsProgram = target.tag === 'class' ? !target.symbol.isLibrary : target.tag === 'array' && this.isProgramClassName(runtimeTypeName(target));
-      throw new JavaRuntimeError('ClassCastException', classCastMessage(this.runtimeClassName(v), this.isProgramValue(v), this.typeText(t), targetIsProgram), this.line(e));
+      throw new JavaRuntimeError('ClassCastException', classCastMessage(this.runtimeClassName(v), this.isProgramValue(v), t.tag === 'dynamic' ? qualifiedLibraryName(t.gap!) : this.typeText(t), targetIsProgram), this.line(e));
     }
     return v;
   }
@@ -2434,6 +2452,11 @@ export class Evaluator {
     return runtimeTypeName(e);
   }
 
+  private libraryRuntimeClass(value: JavaObjectRef): string | undefined {
+    const obj = this.heap.get(value.heapId);
+    return isBuiltinObject(obj) ? runtimeClass(value.className, obj as JavaObject, this.heap)?.name : undefined;
+  }
+
   private runtimeClassName(value: JavaValue): string {
     switch (value.kind) {
       case 'string': return 'java.lang.String';
@@ -2442,7 +2465,7 @@ export class Evaluator {
         const arr = this.heap.get(value.heapId);
         return arr && isJavaArray(arr) ? arrayClassName(arr.elementType, n => this.javaClassName(n)) : '[Ljava.lang.Object;';
       }
-      case 'objectRef': return this.javaClassName(value.className);
+      case 'objectRef': return this.libraryRuntimeClass(value) ?? this.javaClassName(value.className);
       case 'null': return 'null';
     }
   }
@@ -2460,7 +2483,9 @@ export class Evaluator {
   private instanceOf(value: JavaValue, type: JType): boolean {
     if (value.kind === 'null') return false;
     const t = erasure(type);
-    if (t.tag === 'dynamic' || t.tag === 'error') return true;
+    // A class JavaTutor lacks: what its own objects are is known for some (AbstractList); no guess for the rest (#118).
+    if (t.tag === 'dynamic' && t.gap && !isKnownLibraryType(t.gap)) throw new UnsupportedFeatureError(`The ${t.gap} class`, this.top().line, true);
+    if ((t.tag === 'dynamic' && !t.gap) || t.tag === 'error') return true;
     const run = this.lambdaOf(value);
     if (run) return t.tag === 'class' && (t.symbol.name === 'Object' || (run.node.type.tag === 'class' && symbolExtends(run.node.type.symbol, t.symbol)));
     if (t.tag === 'array') {
@@ -2468,14 +2493,16 @@ export class Evaluator {
       const arr = this.heap.get(value.heapId);
       return !!arr && isJavaArray(arr) && this.arrayElementAssignable(arr.elementType, runtimeTypeName(t.component));
     }
-    if (t.tag !== 'class') return false;
-    const name = t.symbol.name;
+    if (t.tag !== 'class' && t.tag !== 'dynamic') return false;
+    const name = t.tag === 'class' ? t.symbol.name : t.gap!;
     switch (value.kind) {
       case 'string': return isStringType(name);
       case 'primitive': return isBoxedInstanceOf(value.javaType, name);
       case 'arrayRef': return ['Object', 'Cloneable', 'Serializable'].includes(name);
-      case 'objectRef':
-        return isBuiltinObject(this.heap.get(value.heapId)) ? isLibrarySubtype(value.className, name) : this.isSubclass(value.className, name);
+      case 'objectRef': {
+        const obj = this.heap.get(value.heapId);
+        return isBuiltinObject(obj) ? isLibraryInstance(value.className, obj as JavaObject, name, this.heap) : this.isSubclass(value.className, name);
+      }
     }
   }
 
@@ -2928,7 +2955,8 @@ export class Evaluator {
    * `getClass() == o.getClass()` compares classes), showing its name.
    */
   private classObject(value: JavaValue): JavaValue {
-    return this.classObjectNamed(this.runtimeClassName(value), this.simpleClassName(value));
+    const library = value.kind === 'objectRef' ? this.libraryRuntimeClass(value) : undefined;
+    return this.classObjectNamed(this.runtimeClassName(value), library?.replace(/^.*[.$]/, '') ?? this.simpleClassName(value));
   }
 
   /** The Class object of a class by its getName() (`T.class` gives the same object as getClass()). */
@@ -3037,6 +3065,8 @@ export class Evaluator {
     if (!isLibraryObject(obj)) return false;
     const cls = libraryClass(obj);
     if (IMMUTABLE_LIBRARY.has(cls)) return false;
+    const defined = definedClass(cls);
+    if (defined) return !defined.immutable && !defined.queries?.has(name);
     if (!QUERIED.has(cls) || !QUERIES.has(name)) return true;
     return (name === 'get' || name === 'getOrDefault') && obj.state?.accessOrder === true;
   }
@@ -3372,6 +3402,8 @@ export class Evaluator {
         if (map) return '{' + map.keys.map((k, i) => element(k, '(this Map)') + '=' + element(map.values[i], '(this Map)')).join(', ') + '}';
         const elements = this.libraryOverride(value, 'iterator', 0) ? this.iterated(value) : collectionElements(obj, this.heap);
         if (elements) return '[' + elements.map(e => element(e, '(this Collection)')).join(', ') + ']';
+        const text = definedClass(value.className)?.text;
+        if (text) return text(obj, this.ctx);
         if (value.className === 'MapEntry') return this.stringify(obj.fields.get('key')!) + '=' + this.stringify(obj.fields.get('value')!);
         if (isOptionalClass(value.className)) return optionalText(obj, v => this.stringify(v));
         if (value.className === 'Class') return classText(javaValueToString(obj.fields.get('name') ?? javaNull(), this.heap));

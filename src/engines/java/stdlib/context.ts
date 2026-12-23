@@ -24,6 +24,10 @@ export interface StdlibContext {
   stdin: string;
   /** System.in as the Scanners on it read it (#65): made by the first, shared by every later one. */
   systemIn?: ScannerInput;
+  /** The library's static fields that are objects (BigInteger.TEN, a library enum's constants), each made once in a run (#118). */
+  constants?: Map<string, JavaValue>;
+  /** The constants of the enum a Class object is of, in order (for EnumSet.allOf(Day.class)); undefined if it isn't an enum's. */
+  enumConstants?(cls: JavaValue): JavaValue[] | undefined;
   /** Append text to the program's console output (used by printStackTrace). */
   writeStdout(text: string): void;
   /**
