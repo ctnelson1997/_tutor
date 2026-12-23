@@ -6,7 +6,7 @@
  */
 
 import type * as A from '../ast/ast';
-import type { JType, ArrayT } from './types';
+import type { JType, ArrayT, ClassT } from './types';
 import type { ClassSymbol, FieldSymbol, MethodSymbol, LocalSymbol, ConstValue } from './symbols';
 
 interface BNode {
@@ -259,6 +259,22 @@ export interface BInstanceOf extends BTyped {
   target: JType;
   /** The variable a pattern binds (`o instanceof String s`). */
   binding?: LocalSymbol;
+  /** A record pattern (`o instanceof Point(int x, int y)`), whose type is the target. */
+  pattern?: BRecordPattern;
+}
+
+/** What a value is matched against (JLS §14.30): a type, a record's components, or (`_`) anything. */
+export type BPattern =
+  | { kind: 'any' }
+  /** `total`: it takes every value of the component it is matched against, null too. */
+  | { kind: 'type'; type: JType; binding?: LocalSymbol; total: boolean }
+  | BRecordPattern;
+
+/** `Point(int x, var y)`: a record of the type whose components, read by their accessors, match in turn. */
+export interface BRecordPattern {
+  kind: 'record';
+  type: ClassT;
+  parts: { method: MethodSymbol; type: JType; pattern: BPattern }[];
 }
 
 export interface BSwitchExpr extends BTyped {
@@ -289,33 +305,45 @@ export interface BBlock extends BNode {
 export interface BLocalDecl extends BNode {
   kind: 'LocalDecl';
   declarators: { local: LocalSymbol; init?: BExpr; range: A.Range }[];
+  patterns?: LocalSymbol[];
 }
 
 export interface BExprStmt extends BNode {
   kind: 'ExprStmt';
   expr: BExpr;
+  patterns?: LocalSymbol[];
 }
 
-export interface BIf extends BNode {
+/**
+ * The variables the patterns of a statement's expression declare
+ * (`o instanceof String s`): in scope where the pattern has matched (JLS
+ * §6.3), and after the statement only those of `kept`.
+ */
+export interface BPatternScope {
+  patterns?: LocalSymbol[];
+  kept?: LocalSymbol[];
+}
+
+export interface BIf extends BNode, BPatternScope {
   kind: 'If';
   cond: BExpr;
   then: BStmt;
   else?: BStmt;
 }
 
-export interface BWhile extends BNode {
+export interface BWhile extends BNode, BPatternScope {
   kind: 'While';
   cond: BExpr;
   body: BStmt;
 }
 
-export interface BDoWhile extends BNode {
+export interface BDoWhile extends BNode, BPatternScope {
   kind: 'DoWhile';
   body: BStmt;
   cond: BExpr;
 }
 
-export interface BFor extends BNode {
+export interface BFor extends BNode, BPatternScope {
   kind: 'For';
   init: BStmt[];
   cond?: BExpr;
@@ -349,8 +377,9 @@ export type BCaseLabel =
   | { kind: 'default' }
   | { kind: 'null' }
   | { kind: 'constant'; value: ConstValue }
-  | { kind: 'enum'; name: string }
-  | { kind: 'pattern'; type: JType; binding?: LocalSymbol }
+  /** An enum's constant, by its name; `owner` is its enum where the selector's type isn't (a sealed interface, `case Suit.CLUBS`). */
+  | { kind: 'enum'; name: string; owner?: ClassSymbol }
+  | { kind: 'pattern'; pattern: BPattern }
   | { kind: 'unsupported'; construct: string };
 
 export interface BSwitchCase extends BNode {
@@ -368,6 +397,8 @@ export interface BSwitch extends BNode {
   selectorKind: 'number' | 'string' | 'enum' | 'pattern';
   arrow: boolean;
   cases: BSwitchCase[];
+  /** It must have a case for every value (JLS §14.11.2): a switch expression, or one with patterns, `case null` or a selector of another type. */
+  exhaustive: boolean;
 }
 
 export interface BSwitchStmt extends BNode {

@@ -19,7 +19,7 @@ function StepLabel() {
   const language = useStore((s) => s.language);
   return (
     <>
-      {label && <span className="step-label" title={stepLabelTitle(language)}>{label}</span>}
+      {label && <span className="step-label" title={stepLabelTitle(language, label)}>{label}</span>}
       {exception && <span className="step-label step-exception" title="This step raises an exception">raises {exception}</span>}
     </>
   );

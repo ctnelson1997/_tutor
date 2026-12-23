@@ -83,25 +83,25 @@ export function slotReference(slot: VariableSlot, name = '', line = 0): Referenc
 }
 
 /**
- * The field `name` of the object that `target` evaluated to. `targetText` is the
- * source text of the target expression. It names the null value in the
- * NullPointerException message, the way Java's helpful NPE messages do.
+ * The field `name` of the object that `target` evaluated to. `because` says what
+ * was null, for the NullPointerException message, the way Java's helpful NPE
+ * messages do: ` because "n.next" is null`.
  */
 export function fieldReference(
   heap: Map<string, JavaHeapEntry>,
   target: JavaValue,
   name: string,
   declaredType: JavaType,
-  targetText: string,
+  because: () => string,
   line: number,
 ): Reference {
   const fields = (access: 'read' | 'assign') => {
     if (target.kind === 'null') {
-      throw nullPointer(`Cannot ${access} field "${name}" because "${targetText}" is null`, line);
+      throw nullPointer(`Cannot ${access} field "${name}"${because()}`, line);
     }
     const obj = target.kind === 'objectRef' ? heap.get(target.heapId) : undefined;
     if (!obj || !isJavaObject(obj)) {
-      throw new InterpreterError(`Cannot ${access === 'read' ? 'read' : 'write'} field '${name}': '${targetText}' is not an object`, line);
+      throw new InterpreterError(`Cannot ${access === 'read' ? 'read' : 'write'} field '${name}' of something that isn't an object`, line);
     }
     if (!obj.fields.has(name)) throw new InterpreterError(`Field '${name}' does not exist on ${obj.className}`, line);
     return obj.fields;
@@ -126,16 +126,16 @@ export function arrayElementReference(
   heap: Map<string, JavaHeapEntry>,
   target: JavaValue,
   index: number,
-  targetText: string,
+  because: () => string,
   line: number,
   elementType?: string,
 ): Reference {
   const entry = target.kind === 'arrayRef' ? heap.get(target.heapId) : undefined;
   const elements = (access: 'load from' | 'store to') => {
     if (target.kind === 'null') {
-      throw nullPointer(`Cannot ${access} ${arrayKind(elementType)}array because "${targetText}" is null`, line);
+      throw nullPointer(`Cannot ${access} ${arrayKind(elementType)}array${because()}`, line);
     }
-    if (!entry || !isJavaArray(entry)) throw new InterpreterError(`'${targetText}' is not an array`, line);
+    if (!entry || !isJavaArray(entry)) throw new InterpreterError('Not an array', line);
     const length = entry.elements.length;
     if (!Number.isInteger(index) || index < 0 || index >= length) {
       throw new JavaRuntimeError('ArrayIndexOutOfBoundsException', `Index ${index} out of bounds for length ${length}`, line);
@@ -161,17 +161,3 @@ function arrayKind(elementType: string | undefined): string {
   return ['int', 'long', 'short', 'char', 'float', 'double'].includes(elementType) ? `${elementType} ` : 'object ';
 }
 
-/** `target.length` for an array value. */
-export function arrayLength(
-  heap: Map<string, JavaHeapEntry>,
-  target: JavaValue,
-  targetText: string,
-  line: number,
-): number {
-  if (target.kind === 'null') {
-    throw nullPointer(`Cannot read the array length because "${targetText}" is null`, line);
-  }
-  const entry = target.kind === 'arrayRef' ? heap.get(target.heapId) : undefined;
-  if (!entry || !isJavaArray(entry)) throw new InterpreterError(`'${targetText}' is not an array`, line);
-  return entry.elements.length;
-}

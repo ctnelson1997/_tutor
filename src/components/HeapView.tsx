@@ -108,6 +108,23 @@ function ObjectDisplay({ obj, changedKeys, step, empty = 'empty object' }: { obj
   );
 }
 
+/**
+ * A list's or set's elements as cells and, under them, the attributes of an
+ * object whose class extends one (`.name`, a Python list subclass's or a Java
+ * class's that extends ArrayList, #118): never cells, which would read as
+ * elements.
+ */
+function CellsDisplay({ obj, changedKeys, step, Cells }: { obj: HeapObject; changedKeys: Set<string>; step: number; Cells: typeof ArrayDisplay }) {
+  const attributes = obj.properties.filter(p => p.key.startsWith('.'));
+  if (attributes.length === 0) return <Cells obj={obj} changedKeys={changedKeys} step={step} />;
+  return (
+    <>
+      <Cells obj={{ ...obj, properties: obj.properties.filter(p => !p.key.startsWith('.')) }} changedKeys={changedKeys} step={step} />
+      <ObjectDisplay obj={{ ...obj, properties: attributes }} changedKeys={changedKeys} step={step} />
+    </>
+  );
+}
+
 function FunctionDisplay({ obj }: { obj: HeapObject }) {
   const name = obj.label || 'anonymous';
   // A Java lambda or method reference is labeled with its source, a JS
@@ -154,7 +171,7 @@ const defaultTypeConfig: Record<string, HeapTypeDisplay> = {
   error: { label: 'Error', variant: 'warning' },
 };
 
-function HeapCard({ obj, changedKeys, step, typeConfig }: { obj: HeapObject; changedKeys: Set<string>; step: number; typeConfig: Record<string, HeapTypeDisplay> }) {
+export function HeapCard({ obj, changedKeys, step, typeConfig }: { obj: HeapObject; changedKeys: Set<string>; step: number; typeConfig: Record<string, HeapTypeDisplay> }) {
   const config = typeConfig[obj.objectType] ?? { label: obj.objectType, variant: 'warning' };
 
   // A type drawn by its label alone (a Python value such as range(0, 10), #81) has no type name in its header.
@@ -178,9 +195,9 @@ function HeapCard({ obj, changedKeys, step, typeConfig }: { obj: HeapObject; cha
         {PRIMITIVE_HEAP_TYPES.has(obj.objectType) ? (
           <PrimitiveDisplay obj={obj} />
         ) : obj.objectType === 'array' || obj.objectType === 'list' || obj.objectType === 'tuple' || obj.objectType === 'deque' ? (
-          <ArrayDisplay obj={obj} changedKeys={changedKeys} step={step} />
+          <CellsDisplay obj={obj} changedKeys={changedKeys} step={step} Cells={ArrayDisplay} />
         ) : obj.objectType === 'set' ? (
-          <SetDisplay obj={obj} changedKeys={changedKeys} step={step} />
+          <CellsDisplay obj={obj} changedKeys={changedKeys} step={step} Cells={SetDisplay} />
         ) : obj.objectType === 'function' ? (
           <>
             <FunctionDisplay obj={obj} />

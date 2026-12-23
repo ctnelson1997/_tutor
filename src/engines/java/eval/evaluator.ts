@@ -25,8 +25,11 @@ import type { ConsoleLine, ExecutionSnapshot, StackFrame, Variable, RunError } f
 import { SnapshotSharer } from '../../../utils/snapshotSharing';
 import type * as B from '../semantic/bound';
 import type { ClassSymbol, MethodSymbol, FieldSymbol, LocalSymbol, ConstValue } from '../semantic/symbols';
-import { type JType, runtimeTypeName, unboxedType, UNBOX_OF, erasure, asSuper, classType, substitute, typeArgMap, extendsInterface } from '../semantic/types';
+import { type JType, runtimeTypeName, unboxedType, UNBOX_OF, erasure, asSuper, classType, substitute, typeArgMap, extendsInterface, erasedSimpleName } from '../semantic/types';
+import { nullArgument } from '../stdlib/nullArguments';
 import { library } from '../semantic/binder';
+import { milliseconds } from '../stdlib/concurrent';
+import { CONCURRENT, type JavaThread, MONITOR_METHODS, Threads, type Wait, isConcurrent } from './threads';
 import { InterpreterError, JavaRuntimeError, UnsupportedFeatureError, nullPointer } from '../errors';
 import { type Reference, type VariableSlot, assignmentConversion, slotReference, fieldReference, arrayElementReference } from '../references';
 import { binaryOperation, unaryOperation, castPrimitive, stepped, numericValue } from '../numeric';
@@ -40,6 +43,8 @@ import {
   isJavaArray,
   isJavaObject,
   isBuiltinObject,
+  isLibraryObject,
+  libraryClass,
   identityHash,
   arrayClassName,
   classCastMessage,
@@ -64,11 +69,9 @@ import {
   StdlibThrow,
   callStaticMethod,
   getStaticField,
-  formatPieces,
   newBuiltin,
   callInstanceMethod,
   forEachIterator,
-  charArrayText,
   stringMethod,
   stringBuilderMethod,
   newStringBuilder,
@@ -80,17 +83,36 @@ import {
   throwableState,
   throwableFromArgs,
   qualifiedExceptionName,
+  isKnownLibraryType,
+  isLibraryInstance,
   isLibrarySubtype,
+  runtimeClass,
   isStringType,
   isBoxedInstanceOf,
   identityHashCode,
   hashCodeOf,
-  formatHooks,
+  definedClass,
+  addStandardStreams,
+  SYSTEM_OUT_ID,
+  SYSTEM_ERR_ID,
+  SYSTEM_IN_ID,
+  systemInMethod,
+  printMethod,
+  bytesText,
+  writeText,
+  enumValues,
+  libraryHashCode,
   valuesEqual,
+  libraryEquals,
+  elementsOf,
+  selfCalling,
+  FILLED_BY,
+  LIST_LIKE,
+  SET_LIKE,
+  MAP_LIKE,
 } from '../stdlib';
 import { javaToRuntime, HeapDrawing } from './display';
 import { functionalMethod, isOptionalClass, optionalText } from '../stdlib/functional';
-import { PatternSyntaxError } from '../stdlib/regex';
 
 // ── Limits ──
 
@@ -215,9 +237,11 @@ interface Scope {
   label?: string;
 }
 
-type Gen<T> = Generator<Frame, T, JavaValue | undefined>;
+export type Gen<T> = Generator<Frame | Wait, T, JavaValue | undefined>;
+/** A generator that runs, and the frame it is of. */
+export interface Running { gen: Gen<unknown>; frame?: Frame }
 
-interface Frame {
+export interface Frame {
   /** As shown: the method's name (`Animal.describe` for one a subclass inherited), a constructor's class name, or `<clinit>`. */
   name: string;
   /** The method's own name, for stack traces. */
@@ -271,7 +295,7 @@ interface FailureSite {
 /** The methods of the functional interfaces, with their arities: what a class implementing one provides (#16). */
 const FUNCTION_METHODS: [string, number[]][] = [
   ['compare', [2]], ['apply', [1, 2]], ['accept', [1, 2]], ['test', [1, 2]], ['applyAsInt', [1, 2]], ['applyAsDouble', [1, 2]],
-  ['applyAsLong', [1]], ['get', [0]], ['getAsInt', [0]], ['run', [0]],
+  ['applyAsLong', [1, 2]], ['get', [0]], ['getAsInt', [0]], ['getAsLong', [0]], ['getAsDouble', [0]], ['run', [0]],
 ];
 
 /**
@@ -292,9 +316,6 @@ function causeConstructor(ctor: MethodSymbol | undefined): boolean | undefined {
   return ctor.params.length === 1 && t?.tag === 'class' && t.symbol.name === 'Throwable';
 }
 
-const SYSTEM_OUT_ID = '__system_out__';
-const SYSTEM_ERR_ID = '__system_err__';
-const SYSTEM_IN_ID = '__system_in__';
 
 /**
  * Library methods that call a program's toString(), hashCode() or equals() on
@@ -331,7 +352,7 @@ const QUERIED = new Set([
   'ArrayList', 'LinkedList', 'Vector', 'Stack', 'ArrayDeque', 'PriorityQueue', 'HashSet', 'LinkedHashSet', 'TreeSet',
   'HashMap', 'LinkedHashMap', 'TreeMap', 'StringBuilder', 'StringBuffer',
 ]);
-const IMMUTABLE_LIBRARY = new Set(['Optional', 'OptionalInt', 'OptionalDouble', 'Class', 'StackTraceElement']);
+const IMMUTABLE_LIBRARY = new Set(['Optional', 'OptionalInt', 'OptionalLong', 'OptionalDouble', 'Class', 'StackTraceElement']);
 const STATIC_QUERIES = new Set([
   'Arrays.toString', 'Arrays.deepToString', 'Arrays.equals', 'Arrays.deepEquals', 'Arrays.hashCode', 'Arrays.deepHashCode',
   'Arrays.binarySearch', 'Arrays.stream', 'Arrays.copyOf', 'Arrays.copyOfRange', 'Arrays.asList',
@@ -354,13 +375,12 @@ const BOXES: Record<JavaPrimitiveType, string> = {
 
 export class Evaluator {
   private readonly program: B.BProgram;
-  private readonly source: string;
   private readonly limits: RunLimits;
   private readonly stdin: string;
 
   readonly heap = new Map<string, JavaHeapEntry>();
   private nextHeapId = 1;
-  private frames: Frame[] = [];
+  private frames: Frame[];
   private snapshots: ExecutionSnapshot[] = [];
   private step = 0;
   private work = 0;
@@ -408,8 +428,8 @@ export class Evaluator {
   private stderrUsed = false;
   /** The stack trace each exception object was created with, by heap id (for printStackTrace). */
   private readonly exceptionTraces = new Map<string, string[]>();
-  /** The PatternSyntaxException behind an engine error made from it (#66), for its getDescription(), getIndex() and getPattern(). */
-  private readonly patternErrors = new WeakMap<object, PatternSyntaxError>();
+  /** What the exception's own methods return, for an engine error made from the stdlib's (#66: a PatternSyntaxException's getIndex()). */
+  private readonly errorDetails = new WeakMap<object, Record<string, JavaValue>>();
   private readonly failureSites = new WeakMap<object, FailureSite>();
   /** Boxes of small values, shared as Integer.valueOf shares them. */
   private readonly boxCache = new Map<string, JavaPrimitive>();
@@ -424,10 +444,12 @@ export class Evaluator {
   private readonly overrides = new Map<MethodSymbol, Map<ClassSymbol, MethodSymbol | undefined>>();
   private readonly constCache = new WeakMap<B.BConst, JavaValue>();
   private readonly ctx: StdlibContext;
+  /** The program's threads (#118), and the one whose frames are `frames`. */
+  private readonly threads: Threads;
+  private entered: JavaThread;
 
-  constructor(program: B.BProgram, source: string, stdin = '', limits: Partial<RunLimits> = {}) {
+  constructor(program: B.BProgram, stdin = '', limits: Partial<RunLimits> = {}) {
     this.program = program;
-    this.source = source;
     this.stdin = stdin;
     this.limits = { ...DEFAULT_LIMITS, ...limits };
     for (const bc of program.classes) {
@@ -451,14 +473,38 @@ export class Evaluator {
       allocObject: (className, fields) => this.allocObject(className, fields, true),
       random: () => Math.random(),
       stdin: this.stdin,
-      writeStdout: text => this.appendStdout(text),
+      writeStdout: text => this.print(text, 'stdout'),
+      print: (text, stream) => this.print(text, stream),
+      closeOutput: stream => this.outputs[stream].closed = true,
       invokeUserMethod: (ref, name, args) => this.invokeUser(ref, name, args),
       binaryName: className => this.binaryName(className),
       stringify: value => this.stringify(value),
       className: value => this.runtimeClassName(value),
       functionShape: value => this.functionShape(value),
       storeCheck: (value, elementType) => this.unstorable(value, elementType),
+      enumConstants: value => this.constantsOf(value),
     };
+    addStandardStreams(this.ctx);
+    this.threads = new Threads({
+      ctx: this.ctx,
+      advance: thread => this.advance(thread.stack),
+      enter: thread => {
+        this.entered.quietFrom = this.quietFrom;
+        this.entered = thread;
+        this.frames = thread.frames;
+        this.quietFrom = thread.quietFrom;
+      },
+      call: (target, name, args) => this.callAny(target, name, args),
+      methodOf: value => this.functionShape(value)?.name ?? (this.userMethod(value, 'call', 0) ? 'call' : 'run'),
+      exception: e => (this.exceptionClassOf(e) === undefined ? null : this.toExceptionValue(e)),
+      uncaught: (thread, e) => this.uncaughtIn(thread, e),
+      changed: () => { this.heapVersion++; },
+      raise: exception => { throw new JavaThrow(exception); },
+      stop: message => { throw new ExecutionLimit(message, this.top()?.line ?? this.snapshots.at(-1)?.line ?? 0); },
+      unsupported: what => { throw new UnsupportedFeatureError(what, this.top()?.line ?? 0); },
+    });
+    this.entered = this.threads.current;
+    this.frames = this.entered.frames;
   }
 
   // ── Running ──
@@ -470,7 +516,7 @@ export class Evaluator {
       if (!entry || !main) throw new InterpreterError('No main method found', 0);
       this.fileName = `${entry.name}.java`;
       this.initConstants();
-      this.drive(this.runProgram(entry, main));
+      this.threads.run(this.runProgram(entry, main));
       return { snapshots: this.snapshots };
     } catch (e) {
       return this.endedBy(e);
@@ -498,13 +544,21 @@ export class Evaluator {
    * callbacks run a nested drive, on the same frames.
    */
   private drive<T>(root: Gen<T>): T {
-    const stack: { gen: Gen<unknown>; frame?: Frame }[] = [{ gen: root as Gen<unknown> }];
+    const stack: Running[] = [{ gen: root as Gen<unknown> }];
+    const result: { value?: unknown } = {};
+    // A wait inside a library callback: the other threads run from here meanwhile.
+    for (let wait = this.advance(stack, result); wait; wait = this.advance(stack, result)) this.threads.block(wait);
+    return result.value as T;
+  }
+
+  /** Runs a stack of frames to its end, or to where its thread has to wait. */
+  private advance(stack: Running[], ended: { value?: unknown } = {}): Wait | undefined {
     let input: JavaValue | undefined;
     let error: unknown;
     let failed = false;
     for (;;) {
       const top = stack[stack.length - 1];
-      let result: IteratorResult<Frame, unknown>;
+      let result: IteratorResult<Frame | Wait, unknown>;
       try {
         result = failed ? top.gen.throw(error) : top.gen.next(input);
         failed = false;
@@ -521,10 +575,14 @@ export class Evaluator {
       if (result.done) {
         if (top.frame) this.popFrame();
         stack.pop();
-        if (stack.length === 0) return result.value as T;
+        if (stack.length === 0) {
+          ended.value = result.value;
+          return undefined;
+        }
         input = result.value as JavaValue | undefined;
         continue;
       }
+      if ('state' in result.value) return result.value;
       const callee = result.value;
       if (this.frames.length >= this.limits.maxDepth) {
         failed = true;
@@ -649,9 +707,10 @@ export class Evaluator {
     } else {
       for (const f of shown) this.pushFrame(callStack, f);
     }
-    const label = this.unshown.calls > 0
+    const deeper = this.unshown.calls > 0
       ? `${this.unshown.calls.toLocaleString('en-US')} deeper ${this.unshown.calls === 1 ? 'call' : 'calls'} ran without steps (${this.unshown.depth.toLocaleString('en-US')} frames deep)`
       : undefined;
+    const label = deeper ?? this.threads.label();
     this.unshown = { calls: 0, depth: 0 };
     this.ctx.drawing = true;
     const heap = this.drawing.reachable(callStack, this.heapVersion, this.written);
@@ -711,6 +770,21 @@ export class Evaluator {
   }
 
   // ── Output ──
+
+  /** System.out and System.err: closed or not, and what write(int) put there that nothing has flushed yet (#118). */
+  private readonly outputs = { stdout: { closed: false, held: '' }, stderr: { closed: false, held: '' } };
+  /** What System.setOut() and setErr() put in their places. */
+  private readonly streams = new Map<string, JavaValue>();
+
+  private print(text: string, stream: 'stdout' | 'stderr'): void {
+    const out = this.outputs[stream];
+    if (out.closed) return;
+    text = out.held + text;
+    out.held = '';
+    if (text === '') return;
+    if (stream === 'stdout') this.appendStdout(text);
+    else this.appendStderr(text);
+  }
 
   private appendStdout(text: string): void {
     const kept = this.fitOutput(text);
@@ -935,13 +1009,17 @@ export class Evaluator {
   private stackTrace(line: number): string[] {
     const trace: string[] = [];
     const innermost = this.frames.length - 1;
+    const { library } = this.threads.current;
+    const above = (frames: number) => { for (let k = library.length - 1; k >= 0; k--) if (library[k].above === frames) trace.push(library[k].text); };
     for (let i = innermost; i >= 0 && trace.length < MAX_TRACE_FRAMES; i--) {
       const frame = this.frames[i];
+      above(i + 1);
       if (frame.hidden) continue;
       const method = frame.kind === 'constructor' ? '<init>' : frame.kind === 'clinit' ? '<clinit>' : frame.method;
       trace.push(`${frame.cls.binaryName}.${method}(${this.fileName}:${i === innermost ? line : frame.line})`);
     }
     if (innermost + 1 > MAX_TRACE_FRAMES) trace.push(`... ${innermost + 1 - MAX_TRACE_FRAMES} more`);
+    else above(0);
     return trace;
   }
 
@@ -971,13 +1049,11 @@ export class Evaluator {
       const parsed = parseRuntimeException(e.message);
       if (parsed) {
         const value = newException(parsed.className, parsed.detail ? [javaString(parsed.detail)] : [], this.ctx);
-        const pse = e instanceof PatternSyntaxError ? e : this.patternErrors.get(e);
-        if (pse && value.kind === 'objectRef') {
+        const details = e instanceof StdlibError ? e.details : this.errorDetails.get(e);
+        if (details && value.kind === 'objectRef') {
           this.heapVersion++;
-          const fields = (this.heap.get(value.heapId) as JavaObject).fields;
-          fields.set('__description__', javaString(pse.desc));
-          fields.set('__index__', javaInt(pse.index));
-          fields.set('__pattern__', javaString(pse.pattern));
+          const { fields } = this.heap.get(value.heapId) as JavaObject;
+          for (const [name, detail] of Object.entries(details)) fields.set(`__${name}__`, detail);
         }
         const trace = this.failureSites.get(e)?.trace;
         if (trace && value.kind === 'objectRef') this.exceptionTraces.set(value.heapId, trace);
@@ -1070,6 +1146,18 @@ export class Evaluator {
     const rt = this.classes.get(cls)!;
     return [...rt.statics.values()].filter(s => s.field.enumOrdinal !== undefined)
       .sort((a, b) => a.field.enumOrdinal! - b.field.enumOrdinal!).map(s => s.value);
+  }
+
+  /** The constants of the enum a Class object (`Day.class`) or one of its constants is of (#118), its class initialized first. */
+  private constantsOf(value: JavaValue): JavaValue[] | undefined {
+    const obj = value.kind === 'objectRef' ? this.heap.get(value.heapId) as JavaObject | undefined : undefined;
+    if (!obj) return undefined;
+    const simple = obj.enumConstant?.enumName ?? (value as JavaObjectRef).className;
+    const name = obj.enumConstant ? simple : simple === 'Class' ? javaValueToString(obj.fields.get('name') ?? javaNull(), this.heap) : '';
+    const cls = [...this.classes.keys()].find(c => c.kind === 'enum' && (obj.enumConstant ? c.name === name : c.binaryName === name));
+    if (!cls) return enumValues(name.slice(name.lastIndexOf('.') + 1), this.ctx);
+    this.drive(this.initClass(cls));
+    return this.enumConstants(cls);
   }
 
   private newThrowable(className: string, message: string | null, cause?: JavaValue): JavaValue {
@@ -1166,11 +1254,13 @@ export class Evaluator {
       case 'LocalDecl':
         this.stepAt(line);
         yield* this.localDecl(s);
+        if (s.patterns) this.dropPatterns(frame, s.patterns);
         return;
       case 'ExprStmt':
         this.stepAt(line);
         if (this.isPure(s.expr)) this.pv(s.expr);
         else yield* this.gv(s.expr);
+        if (s.patterns) this.dropPatterns(frame, s.patterns);
         return;
       case 'If': return yield* this.ifStmt(s);
       case 'While': {
@@ -1178,9 +1268,11 @@ export class Evaluator {
         for (let first = true; ; first = false) {
           frame.current = outer;
           this.stepAt(line, !first);
+          if (!first && this.threads.several) yield* isEmptyBody(s.body) ? this.threads.spin() : this.othersTurn();
+          const condScope = s.patterns ? this.pushScope('while') : outer;
           if (!javaValueToBoolean(this.isPure(s.cond) ? this.pv(s.cond) : yield* this.gv(s.cond))) break;
           try {
-            yield* this.blockScoped(s.body, outer, 'while');
+            yield* this.blockScoped(s.body, condScope, 'while');
           } catch (e) {
             if (e instanceof BreakSignal && targets(e, labels)) break;
             if (e instanceof ContinueSignal && targets(e, labels)) continue;
@@ -1188,12 +1280,14 @@ export class Evaluator {
           }
         }
         frame.current = outer;
+        this.keepPatterns(frame, s.kept);
         return;
       }
       case 'DoWhile': {
         const outer = frame.current;
         for (let first = true; ; first = false) {
           this.tick(line);
+          if (!first && this.threads.several) yield* this.othersTurn();
           if (!first) frame.lastStepLine = undefined; // jumped back to the body
           try {
             yield* this.blockScoped(s.body, outer, 'do-while');
@@ -1203,9 +1297,11 @@ export class Evaluator {
           }
           frame.current = outer;
           this.stepAt(s.cond.range.line);
+          if (s.patterns) this.pushScope('do-while');
           if (!javaValueToBoolean(this.isPure(s.cond) ? this.pv(s.cond) : yield* this.gv(s.cond))) break;
         }
         frame.current = outer;
+        this.keepPatterns(frame, s.kept);
         return;
       }
       case 'For': {
@@ -1219,6 +1315,7 @@ export class Evaluator {
           for (let first = true; ; first = false) {
             frame.current = forScope;
             this.stepAt(line, !first);
+            if (!first && this.threads.several) yield* !s.cond || !isEmptyBody(s.body) || s.update.length ? this.othersTurn() : this.threads.spin();
             if (s.cond && !javaValueToBoolean(this.isPure(s.cond) ? this.pv(s.cond) : yield* this.gv(s.cond))) break;
             try {
               yield* this.blockScoped(s.body, forScope, 'for');
@@ -1235,6 +1332,7 @@ export class Evaluator {
         } finally {
           frame.current = outer;
         }
+        this.keepPatterns(frame, s.kept);
         return;
       }
       case 'ForEach': return yield* this.forEach(s, labels);
@@ -1265,7 +1363,7 @@ export class Evaluator {
         this.stepAt(line);
         const before = this.snapshots.length;
         const value = this.isPure(s.value) ? this.pv(s.value) : yield* this.gv(s.value);
-        if (value.kind === 'null') throw nullPointer(`Cannot throw exception because "${this.text(s.value)}" is null`, line);
+        if (value.kind === 'null') throw nullPointer(`Cannot throw exception${this.because(s.value)}`, line);
         // Creating the exception ran its constructor: show the throw again, where the exception starts.
         if (this.snapshots.length !== before) this.stepAt(line, true);
         throw new JavaThrow(value);
@@ -1274,8 +1372,13 @@ export class Evaluator {
       case 'Synchronized': {
         this.stepAt(line);
         const lock = this.isPure(s.lock) ? this.pv(s.lock) : yield* this.gv(s.lock);
-        if (lock.kind === 'null') throw nullPointer(`Cannot enter synchronized block because "${this.text(s.lock)}" is null`, line);
-        yield* this.blockIn(s.body, frame.current, 'synchronized');
+        if (lock.kind === 'null') throw nullPointer(`Cannot enter synchronized block${this.because(s.lock)}`, line);
+        yield* this.threads.enter(lock);
+        try {
+          yield* this.blockIn(s.body, frame.current, 'synchronized');
+        } finally {
+          this.threads.exit(lock);
+        }
         return;
       }
       case 'Assert':
@@ -1322,19 +1425,31 @@ export class Evaluator {
     const outer = frame.current;
     this.stepAt(s.range.line);
     // A condition with a pattern (o instanceof String s) binds in a scope of its own, which the branches nest in.
-    const condScope = hasBinding(s.cond) ? this.pushScope('if') : outer;
+    const condScope = s.patterns ? this.pushScope('if') : outer;
     try {
       const cond = javaValueToBoolean(this.isPure(s.cond) ? this.pv(s.cond) : yield* this.gv(s.cond));
       const branch = cond ? s.then : s.else;
       if (branch) yield* this.blockScoped(branch, condScope, cond ? 'if' : 'else');
       frame.current = outer;
       // `if (!(o instanceof String s)) return;` leaves s in scope after the if.
-      if (condScope !== outer && !cond && !s.else && !canCompleteNormally(s.then)) {
-        for (const [name, slot] of condScope.vars) outer.vars.set(name, slot);
-      }
+      this.keepPatterns(frame, s.kept);
     } finally {
       frame.current = outer;
     }
+  }
+
+  /** The patterns' variables a statement leaves in scope after it. */
+  private keepPatterns(frame: Frame, kept: LocalSymbol[] | undefined): void {
+    for (const local of kept ?? []) {
+      const slot = frame.slots.get(local);
+      if (slot) frame.current.vars.set(local.name, slot);
+    }
+  }
+
+  /** The variables of the patterns in a statement's expression, gone after it. */
+  private dropPatterns(frame: Frame, patterns: LocalSymbol[]): void {
+    const { vars } = frame.current;
+    for (const { slot, name } of patterns.map(l => ({ slot: frame.slots.get(l), name: l.name }))) if (slot && vars.get(name) === slot) vars.delete(name);
   }
 
   private *forEach(s: B.BForEach, labels: readonly string[]): Gen<void> {
@@ -1345,22 +1460,23 @@ export class Evaluator {
     const iterable = this.isPure(s.iterable) ? this.pv(s.iterable) : yield* this.gv(s.iterable);
     let next: () => Gen<JavaValue | undefined>;
     if (iterable.kind === 'null') {
-      throw nullPointer(`Cannot iterate over "${this.text(s.iterable)}" because it is null`, line);
+      // javac reads an array's length, and calls iterator() on anything else.
+      const t = erasure(s.iterable.type);
+      throw nullPointer(`Cannot ${t.tag === 'class' ? `invoke "${npeClassName(t.symbol)}.iterator()"` : 'read the array length'}${this.because(s.iterable)}`, line);
     } else if (iterable.kind === 'arrayRef') {
       const arr = this.heap.get(iterable.heapId);
       const elements = arr && isJavaArray(arr) ? arr.elements : [];
       let i = 0;
       next = () => immediately(i < elements.length ? elements[i++] : undefined);
-    } else if (iterable.kind === 'objectRef' && isBuiltinObject(this.heap.get(iterable.heapId))) {
+    } else if (iterable.kind === 'objectRef' && isLibraryObject(this.heap.get(iterable.heapId)) && !this.libraryOverride(iterable, 'iterator', 0)) {
       const iterator = this.stdlib(line, () => forEachIterator(iterable, this.ctx));
       if (!iterator) throw new InterpreterError('Enhanced for loop requires an array or collection', line);
       // Taking the next element changes nothing a step draws (#98): the loop's iterator isn't an object of the program's.
       next = () => immediately(this.stdlib(line, () => (iterator.hasNext() ? iterator.next() : undefined), false));
     } else {
       // A program's Iterable (#16): iterator(), then hasNext() and next() each time, as javac compiles the loop.
-      const text = this.text(s.iterable);
-      const iterator = yield* this.callByName(iterable, 'iterator', [], text, line);
-      next = () => this.iteratorNext(iterator, `${text}.iterator()`, line);
+      const iterator = yield* this.callByName(iterable, 'iterator', [], () => '', line);
+      next = () => this.iteratorNext(iterator, line);
     }
     const forScope = this.pushScope('for');
     const slot = this.declare(frame, forScope, s.local, undefined);
@@ -1391,9 +1507,9 @@ export class Evaluator {
   }
 
   /** The next element from an iterator of the program's: hasNext(), then next(), each a call that may show its frame. */
-  private *iteratorNext(iterator: JavaValue, text: string, line: number): Gen<JavaValue | undefined> {
-    if (!javaValueToBoolean(yield* this.callByName(iterator, 'hasNext', [], text, line))) return undefined;
-    return yield* this.callByName(iterator, 'next', [], text, line);
+  private *iteratorNext(iterator: JavaValue, line: number): Gen<JavaValue | undefined> {
+    if (!javaValueToBoolean(yield* this.callByName(iterator, 'hasNext', [], () => '"java.util.Iterator.hasNext()" because the iterator is null', line))) return undefined;
+    return yield* this.callByName(iterator, 'next', [], () => '', line);
   }
 
   /**
@@ -1446,7 +1562,7 @@ export class Evaluator {
     const frame = this.top();
     const resourceScope: Scope = { vars: new Map(), parent: outer, label: 'try' };
     frame.current = resourceScope;
-    const opened: { value: JavaValue; name: string }[] = [];
+    const opened: JavaValue[] = [];
     let pending: unknown;
     let hasPending = false;
     try {
@@ -1456,10 +1572,10 @@ export class Evaluator {
           const d = r.declarators[0];
           const value = d.init ? (this.isPure(d.init) ? this.pv(d.init) : yield* this.gv(d.init)) : javaNull();
           this.declare(frame, resourceScope, d.local, value);
-          opened.push({ value, name: d.local.name });
+          opened.push(value);
         } else {
           const expr = r as B.BExpr;
-          opened.push({ value: this.isPure(expr) ? this.pv(expr) : yield* this.gv(expr), name: this.text(expr) });
+          opened.push(this.isPure(expr) ? this.pv(expr) : yield* this.gv(expr));
         }
       }
       yield* this.blockIn(s.block, resourceScope, 'try');
@@ -1470,12 +1586,12 @@ export class Evaluator {
       hasPending = true;
     }
     for (let i = opened.length - 1; i >= 0; i--) {
-      const { value, name } = opened[i];
+      const value = opened[i];
       if (value.kind === 'null') continue;
       // javac puts the implicit close() calls on the try's line, which a stack trace shows (#64).
       frame.line = s.range.line;
       try {
-        yield* this.callByName(value, 'close', [], name, s.range.line);
+        yield* this.callByName(value, 'close', [], () => '', s.range.line);
       } catch (thrown) {
         const e = this.atFailureSite(thrown);
         if (e instanceof HaltSignal || this.exceptionClassOf(e) === undefined) throw e;
@@ -1510,7 +1626,11 @@ export class Evaluator {
     const scope = this.pushScope('switch');
     try {
       if (selector.kind === 'null' && !sw.cases.some(c => c.labels.some(l => l.kind === 'null'))) {
-        throw nullPointer(`Cannot invoke "Object.hashCode()" because "${this.text(sw.selector)}" is null`, line);
+        // A switch on patterns asks Objects.requireNonNull, whose exception has no message.
+        if (sw.selectorKind === 'pattern') throw new InterpreterError('NullPointerException', line);
+        const t = erasure(sw.selector.type);
+        const call = sw.selectorKind === 'string' ? 'String.hashCode()' : t.tag === 'class' ? `${npeClassName(t.symbol)}.ordinal()` : 'Object.hashCode()';
+        throw nullPointer(`Cannot invoke "${call}"${this.because(sw.selector)}`, line);
       }
       let match = -1;
       let defaultIndex = -1;
@@ -1518,16 +1638,26 @@ export class Evaluator {
         const c = sw.cases[i];
         for (const label of c.labels) {
           if (label.kind === 'default') { defaultIndex = i; continue; }
-          if (this.labelMatches(label, selector, scope, line)) {
-            if (c.guard && !javaValueToBoolean(this.isPure(c.guard) ? this.pv(c.guard) : yield* this.gv(c.guard))) continue;
-            match = i;
-            break search;
+          let matched: boolean;
+          const bindings: [LocalSymbol, JavaValue][] = [];
+          if (label.kind === 'pattern') {
+            matched = (selector.kind !== 'null') && (yield* this.matches(label.pattern, selector, bindings, line));
+            if (matched) for (const [local, v] of bindings) this.declare(frame, scope, local, v);
+          } else matched = this.labelMatches(label, selector, line);
+          if (!matched) continue;
+          if (c.guard && !javaValueToBoolean(this.isPure(c.guard) ? this.pv(c.guard) : yield* this.gv(c.guard))) {
+            // The next label's variables are others.
+            for (const [local] of bindings) scope.vars.delete(local.name);
+            continue;
           }
+          match = i;
+          break search;
         }
       }
       if (match < 0) match = defaultIndex;
       if (match < 0) {
-        if (asExpression) throw new InterpreterError('No case of the switch expression matched', line);
+        // Only a record with a null component can get past cases that cover every value.
+        if (sw.exhaustive) throw new JavaThrow(this.newThrowable('MatchException', null));
         return javaNull();
       }
       if (sw.arrow) {
@@ -1549,7 +1679,37 @@ export class Evaluator {
     }
   }
 
-  private labelMatches(label: B.BCaseLabel, selector: JavaValue, scope: Scope, line: number): boolean {
+  /**
+   * Does a value match a pattern (JLS §14.30.2)? What its variables get goes
+   * into `bindings`. A record's components are read by their accessors, in
+   * order as far as they match; an exception from one is a MatchException.
+   */
+  private *matches(p: B.BPattern, v: JavaValue, bindings: [LocalSymbol, JavaValue][], line: number): Gen<boolean> {
+    if (p.kind === 'any') return true;
+    if (p.kind === 'record') {
+      if (!this.instanceOf(v, p.type)) return false;
+      for (const { method, pattern } of p.parts) {
+        let part: JavaValue;
+        if (method.synthetic) part = this.synthetic(method, v, [], line);
+        else {
+          try {
+            part = (yield this.methodFrame(method, v, [], line)) ?? javaNull();
+          } catch (e) {
+            const cause = this.toExceptionValue(e);
+            if (!cause) throw e;
+            throw new JavaThrow(this.newThrowable('MatchException', this.stringify(cause), cause));
+          }
+        }
+        if (!(yield* this.matches(pattern, part, bindings, line))) return false;
+      }
+      return true;
+    }
+    if (!p.total && !this.instanceOf(v, p.type)) return false;
+    if (p.binding) bindings.push([p.binding, v]);
+    return true;
+  }
+
+  private labelMatches(label: B.BCaseLabel, selector: JavaValue, line: number): boolean {
     switch (label.kind) {
       case 'null': return selector.kind === 'null';
       case 'constant':
@@ -1558,12 +1718,7 @@ export class Evaluator {
         return false;
       case 'enum': {
         const obj = selector.kind === 'objectRef' ? (this.heap.get(selector.heapId) as JavaObject | undefined) : undefined;
-        return obj?.enumConstant?.name === label.name;
-      }
-      case 'pattern': {
-        if (!this.instanceOf(selector, label.type)) return false;
-        if (label.binding) this.declare(this.top(), scope, label.binding, selector);
-        return true;
+        return obj?.enumConstant?.name === label.name && (!label.owner || this.instanceOf(selector, classType(label.owner)));
       }
       case 'unsupported': throw new UnsupportedFeatureError(label.construct, line);
       default: return false;
@@ -1591,7 +1746,7 @@ export class Evaluator {
       case 'ArrayLength': return p(e.array);
       case 'ArrayElement': return p(e.array) && p(e.index);
       case 'Call': {
-        if (!e.method.owner.isLibrary) return false;
+        if (!e.method.owner.isLibrary || waits(e.method)) return false;
         if (!e.method.isStatic && !this.libraryReceiver(e.target)) return false;
         // A call back into the program's toString, hashCode or equals runs as a frame (#98).
         if (this.callbackKind(e)) return false;
@@ -1610,7 +1765,7 @@ export class Evaluator {
       case 'CompoundAssign': return this.isPure(e.target) && p(e.value) && !(e.concat && (this.mayPrintByProgram(e.target.type) || this.mayPrintByProgram(e.value.type)));
       case 'Conditional': return p(e.cond) && p(e.then) && p(e.else);
       case 'Convert': return p(e.expr);
-      case 'InstanceOf': return p(e.expr);
+      case 'InstanceOf': return !e.pattern && p(e.expr);
       case 'SwitchExpr': return false;
     }
   }
@@ -1712,9 +1867,49 @@ export class Evaluator {
     return false;
   }
 
-  /** The source text of an expression, for messages (`because "n.next" is null`). */
-  private text(e: B.BExpr): string {
-    return this.source.slice(e.range.start, e.range.end);
+  /**
+   * What was null, as the JVM's helpful messages say it: ` because "n.next" is
+   * null`, ` because the return value of "java.util.Map.get(Object)" is null`,
+   * or nothing where it can't tell (a conditional's value).
+   */
+  private because(e: B.BExpr | undefined): string {
+    while (e && (e.kind === 'Convert' || e.kind === 'Assign')) e = e.kind === 'Convert' ? e.expr : e.value;
+    const source = e && this.nullSource(e, 5);
+    if (source === undefined) return '';
+    return e!.kind === 'Call' || e!.kind === 'DynamicCall' ? ` because the return value of "${source}" is null` : ` because "${source}" is null`;
+  }
+
+  /** An expression as those messages write it, at most `depth` accesses deep. */
+  private nullSource(e: B.BExpr, depth: number): string | undefined {
+    if (depth <= 0) return undefined;
+    switch (e.kind) {
+      case 'Convert': return this.nullSource(e.expr, depth);
+      case 'Assign': return this.nullSource(e.value, depth);
+      case 'Const': return e.value === null ? 'null' : typeof e.value === 'number' ? String(e.value) : undefined;
+      case 'This': return 'this';
+      case 'OuterThis': {
+        // The fields javac keeps enclosing instances in, numbered by how deep the enclosing class is.
+        const self = this.top().thisValue;
+        let cls = self?.kind === 'objectRef' ? this.byName.get(self.className) : undefined;
+        let path = 'this';
+        for (; cls?.outer && !this.isSubclass(cls.name, e.cls.name); cls = cls.outer) {
+          let level = 0;
+          for (let o = cls.outer.outer; o; o = o.outer) level++;
+          path += `.this$${level}`;
+        }
+        return path;
+      }
+      case 'Local': return this.top().slots.has(e.local) || !this.top().thisValue ? e.local.name : `this.val$${e.local.name}`;
+      case 'StaticField': return `${npeClassName(e.field.owner)}.${e.field.name}`;
+      case 'Field': {
+        const of = this.nullSource(e.target, depth - 1);
+        return of === undefined ? e.field.name : `${of}.${e.field.name}`;
+      }
+      case 'ArrayElement': return `${this.nullSource(e.array, depth - 1) ?? '<array>'}[${this.nullSource(e.index, depth - 1) ?? '...'}]`;
+      case 'Call': return this.methodText(e.method, e.target);
+      case 'DynamicCall': return `${e.owner ? `${npeClassName(e.owner)}.` : ''}${e.name}()`;
+    }
+    return undefined;
   }
 
   private line(e: B.BExpr): number {
@@ -1795,7 +1990,7 @@ export class Evaluator {
         const args: JavaValue[] = [];
         for (const a of e.args) args.push(this.isPure(a) ? this.pv(a) : yield* this.gv(a));
         if (!target) return this.callStatic(e.owner?.name ?? '?', e.name, args, this.line(e));
-        return yield* this.callByName(target, e.name, args, e.target ? this.text(e.target) : '', this.line(e));
+        return yield* this.callByName(target, e.name, args, () => `"${e.name}()"${this.because(e.target)}`, this.line(e));
       }
       case 'New': {
         if (!e.cls.isLibrary) yield* this.initClass(e.cls);
@@ -1832,9 +2027,10 @@ export class Evaluator {
         return javaBool(refEquals(l, r) !== e.negate);
       }
       case 'Concat': {
-        const l = this.isPure(e.left) ? this.pv(e.left) : yield* this.gv(e.left);
-        const r = this.isPure(e.right) ? this.pv(e.right) : yield* this.gv(e.right);
-        return javaString((yield* this.stringOf(l)) + (yield* this.stringOf(r)));
+        // The left operand is printed before the right one is evaluated (JDK 19 on): `queue + queue.poll()` shows the whole queue.
+        const l = yield* this.stringOf(this.isPure(e.left) ? this.pv(e.left) : yield* this.gv(e.left));
+        const r = yield* this.stringOf(this.isPure(e.right) ? this.pv(e.right) : yield* this.gv(e.right));
+        return javaString(l + r);
       }
       case 'Assign': {
         if (e.target.kind === 'StaticField') {
@@ -1859,7 +2055,15 @@ export class Evaluator {
         return this.isPure(branch) ? this.pv(branch) : yield* this.gv(branch);
       }
       case 'Convert': return this.convert(e, this.isPure(e.expr) ? this.pv(e.expr) : yield* this.gv(e.expr));
-      case 'InstanceOf': return this.instanceOfExpr(e, this.isPure(e.expr) ? this.pv(e.expr) : yield* this.gv(e.expr));
+      case 'InstanceOf': {
+        const value = this.isPure(e.expr) ? this.pv(e.expr) : yield* this.gv(e.expr);
+        if (!e.pattern) return this.instanceOfExpr(e, value);
+        const bindings: [LocalSymbol, JavaValue][] = [];
+        const ok = yield* this.matches(e.pattern, value, bindings, this.line(e));
+        const frame = this.top();
+        if (ok) for (const [local, v] of bindings) this.declare(frame, frame.current, local, v);
+        return javaBool(ok);
+      }
       case 'SwitchExpr': return yield* this.switch_(e.switch, true);
       case 'Lambda': return this.makeLambda(e, e.receiver ? yield* this.gv(e.receiver.value) : undefined);
       default: return this.pv(e);
@@ -1886,6 +2090,8 @@ export class Evaluator {
 
   private libraryStatic(field: FieldSymbol): JavaValue | undefined {
     if (field.owner.name === 'System') {
+      const replaced = this.streams.get(field.name);
+      if (replaced) return replaced;
       if (field.name === 'out') return { kind: 'objectRef', heapId: SYSTEM_OUT_ID, className: 'PrintStream' };
       if (field.name === 'err') return { kind: 'objectRef', heapId: SYSTEM_ERR_ID, className: 'PrintStream' };
       if (field.name === 'in') return { kind: 'objectRef', heapId: SYSTEM_IN_ID, className: 'InputStream' };
@@ -2116,7 +2322,7 @@ export class Evaluator {
   }
 
   private fieldRef(target: JavaValue, e: B.BField): Reference {
-    return this.counted(fieldReference(this.heap, target, this.fieldKey(target, e.field), runtimeTypeName(e.field.type), this.text(e.target), this.line(e)), target);
+    return this.counted(fieldReference(this.heap, target, this.fieldKey(target, e.field), runtimeTypeName(e.field.type), () => this.because(e.target), this.line(e)), target);
   }
 
   /**
@@ -2178,7 +2384,7 @@ export class Evaluator {
 
   private elementRef(array: JavaValue, index: JavaValue, e: B.BArrayElement): Reference {
     const component = e.array.type.tag === 'array' ? runtimeTypeName(e.array.type.component) : undefined;
-    const ref = this.counted(arrayElementReference(this.heap, array, javaValueToNumber(index), this.text(e.array), this.line(e), component), array);
+    const ref = this.counted(arrayElementReference(this.heap, array, javaValueToNumber(index), () => this.because(e.array), this.line(e), component), array);
     // Arrays are covariant: a String[] seen as an Object[] still holds only strings (#67).
     const set = ref.set;
     ref.set = value => {
@@ -2221,7 +2427,7 @@ export class Evaluator {
   }
 
   private arrayLength(array: JavaValue, e: B.BArrayLength): JavaValue {
-    if (array.kind === 'null') throw nullPointer(`Cannot read the array length because "${this.text(e.array)}" is null`, this.line(e));
+    if (array.kind === 'null') throw nullPointer(`Cannot read the array length${this.because(e.array)}`, this.line(e));
     const arr = array.kind === 'arrayRef' ? this.heap.get(array.heapId) : undefined;
     return javaInt(arr && isJavaArray(arr) ? arr.elements.length : 0);
   }
@@ -2245,7 +2451,11 @@ export class Evaluator {
   /** A primitive operand: unboxed; null is the NullPointerException unboxing would throw. */
   private primitive(v: JavaValue, e: B.BExpr): JavaPrimitive {
     if (v.kind === 'primitive') return v;
-    if (v.kind === 'null') throw nullPointer('Cannot unbox a null value', this.line(e));
+    if (v.kind === 'null') {
+      // `count++` and `count += 1` on a null box.
+      if (e.kind === 'IncDec' || e.kind === 'CompoundAssign') this.unbox(v, e.target);
+      throw new InterpreterError('NullPointerException', this.line(e));
+    }
     throw new InterpreterError(`A ${v.kind === 'string' ? 'String' : 'reference'} isn't a number`, this.line(e));
   }
 
@@ -2311,7 +2521,7 @@ export class Evaluator {
     if (v.kind === 'null') {
       const box = source.type.tag === 'class' ? source.type.symbol.name : 'Integer';
       const p = unboxedType(source.type)?.name ?? 'int';
-      throw nullPointer(`Cannot invoke "java.lang.${box}.${p}Value()" because "${this.text(source)}" is null`, this.line(source));
+      throw nullPointer(`Cannot invoke "java.lang.${box}.${p}Value()"${this.because(source)}`, this.line(source));
     }
     if (v.kind === 'primitive' && v.boxed) return { kind: 'primitive', javaType: v.javaType, value: v.value };
     return v;
@@ -2328,12 +2538,12 @@ export class Evaluator {
     }
     if (v.kind === 'null') return v;
     if (t.tag === 'class' && v.kind === 'primitive' && !v.boxed) v = this.box(v);
-    if (t.tag === 'typevar' || t.tag === 'dynamic' || t.tag === 'error') return v;
+    if (t.tag === 'typevar' || (t.tag === 'dynamic' && !t.gap) || t.tag === 'error') return v;
     if (!this.instanceOf(v, t)) {
       // HotSpot names each class's module and loader (#75): java.base's for the library's, 'app' for the program's.
       const target = erasure(t);
       const targetIsProgram = target.tag === 'class' ? !target.symbol.isLibrary : target.tag === 'array' && this.isProgramClassName(runtimeTypeName(target));
-      throw new JavaRuntimeError('ClassCastException', classCastMessage(this.runtimeClassName(v), this.isProgramValue(v), this.typeText(t), targetIsProgram), this.line(e));
+      throw new JavaRuntimeError('ClassCastException', classCastMessage(this.runtimeClassName(v), this.isProgramValue(v), t.tag === 'dynamic' ? qualifiedLibraryName(t.gap!) : this.typeText(t), targetIsProgram), this.line(e));
     }
     return v;
   }
@@ -2361,6 +2571,11 @@ export class Evaluator {
     return runtimeTypeName(e);
   }
 
+  private libraryRuntimeClass(value: JavaObjectRef): string | undefined {
+    const obj = this.heap.get(value.heapId);
+    return isBuiltinObject(obj) ? runtimeClass(value.className, obj as JavaObject, this.heap)?.name : undefined;
+  }
+
   private runtimeClassName(value: JavaValue): string {
     switch (value.kind) {
       case 'string': return 'java.lang.String';
@@ -2369,7 +2584,7 @@ export class Evaluator {
         const arr = this.heap.get(value.heapId);
         return arr && isJavaArray(arr) ? arrayClassName(arr.elementType, n => this.javaClassName(n)) : '[Ljava.lang.Object;';
       }
-      case 'objectRef': return this.javaClassName(value.className);
+      case 'objectRef': return this.libraryRuntimeClass(value) ?? this.javaClassName(value.className);
       case 'null': return 'null';
     }
   }
@@ -2387,7 +2602,9 @@ export class Evaluator {
   private instanceOf(value: JavaValue, type: JType): boolean {
     if (value.kind === 'null') return false;
     const t = erasure(type);
-    if (t.tag === 'dynamic' || t.tag === 'error') return true;
+    // A class JavaTutor lacks: what its own objects are is known for some (AbstractList); no guess for the rest (#118).
+    if (t.tag === 'dynamic' && t.gap && !isKnownLibraryType(t.gap)) throw new UnsupportedFeatureError(`The ${t.gap} class`, this.top().line, true);
+    if ((t.tag === 'dynamic' && !t.gap) || t.tag === 'error') return true;
     const run = this.lambdaOf(value);
     if (run) return t.tag === 'class' && (t.symbol.name === 'Object' || (run.node.type.tag === 'class' && symbolExtends(run.node.type.symbol, t.symbol)));
     if (t.tag === 'array') {
@@ -2395,14 +2612,16 @@ export class Evaluator {
       const arr = this.heap.get(value.heapId);
       return !!arr && isJavaArray(arr) && this.arrayElementAssignable(arr.elementType, runtimeTypeName(t.component));
     }
-    if (t.tag !== 'class') return false;
-    const name = t.symbol.name;
+    if (t.tag !== 'class' && t.tag !== 'dynamic') return false;
+    const name = t.tag === 'class' ? t.symbol.name : t.gap!;
     switch (value.kind) {
       case 'string': return isStringType(name);
       case 'primitive': return isBoxedInstanceOf(value.javaType, name);
       case 'arrayRef': return ['Object', 'Cloneable', 'Serializable'].includes(name);
-      case 'objectRef':
-        return isBuiltinObject(this.heap.get(value.heapId)) ? isLibrarySubtype(value.className, name) : this.isSubclass(value.className, name);
+      case 'objectRef': {
+        const obj = this.heap.get(value.heapId);
+        return isBuiltinObject(obj) ? isLibraryInstance(value.className, obj as JavaObject, name, this.heap) : this.isSubclass(value.className, name);
+      }
     }
   }
 
@@ -2502,7 +2721,7 @@ export class Evaluator {
     if (!method.isStatic) {
       if (!receiver || receiver.kind === 'null') {
         const target = e.kind === 'Call' ? e.target : undefined;
-        throw nullPointer(`Cannot invoke "${this.methodText(method, target)}" because "${target ? this.text(target) : 'this'}" is null`, this.line(e));
+        throw nullPointer(`Cannot invoke "${this.methodText(method, target)}"${this.because(target)}`, this.line(e));
       }
     }
     // A lambda implementing the program's own functional interface runs its body (#16).
@@ -2527,7 +2746,18 @@ export class Evaluator {
     bm.params.forEach((p, i) => this.declare(frame, frame.scope, p, args[i] ?? javaNull()));
     const decl = method.decl;
     frame.gen = this.runBody(frame, bm.body, decl?.range.line);
+    if (method.modifiers.has('synchronized')) frame.gen = this.synchronized_(method.isStatic || !receiver ? this.classObjectOf(method.owner) : receiver, frame.gen);
     return frame;
+  }
+
+  /** A synchronized method's body: it has the object's monitor (a static one's, its Class object's) while it runs. */
+  private *synchronized_(lock: JavaValue, body: Gen<JavaValue | undefined>): Gen<JavaValue | undefined> {
+    yield* this.threads.enter(lock);
+    try {
+      return yield* body;
+    } finally {
+      this.threads.exit(lock);
+    }
   }
 
   /**
@@ -2559,6 +2789,9 @@ export class Evaluator {
     if (!cls || !this.isSubclass(value.className, method.owner.name)) return undefined;
     return this.findOverride(cls, method);
   }
+
+  /** libraryOverride's answers, by `Class.method/arity`. */
+  private readonly libraryOverrides = new Map<string, MethodSymbol | null>();
 
   /** The library method a library callback by this name calls (CALLBACKS), if it is one. */
   private callbackMethod(name: string, arity: number): MethodSymbol | undefined {
@@ -2594,17 +2827,61 @@ export class Evaluator {
       const code = this.programCode(target, e.method.name, args, this.line(e), e.method);
       if (code) return 'frame' in code ? ((yield code.frame) ?? javaNull()) : code.value;
     }
+    // Threads, and what they wait for each other with (#118).
+    const { owner, name } = e.method;
+    if (target?.kind === 'null' && waits(e.method)) throw nullPointer(`Cannot invoke "${this.methodText(e.method, e.target)}"${this.because(e.target)}`, this.line(e));
+    if (e.method.isStatic ? owner.name === 'Thread' : isConcurrent(target, this.ctx)) {
+      const result = yield* this.threads.call(name, target, args);
+      if (result) return this.toStatic(result, e.type);
+    }
+    if (target && owner.name === 'Object' && MONITOR_METHODS.has(name)) return yield* this.threads.monitorMethod(target, name, args);
+    if (target && owner.name === 'TimeUnit' && name === 'sleep') {
+      yield* this.threads.sleep(milliseconds(args[0], target, this.ctx));
+      return javaNull();
+    }
     return this.callLibraryNow(e, target, args);
+  }
+
+  /** The other threads' turn, if this one has had a long one. */
+  private *othersTurn(): Gen<void> {
+    if (this.threads.overdue(this.work)) yield* this.threads.pause();
+  }
+
+  /** A method by name, as frames where it is the program's: what a thread or a pool runs. */
+  private *callAny(target: JavaValue, name: string, args: JavaValue[]): Gen<JavaValue> {
+    const line = this.top()?.line ?? 0;
+    const code = this.programCode(target, name, args, line);
+    if (code) return 'frame' in code ? ((yield code.frame) ?? javaNull()) : code.value;
+    if (isConcurrent(target, this.ctx)) {
+      const result = yield* this.threads.call(name, target, args);
+      if (result) return result;
+    }
+    return this.instanceCall(target, name, args, line);
+  }
+
+  /** An exception that ends a thread but not the program: printed as the JVM prints it. */
+  private uncaughtIn(thread: JavaThread, e: unknown): void {
+    this.suppress++;
+    try {
+      const trace = (typeof e === 'object' && e !== null ? this.failureSites.get(e)?.trace : undefined) ?? [];
+      const text = e instanceof JavaThrow && e.value.kind === 'objectRef'
+        ? `${this.stackTraceText(e.value, trace)}`
+        : `${this.describeException(e)}\n${trace.map(t => `\tat ${t}\n`).join('')}`;
+      this.appendStderr(`Exception in thread "${thread.info.name}" ${text}`);
+    } finally {
+      this.suppress--;
+    }
   }
 
   /** A call of a library method (the stdlib runs it); a program class's implementation runs at once. */
   private callLibraryNow(e: B.BCall, target: JavaValue | undefined, args: JavaValue[]): JavaValue {
     const line = this.line(e);
     const m = e.method;
+    this.checkNulls(m, target, args, line);
     if (m.isStatic ? this.staticMayChange(m.owner.name, m.name, args) : !target || this.mayChange(target, m.name)) this.heapVersion++;
     if (m.isStatic) return this.toStatic(this.callStatic(m.owner.name, m.name, args, line), e.type);
     if (!target || target.kind === 'null') {
-      throw nullPointer(`Cannot invoke "${this.methodText(m, e.target)}" because "${e.target ? this.text(e.target) : 'this'}" is null`, line);
+      throw nullPointer(`Cannot invoke "${this.methodText(m, e.target)}"${this.because(e.target)}`, line);
     }
     // super.toString() and the like run Object's (or Throwable's) own method, whatever the class overrides.
     if (e.dispatch === 'special' && target.kind === 'objectRef') return this.toStatic(this.objectMethod(target, m.name, args, line), e.type);
@@ -2613,19 +2890,131 @@ export class Evaluator {
     return this.toStatic(this.instanceCall(target, m.name, args, line), e.type);
   }
 
+  /** The NullPointerException a library method or constructor throws for a null argument it can't take (nullArguments.ts). */
+  private checkNulls(m: MethodSymbol, target: JavaValue | undefined, args: JavaValue[], line: number): void {
+    if (!args.some(a => a.kind === 'null') || target?.kind === 'null') return;
+    const obj = target?.kind === 'objectRef' ? this.heap.get(target.heapId) as JavaObject : undefined;
+    // An immutable collection refuses a change before it looks at what it is given.
+    if ((obj?.state?.restriction === 'immutable' || obj?.fields.has('__unmodifiable__')) && m.name !== 'toArray' && m.name !== 'containsAll') return;
+    const params = m.params.map(p => erasedSimpleName(p.type).replace(/^[A-Z][\w.]*(?:\[\])+$|^\w+(?:\[\]){2,}$/, 'Object[]'));
+    const why = nullArgument(obj ? libraryClass(obj) : m.owner.name, m.isConstructor ? 'new' : m.name, params, i => args[i]?.kind === 'null', () => !collectionElements(obj!, this.heap)?.length);
+    if (why) this.stdlib(line, () => { throw new StdlibError(why); }, false);
+  }
+
   /** A library class's own implementation of an instance method on a program's object: Object's and Throwable's. */
   private objectMethod(target: JavaObjectRef, name: string, args: JavaValue[], line: number): JavaValue {
+    const obj = this.heap.get(target.heapId) as JavaObject;
+    if (obj.base !== undefined) {
+      // `super.add(x)` in a class that extends a collection (#118): the collection's own method.
+      if (name === 'equals') return javaBool(this.stdlib(line, () => libraryEquals(target, args[0], this.ctx), false));
+      if (name === 'hashCode') return javaInt(this.stdlib(line, () => libraryHashCode(target, this.ctx), false));
+      if (name !== 'toString') return this.instanceCall(target, name, args, line);
+    }
     switch (name) {
       case 'toString': return javaString(this.ownString(target));
       case 'equals': return javaBool(args[0]?.kind === 'objectRef' && args[0].heapId === target.heapId);
       case 'hashCode': return javaInt(identityHashCode(target.heapId));
       case 'clone': {
         if (!this.isSubclass(target.className, 'Cloneable')) throw new JavaRuntimeError('CloneNotSupportedException', this.binaryName(target.className), line);
-        const obj = this.heap.get(target.heapId) as JavaObject;
         return { kind: 'objectRef', heapId: this.allocObject(target.className, new Map(obj.fields)), className: target.className };
       }
     }
     return this.instanceCall(target, name, args, line);
+  }
+
+  // ── Classes that extend a library class (#118) ──
+
+  /**
+   * The program's override of a method of the library class an object's class
+   * extends, if any: by the library's signature, so `add(int, String)` isn't
+   * taken for one of `add(E)`. Of `remove(int)` and `remove(Object)`, the
+   * latter.
+   */
+  private libraryOverride(value: JavaValue, name: string, arity: number): MethodSymbol | undefined {
+    if (value.kind !== 'objectRef' || (this.heap.get(value.heapId) as JavaObject | undefined)?.base === undefined) return undefined;
+    const key = `${value.className}.${name}/${arity}`;
+    const known = this.libraryOverrides.get(key);
+    if (known !== undefined) return known ?? undefined;
+    const cls = this.byName.get(value.className)!;
+    let found: MethodSymbol | undefined;
+    const seen = new Set<ClassSymbol>();
+    const visit = (c: ClassSymbol | undefined): void => {
+      if (!c || found || seen.has(c)) return;
+      seen.add(c);
+      if (c.isLibrary) {
+        for (const m of c.methods.get(name) ?? []) {
+          if (m.isStatic || m.arity !== arity || (name === 'remove' && arity === 1 && m.params[0].type.tag === 'primitive')) continue;
+          found ??= this.findOverride(cls, m);
+        }
+      }
+      visit(c.superclass?.symbol);
+      c.interfaces.forEach(i => visit(i.symbol));
+    };
+    visit(cls);
+    this.libraryOverrides.set(key, found ?? null);
+    return found;
+  }
+
+  /** A library method that calls others of the object's own (selfCalls.ts), when the program's class overrides any: run through them. */
+  private throughOverrides(target: JavaObjectRef, base: string, name: string, args: JavaValue[], line: number): JavaValue | undefined {
+    const run = selfCalling(base, name, args.length);
+    if (!run || !this.overridesLibrary(target.className)) return undefined;
+    return run((method, ...a) => {
+      if (method.endsWith('!')) return this.stdlib(line, () => callInstanceMethod(target, method.slice(0, -1), a, this.ctx)) ?? javaNull();
+      const own = this.libraryOverride(target, method, a.length);
+      return own ? this.runNow(this.methodFrame(own, target, a, line), false) : this.instanceCall(target, method, a, line);
+    }, args, this.ctx);
+  }
+
+  /** Does a class that extends a library class declare any method besides its own and Object's (which might be one the library calls)? */
+  private overridesLibrary(className: string): boolean {
+    for (let c = this.byName.get(className); c && !c.isLibrary; c = c.superclass?.symbol) if (c.methods.size > 0) return true;
+    return false;
+  }
+
+  /** What the program's own iterator() gives, for printing (AbstractCollection.toString). */
+  private iterated(value: JavaObjectRef): JavaValue[] {
+    const line = this.top()?.line ?? 0;
+    const it = this.callNow(value, 'iterator', [], line);
+    const out: JavaValue[] = [];
+    while (javaValueToBoolean(this.callNow(it, 'hasNext', [], line))) out.push(this.callNow(it, 'next', [], line));
+    return out;
+  }
+
+  /** A method by name, run now (for the library's own calls of an object's methods): the program's, or the library's. */
+  private callNow(target: JavaValue, name: string, args: JavaValue[], line: number): JavaValue {
+    const code = this.programCode(target, name, args, line);
+    if (code) return 'frame' in code ? this.runNow(code.frame, false) : code.value;
+    return this.instanceCall(target, name, args, line);
+  }
+
+  /** clone() of an object whose class extends a collection: the collection's own clone(), with the fields of its class. */
+  private cloneExtended(target: JavaObjectRef, obj: JavaObject, line: number): JavaValue {
+    const copy = this.stdlib(line, () => callInstanceMethod(target, 'clone', [], this.ctx));
+    const contents = copy?.kind === 'objectRef' ? this.heap.get(copy.heapId) as JavaObject : undefined;
+    if (!contents) throw new UnsupportedFeatureError(`${obj.base}.clone()`, line, true);
+    const heapId = this.allocObject(target.className, new Map([...obj.fields, ...contents.fields]));
+    Object.assign(this.heap.get(heapId)!, { base: obj.base, state: contents.state });
+    return { kind: 'objectRef', heapId, className: target.className };
+  }
+
+  /**
+   * `super(…)` of a class that extends a collection: what `new ArrayList<>(…)`
+   * would make becomes the object's own contents. A constructor that adds a
+   * collection's elements through its own addAll() runs the program's.
+   */
+  private extendLibrary(base: string, self: JavaObjectRef, args: JavaValue[], line: number): void {
+    const obj = this.heap.get(self.heapId) as JavaObject;
+    obj.base = base;
+    const fill = args[0]?.kind === 'objectRef' && this.overridesLibrary(self.className) && isLibraryObject(this.heap.get(args[0].heapId)) ? FILLED_BY[base] : undefined;
+    const size = fill === undefined ? undefined : elementsOf(args[0], this.ctx)?.length;
+    const made = this.stdlib(line, () => newBuiltin(base, fill === undefined ? args : base.endsWith('HashSet') ? [javaInt(Math.ceil(Math.max(size!, 12) / 0.75))] : [], this.ctx));
+    const contents = made?.kind === 'objectRef' ? this.heap.get(made.heapId) as JavaObject : undefined;
+    if (!contents) throw new UnsupportedFeatureError(`The ${base} class`, line, true);
+    for (const [k, v] of contents.fields) obj.fields.set(k, v);
+    obj.state = contents.state;
+    if (contents.native !== undefined) obj.native = contents.native;
+    if (fill !== undefined) this.callNow(self, fill, args, line);
   }
 
   /**
@@ -2648,6 +3037,10 @@ export class Evaluator {
   }
 
   private callStatic(className: string, name: string, args: JavaValue[], line: number): JavaValue {
+    if (className === 'System' && (name === 'setOut' || name === 'setErr')) {
+      this.streams.set(name.slice(3).toLowerCase(), args[0]);
+      return javaNull();
+    }
     const result = this.stdlib(line, () => callStaticMethod(className, name, args, this.ctx), this.staticMayChange(className, name, args));
     // A JDK method JavaTutor's library lacks (#75): never "Unknown method", which reads as a misspelling.
     if (result === undefined) throw new UnsupportedFeatureError(`${className}.${name}()`, line, true);
@@ -2655,10 +3048,11 @@ export class Evaluator {
   }
 
   /** A method by name on a value (dynamic calls, and close() for try-with-resources). */
-  private *callByName(target: JavaValue, name: string, args: JavaValue[], text: string, line: number): Gen<JavaValue> {
-    if (target.kind === 'null') throw nullPointer(`Cannot invoke "${name}()" because "${text}" is null`, line);
+  private *callByName(target: JavaValue, name: string, args: JavaValue[], missing: () => string, line: number): Gen<JavaValue> {
+    if (target.kind === 'null') throw nullPointer(`Cannot invoke ${missing()}`, line);
     const code = this.programCode(target, name, args, line);
     if (code) return 'frame' in code ? ((yield code.frame) ?? javaNull()) : code.value;
+    if (isConcurrent(target, this.ctx)) return yield* this.callAny(target, name, args);
     return this.instanceCall(target, name, args, line);
   }
 
@@ -2683,10 +3077,15 @@ export class Evaluator {
       if (name === 'equals') return javaBool(args[0]?.kind === 'arrayRef' && args[0].heapId === target.heapId);
       if (name === 'hashCode') return javaInt(identityHashCode(target.heapId));
     } else if (target.kind === 'objectRef') {
-      if (target.heapId === SYSTEM_OUT_ID || target.heapId === SYSTEM_ERR_ID) return this.printStream(name, args, line, target.heapId === SYSTEM_ERR_ID);
+      if (target.heapId === SYSTEM_OUT_ID || target.heapId === SYSTEM_ERR_ID) return this.printStream(target, name, args, line);
+      if (target.heapId === SYSTEM_IN_ID) {
+        const r = this.stdlib(line, () => systemInMethod(name, args, this.ctx));
+        if (r) return r;
+        throw new UnsupportedFeatureError(`InputStream.${name}()`, line, true);
+      }
       const obj = this.heap.get(target.heapId);
       if (isBuiltinObject(obj) && target.className === 'Class') {
-        const r = this.classMethod(target, name);
+        const r = this.classMethod(target, name, args, line);
         if (r) return r;
       }
       if (isBuiltinObject(obj) && target.className === 'StackTraceElement') {
@@ -2697,7 +3096,10 @@ export class Evaluator {
         const r = this.throwableMethod(target, name, args, line);
         if (r !== undefined) return r;
       }
-      if (isBuiltinObject(obj)) {
+      if (isLibraryObject(obj)) {
+        const through = obj.base === undefined ? undefined : this.throughOverrides(target, obj.base, name, args, line);
+        if (through) return through;
+        if (obj.base !== undefined && name === 'clone' && args.length === 0) return this.cloneExtended(target, obj, line);
         if (target.className === 'StringBuilder' || target.className === 'StringBuffer') {
           const r = this.stdlib(line, () => stringBuilderMethod(target, name, args, this.ctx), changes);
           if (r !== undefined) return r;
@@ -2723,6 +3125,10 @@ export class Evaluator {
           return javaInt(constant.ordinal - ((this.heap.get((args[0] as JavaObjectRef).heapId) as JavaObject).enumConstant?.ordinal ?? 0));
         }
       }
+      // Number's own byteValue() and shortValue(), for a program's class that extends it (#118).
+      if ((name === 'byteValue' || name === 'shortValue') && args.length === 0 && this.isSubclass(target.className, 'Number')) {
+        return castPrimitive(this.callNow(target, 'intValue', [], line) as JavaPrimitive, name === 'byteValue' ? 'byte' : 'short');
+      }
       if (name === 'equals' && args.length === 1) return javaBool(args[0].kind === 'objectRef' && args[0].heapId === target.heapId);
       if (name === 'hashCode' && args.length === 0) return javaInt(identityHashCode(target.heapId));
       if (name === 'toString' && args.length === 0) return javaString(this.stringify(target));
@@ -2745,7 +3151,8 @@ export class Evaluator {
    * `getClass() == o.getClass()` compares classes), showing its name.
    */
   private classObject(value: JavaValue): JavaValue {
-    return this.classObjectNamed(this.runtimeClassName(value), this.simpleClassName(value));
+    const library = value.kind === 'objectRef' ? this.libraryRuntimeClass(value) : undefined;
+    return this.classObjectNamed(this.runtimeClassName(value), library?.replace(/^.*[.$]/, '') ?? this.simpleClassName(value));
   }
 
   /** The Class object of a class by its getName() (`T.class` gives the same object as getClass()). */
@@ -2759,22 +3166,70 @@ export class Evaluator {
     return ref;
   }
 
-  /** The methods of a Class object JavaTutor has: getName, getSimpleName, toString. */
-  private classMethod(cls: JavaObjectRef, name: string): JavaValue | undefined {
+  /** The class or interface of a Class object, by its getName(); undefined for a primitive or array type. */
+  private classNamed(name: string): ClassSymbol | undefined {
+    const own = [...this.classes.keys()].find(c => c.binaryName === name);
+    if (own) return own;
+    const dot = name.lastIndexOf('.');
+    const [outer, ...inner] = name.slice(dot + 1).split('$');
+    return inner.reduce<ClassSymbol | undefined>((sym, n) => sym?.memberTypes.get(n), library().packages.get(name.slice(0, dot))?.get(outer));
+  }
+
+  private classObjectOf(sym: ClassSymbol): JavaValue {
+    return this.classObjectNamed(sym.binaryName, sym.isAnonymous ? '' : sym.name);
+  }
+
+  /** The methods of a Class object JavaTutor has. */
+  private classMethod(cls: JavaObjectRef, name: string, args: JavaValue[], line: number): JavaValue | undefined {
     const fields = (this.heap.get(cls.heapId) as JavaObject).fields;
+    const className = javaValueToString(fields.get('name')!, this.heap);
+    const isArray = className.startsWith('['), isPrimitive = !isArray && classText(className) === className;
+    const sym = isArray || isPrimitive ? undefined : this.classNamed(className);
+    const is = (test: boolean | undefined) => javaBool(test === true);
     switch (name) {
-      case 'getName': return fields.get('name');
-      case 'getTypeName': {
-        // As getName(), but an array as written: `int[]`, `java.lang.String[]`.
-        const name = javaValueToString(fields.get('name')!, this.heap);
-        const element = /^(\[+)(?:L(.*);|(.))$/.exec(name);
-        const primitives: Record<string, string> = { I: 'int', J: 'long', D: 'double', F: 'float', C: 'char', B: 'byte', S: 'short', Z: 'boolean' };
-        return javaString(element ? (element[2] ?? primitives[element[3]]) + '[]'.repeat(element[1].length) : name);
+      case 'isArray': return is(isArray);
+      case 'isPrimitive': return is(isPrimitive);
+      case 'isInterface': return is(sym?.isInterface);
+      case 'isEnum': return is(sym?.kind === 'enum' && !sym.isAnonymous);
+      case 'isRecord': return is(sym?.kind === 'record');
+      case 'isAnonymousClass': return is(sym?.isAnonymous);
+      case 'getPackageName': return javaString(isPrimitive ? 'java.lang' : /^\[*L?(?:(.*)\.)?/.exec(className)![1] ?? (isArray && !className.includes('L') ? 'java.lang' : ''));
+      case 'getEnumConstants': {
+        const constants = this.constantsOf(cls);
+        return constants && sym ? { kind: 'arrayRef', heapId: this.allocArray(sym.name, constants) } : javaNull();
       }
+      case 'getSuperclass': {
+        if (isPrimitive || sym?.isInterface || className === 'java.lang.Object') return javaNull();
+        if (isArray) return this.classObjectNamed('java.lang.Object', 'Object');
+        // The stubs leave out some of the library's superclasses (AbstractList).
+        const known = sym && (!sym.isLibrary || isExceptionClass(sym.name) || ['String', 'Record', 'Enum', 'Number', 'Boolean', 'Character'].includes(sym.name) || sym.superclass?.symbol.name === 'Number');
+        return known && sym.superclass ? this.classObjectOf(sym.superclass.symbol) : undefined;
+      }
+      case 'getInterfaces':
+        if (!sym || sym.isLibrary) return undefined;
+        return { kind: 'arrayRef', heapId: this.allocArray('Class', sym.interfaces.map(i => this.classObjectOf(i.symbol))) };
+      case 'getComponentType': {
+        if (!isArray) return javaNull();
+        const element = className.slice(1).replace(/^L(.*);$/, '$1');
+        const type = PRIMITIVE_CODES[element] ?? element;
+        return this.classObjectNamed(type, type.startsWith('[') ? `${this.arrayTypeName(type).replace(/^.*[.$]/, '')}` : type.replace(/^.*[.$]/, ''));
+      }
+      case 'isInstance': return is(sym && this.instanceOf(args[0], classType(sym)));
+      case 'cast':
+        if (args[0].kind !== 'null' && sym && !this.instanceOf(args[0], classType(sym))) throw new JavaRuntimeError('ClassCastException', `Cannot cast ${this.runtimeClassName(args[0])} to ${className}`, line);
+        return args[0];
+      case 'getName': return fields.get('name');
+      case 'getTypeName': return javaString(this.arrayTypeName(className));
       case 'getSimpleName': return fields.get('__simpleName__');
-      case 'toString': return javaString(classText(javaValueToString(fields.get('name')!, this.heap)));
+      case 'toString': return javaString(this.stringify(cls));
     }
     return undefined;
+  }
+
+  /** A class's getName(), but an array as written: `int[]`, `java.lang.String[]`. */
+  private arrayTypeName(name: string): string {
+    const element = /^(\[+)(?:L(.*);|(.))$/.exec(name);
+    return element ? (element[2] ?? PRIMITIVE_CODES[element[3]]) + '[]'.repeat(element[1].length) : name;
   }
 
   /** Class.getSimpleName(): `Dog` for Main$Dog, `String`, `int[]`. */
@@ -2796,27 +3251,30 @@ export class Evaluator {
   }
 
   /** System.out, or with `err` System.err. */
-  private printStream(name: string, args: JavaValue[], line: number, err: boolean): JavaValue {
-    const write = (s: string) => (err ? this.appendStderr(s) : this.appendStdout(s));
+  private printStream(target: JavaObjectRef, name: string, args: JavaValue[], line: number): JavaValue {
+    const stream = target.heapId === SYSTEM_ERR_ID ? 'stderr' : 'stdout';
+    const out = this.outputs[stream];
     switch (name) {
-      case 'println':
-        write((args.length > 0 ? charArrayText(args[0], this.ctx) ?? this.stringify(args[0]) : '') + '\n');
+      case 'flush': this.print('', stream); return javaNull();
+      case 'close': this.print('', stream); out.closed = true; return javaNull();
+      case 'checkError': this.print('', stream); return javaBool(out.closed);
+      case 'write':
+        // write(65) waits for the next print, println or flush; write(bytes) doesn't.
+        if (args[0].kind === 'primitive') {
+          out.held += this.stdlib(line, () => bytesText(args, this.ctx), false);
+          if (out.held.endsWith('\n')) this.print('', stream);
+        } else this.print(this.stdlib(line, () => bytesText(args, this.ctx), false), stream);
         return javaNull();
-      case 'print':
-        write(args.length > 0 ? charArrayText(args[0], this.ctx) ?? this.stringify(args[0]) : '');
-        return javaNull();
-      case 'printf': case 'format': {
-        // printf(Locale, …) formats as the US does (#71).
-        if (args[0]?.kind === 'objectRef' && args[0].className === 'Locale') args = args.slice(1);
-        if (args[0].kind === 'null') throw nullPointer('Cannot invoke "String.length()" because "s" is null', line);
-        const fmt = javaValueToString(args[0], this.heap);
-        // Each piece is printed as it is made, so what comes before a bad argument shows (#114).
-        this.stdlib(line, () => { for (const piece of formatPieces(fmt, args.slice(1), this.heap, formatHooks(this.ctx))) write(piece); }, false);
-        return javaNull();
-      }
-      case 'flush': return javaNull();
     }
+    const r = this.stdlib(line, () => printMethod(target, name, args, s => this.print(s, stream), () => {}, this.ctx), false);
+    if (r) return r;
     throw new UnsupportedFeatureError(`PrintStream.${name}()`, line, true);
+  }
+
+  /** Text to a PrintStream or PrintWriter; System.err unless one is given. */
+  private printTo(out: JavaValue | undefined, text: string, line: number): void {
+    if (out) this.stdlib(line, () => writeText(out, text, this.ctx));
+    else this.print(text, 'stderr');
   }
 
   /** A call into the library; `changes` unless it is known to change nothing a step draws (#98: see QUERIES). */
@@ -2830,7 +3288,7 @@ export class Evaluator {
       if (e instanceof StdlibThrow) throw new JavaThrow(e.value);
       if (e instanceof StdlibError) {
         const err = new InterpreterError(e.message, line);
-        if (e instanceof PatternSyntaxError) this.patternErrors.set(err, e);
+        if (e.details) this.errorDetails.set(err, e.details);
         throw err;
       }
       throw e;
@@ -2851,9 +3309,12 @@ export class Evaluator {
   private mayChange(target: JavaValue, name: string): boolean {
     if (target.kind !== 'objectRef' || target.heapId === SYSTEM_OUT_ID || target.heapId === SYSTEM_ERR_ID) return false;
     const obj = this.heap.get(target.heapId);
-    if (!isBuiltinObject(obj)) return false;
-    if (IMMUTABLE_LIBRARY.has(obj.className)) return false;
-    if (!QUERIED.has(obj.className) || !QUERIES.has(name)) return true;
+    if (!isLibraryObject(obj)) return false;
+    const cls = libraryClass(obj);
+    if (IMMUTABLE_LIBRARY.has(cls)) return false;
+    const defined = definedClass(cls);
+    if (defined) return !defined.immutable && !defined.queries?.has(name);
+    if (!QUERIED.has(cls) || !QUERIES.has(name)) return true;
     return (name === 'get' || name === 'getOrDefault') && obj.state?.accessOrder === true;
   }
 
@@ -2868,6 +3329,9 @@ export class Evaluator {
     const line = this.line(e);
     const name = e.cls.name;
     if (name === 'Object') return { kind: 'objectRef', heapId: this.allocObject('Object', new Map(), true), className: 'Object' };
+    if (e.ctor) this.checkNulls(e.ctor, undefined, args, line);
+    // No comparator is the elements' own order.
+    args = args.filter((a, i) => a.kind !== 'null' || !e.ctor?.params[i] || erasedSimpleName(e.ctor.params[i].type) !== 'Comparator');
     // A new object changes nothing a step draws, unless it is made from another (whose entries may be refreshed, #98).
     const changes = args.some(isReference);
     if (name === 'String') return this.stdlib(line, () => newString(args, this.ctx), changes);
@@ -3017,7 +3481,11 @@ export class Evaluator {
    */
   private superConstructor(cls: ClassSymbol, self: JavaObjectRef, args: JavaValue[], ctor?: MethodSymbol): void {
     if (!cls.superclass || cls.superclass.symbol.name === 'Object') return;
-    if (!this.isThrowable(self)) return;
+    if (!this.isThrowable(self)) {
+      const { name } = cls.superclass.symbol;
+      if (LIST_LIKE.has(name) || SET_LIKE.has(name) || MAP_LIKE.has(name) || name === 'Random' || name === 'Thread') this.extendLibrary(name, self, args, this.top().line);
+      return;
+    }
     this.heapVersion++;
     (this.heap.get(self.heapId) as JavaObject).throwable = throwableFromArgs(args, this.ctx, ctor ? causeConstructor(ctor) : undefined, cls.superclass.symbol.name);
   }
@@ -3038,7 +3506,7 @@ export class Evaluator {
         if (item.kind === 'field') {
           this.stepAt(item.range.line);
           const v = this.isPure(item.value) ? this.pv(item.value) : yield* this.gv(item.value);
-          this.counted(fieldReference(this.heap, frame.thisValue!, this.fieldKey(frame.thisValue!, item.field), runtimeTypeName(item.field.type), 'this', item.range.line), frame.thisValue!).set(v);
+          this.counted(fieldReference(this.heap, frame.thisValue!, this.fieldKey(frame.thisValue!, item.field), runtimeTypeName(item.field.type), () => '', item.range.line), frame.thisValue!).set(v);
         } else if (item.kind === 'block') {
           yield* this.blockIn(item.body, initScope, undefined);
         }
@@ -3064,7 +3532,11 @@ export class Evaluator {
     const same = (v: JavaValue | undefined) => v?.kind === 'objectRef' && v.heapId === target.heapId;
     switch (`${name}/${args.length}`) {
       case 'printStackTrace/0':
-        this.appendStderr(this.stackTraceText(target));
+        this.printTo(this.streams.get('err'), this.stackTraceText(target), line);
+        return javaNull();
+      case 'printStackTrace/1':
+        if (args[0].kind === 'null') throw nullPointer('', line);
+        this.printTo(args[0], this.stackTraceText(target), line);
         return javaNull();
       case 'getMessage/0': return state.message;
       case 'getLocalizedMessage/0': return this.invokeUser(target, 'getMessage', []) ?? state.message;
@@ -3088,7 +3560,7 @@ export class Evaluator {
       case 'getStackTrace/0': {
         // The frames it was made in (#75), each a StackTraceElement: Main.f(Main.java:10).
         const frames = (this.exceptionTraces.get(target.heapId) ?? []).flatMap(t => {
-          const m = /^(.*)\.([^.(]+)\((.*):(\d+)\)$/.exec(t);
+          const m = /^(?:java\.base\/)?(.*)\.([^.(]+)\((.*):(\d+)\)$/.exec(t);
           if (!m) return [];
           const fields = new Map<string, JavaValue>([
             ['declaringClass', javaString(m[1])], ['methodName', javaString(m[2])], ['fileName', javaString(m[3])], ['lineNumber', javaInt(Number(m[4]))],
@@ -3133,9 +3605,14 @@ export class Evaluator {
    */
   private *stringOf(value: JavaValue): Gen<string> {
     if (value.kind === 'objectRef') {
-      // A library collection, map, entry or Optional prints its contents, each through stringOf too (#98).
       const obj = this.heap.get(value.heapId);
-      if (isBuiltinObject(obj) && !this.isThrowable(value)) {
+      const code = isBuiltinObject(obj) ? undefined : this.programCode(value, 'toString', [], this.top()?.line ?? 0, this.callbackMethod('toString', 0));
+      if (code) {
+        const result = 'frame' in code ? ((yield code.frame) ?? javaNull()) : code.value;
+        return result.kind === 'string' ? result.value : 'null';
+      }
+      // A library collection, map, entry or Optional prints its contents, each through stringOf too (#98).
+      if (isLibraryObject(obj) && !this.isThrowable(value)) {
         const parts: string[] = [];
         const element = function* (this: Evaluator, e: JavaValue, self: string): Gen<string> {
           return e.kind === 'objectRef' && e.heapId === value.heapId ? self : yield* this.stringOf(e);
@@ -3146,7 +3623,7 @@ export class Evaluator {
           for (let i = 0; i < keys.length; i++) parts.push(`${yield* element(keys[i], '(this Map)')}=${yield* element(values[i] ?? javaNull(), '(this Map)')}`);
           return `{${parts.join(', ')}}`;
         }
-        const elements = collectionElements(obj, this.heap);
+        const elements = this.libraryOverride(value, 'iterator', 0) ? this.iterated(value) : collectionElements(obj, this.heap);
         if (elements) {
           for (const e of [...elements]) parts.push(yield* element(e, '(this Collection)'));
           return `[${parts.join(', ')}]`;
@@ -3157,11 +3634,6 @@ export class Evaluator {
           return inner === undefined ? `${value.className}.empty` : `${value.className}[${yield* this.stringOf(inner)}]`;
         }
         return this.stringify(value);
-      }
-      const code = this.programCode(value, 'toString', [], this.top()?.line ?? 0, this.callbackMethod('toString', 0));
-      if (code) {
-        const result = 'frame' in code ? ((yield code.frame) ?? javaNull()) : code.value;
-        return result.kind === 'string' ? result.value : 'null';
       }
     }
     return this.stringify(value);
@@ -3176,21 +3648,26 @@ export class Evaluator {
           const exc = formatException(value, this.heap, this.ctx.binaryName, this.localizedMessage(value));
           if (exc !== undefined) return exc;
         }
-        if (obj.enumConstant) return obj.enumConstant.name;
+        if (obj.enumConstant) return (obj.builtin && definedClass(value.className)?.text?.(obj, this.ctx, value)) || obj.enumConstant.name;
         if (obj.lambda) return `${(obj.lambda.run as LambdaRun).node.owner.binaryName}$$Lambda@${identityHash(value.heapId)}`;
-        if (!obj.builtin) return `${this.binaryName(value.className)}@${identityHash(value.heapId)}`;
+        if (!isLibraryObject(obj)) return `${this.binaryName(value.className)}@${identityHash(value.heapId)}`;
         const element = (e: JavaValue, self: string) => (e.kind === 'objectRef' && e.heapId === value.heapId ? self : this.stringify(e));
         const map = mapContents(obj, this.heap);
         if (map) return '{' + map.keys.map((k, i) => element(k, '(this Map)') + '=' + element(map.values[i], '(this Map)')).join(', ') + '}';
-        const elements = collectionElements(obj, this.heap);
+        const elements = this.libraryOverride(value, 'iterator', 0) ? this.iterated(value) : collectionElements(obj, this.heap);
         if (elements) return '[' + elements.map(e => element(e, '(this Collection)')).join(', ') + ']';
+        const text = definedClass(value.className)?.text;
+        if (text) return text(obj, this.ctx, value);
         if (value.className === 'MapEntry') return this.stringify(obj.fields.get('key')!) + '=' + this.stringify(obj.fields.get('value')!);
         if (isOptionalClass(value.className)) return optionalText(obj, v => this.stringify(v));
-        if (value.className === 'Class') return classText(javaValueToString(obj.fields.get('name') ?? javaNull(), this.heap));
+        if (value.className === 'Class') {
+          const name = javaValueToString(obj.fields.get('name') ?? javaNull(), this.heap);
+          return this.classNamed(name)?.isInterface ? `interface ${name}` : classText(name);
+        }
         if (value.className === 'Locale') return javaValueToString(obj.fields.get('tag') ?? javaNull(), this.heap);
         if (value.className === 'StackTraceElement') {
           const f = (k: string) => javaValueToString(obj.fields.get(k) ?? javaNull(), this.heap);
-          return `${f('declaringClass')}.${f('methodName')}(${f('fileName')}:${f('lineNumber')})`;
+          return `${/^java\./.test(f('declaringClass')) ? 'java.base/' : ''}${f('declaringClass')}.${f('methodName')}(${f('fileName')}:${f('lineNumber')})`;
         }
       }
     }
@@ -3203,6 +3680,9 @@ export class Evaluator {
 }
 
 // ── Helpers ──
+
+/** The primitive types as an array's class name has them: `[I`. */
+const PRIMITIVE_CODES: Record<string, string> = { I: 'int', J: 'long', D: 'double', F: 'float', C: 'char', B: 'byte', S: 'short', Z: 'boolean' };
 
 /** Class.toString(): `class Main$Point`, or a primitive type's bare name (`int`). */
 function classText(name: string): string {
@@ -3238,6 +3718,16 @@ function* immediately<T>(value: T): Gen<T> {
 }
 
 /** A generator that runs one frame and returns its result (for a nested drive). */
+/** A loop's body that does nothing: `while (!done) {}`. */
+function isEmptyBody(s: B.BStmt): boolean {
+  return s.kind === 'Empty' || (s.kind === 'Block' && s.statements.every(isEmptyBody));
+}
+
+/** May a library method make its thread wait, or run the program's code as a thread (threads.ts)? */
+function waits(m: MethodSymbol): boolean {
+  return CONCURRENT.has(m.owner.name) || (m.owner.name === 'Object' && MONITOR_METHODS.has(m.name)) || (m.owner.name === 'TimeUnit' && m.name === 'sleep');
+}
+
 function* callFrame(frame: Frame): Gen<JavaValue | undefined> {
   return yield frame;
 }
@@ -3279,23 +3769,3 @@ function mentionsLocal(node: unknown, local: LocalSymbol): boolean {
   return visit(node);
 }
 
-/** Does an expression bind a pattern variable (o instanceof String s)? */
-function hasBinding(e: B.BExpr): boolean {
-  switch (e.kind) {
-    case 'InstanceOf': return e.binding !== undefined || hasBinding(e.expr);
-    case 'Logical': case 'Binary': return hasBinding(e.left) || hasBinding(e.right);
-    case 'Unary': return hasBinding(e.operand);
-    case 'Conditional': return hasBinding(e.cond) || hasBinding(e.then) || hasBinding(e.else);
-    default: return false;
-  }
-}
-
-/** Whether a statement can finish normally (JLS §14.22, roughly). */
-function canCompleteNormally(s: B.BStmt): boolean {
-  switch (s.kind) {
-    case 'Return': case 'Throw': case 'Break': case 'Continue': case 'Yield': return false;
-    case 'Block': return s.statements.length === 0 || canCompleteNormally(s.statements[s.statements.length - 1]);
-    case 'If': return !s.else || canCompleteNormally(s.then) || canCompleteNormally(s.else);
-    default: return true;
-  }
-}

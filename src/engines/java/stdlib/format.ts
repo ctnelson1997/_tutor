@@ -18,12 +18,14 @@ import { type JavaValue, type JavaHeapEntry, isJavaArray, javaValueToString, jav
 import { shortestDouble } from '../numeric';
 import { StdlibError } from './context';
 import { UnsupportedFeatureError } from '../errors';
+import { bigDecimalValue, bigIntegerValue } from './bigNumbers';
+import { type Decimal, abs, plainText, round, withScale } from './decimal';
 import { hexString } from './numbers';
 
 /** What follows a %: an argument index, flags (`<` is the previous argument again), width, precision, a t of the dates' conversions, and the conversion. */
 const SPEC = /%(\d+\$)?([-#+ 0,(<]*)(\d+)?(\.\d+)?([tT])?([a-zA-Z%])/y;
 
-const BOXES: Record<string, string> = {
+export const BOXES: Record<string, string> = {
   int: 'Integer', long: 'Long', short: 'Short', byte: 'Byte', char: 'Character',
   float: 'Float', double: 'Double', boolean: 'Boolean',
 };
@@ -149,47 +151,37 @@ function group(intDigits: string): string {
   return intDigits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
-/** `x` (finite, not negative) with `precision` digits after the point, rounded half up. */
-function fixed(x: number, precision: number): string {
-  let n = 0n;
-  if (x !== 0) {
-    const { digits, exponent } = shortestDouble(x);
-    const shift = exponent - digits.length + 1 + precision; // x × 10^precision = digits × 10^shift
-    const d = BigInt(digits);
-    if (shift >= 0) {
-      n = d * 10n ** BigInt(shift);
-    } else {
-      const unit = 10n ** BigInt(-shift);
-      n = d / unit + ((d % unit) * 2n >= unit ? 1n : 0n);
-    }
-  }
-  const text = n.toString().padStart(precision + 1, '0');
-  return precision > 0 ? `${text.slice(0, -precision)}.${text.slice(-precision)}` : text;
-}
-
-/** `x` (finite, not negative) rounded half up to `significant` digits: the digits, and the exponent of the first. */
-function rounded(x: number, significant: number): { digits: string; exponent: number } {
-  if (x === 0) return { digits: '0'.repeat(significant), exponent: 0 };
+/** A double's shortest digits, as Double.toString has them. */
+function shown(x: number): Decimal {
+  if (x === 0) return { unscaled: 0n, scale: 0 };
   const { digits, exponent } = shortestDouble(x);
-  if (digits.length <= significant) return { digits: digits.padEnd(significant, '0'), exponent };
-  const d = BigInt(digits), unit = 10n ** BigInt(digits.length - significant);
-  const n = d / unit + ((d % unit) * 2n >= unit ? 1n : 0n);
-  const text = n.toString();
-  // 9.995 to three digits is 10.0: one more digit, so the exponent goes up.
-  return text.length > significant ? { digits: text.slice(0, significant), exponent: exponent + 1 } : { digits: text, exponent };
+  return { unscaled: BigInt(digits), scale: digits.length - 1 - exponent };
 }
 
-/** `x` (finite, not negative) in computerized scientific notation: `1.234560e+01`. */
-function scientific(x: number, precision: number): string {
+/** `x` (not negative) with `precision` digits after the point, rounded half up. */
+const fixed = (x: Decimal, precision: number) => plainText(withScale(x, precision, 'HALF_UP'));
+
+/** `x` (not negative) rounded half up to `significant` digits: the digits, and the exponent of the first. */
+function rounded(x: Decimal, significant: number): { digits: string; exponent: number } {
+  // A BigDecimal's 0.00 has an exponent too: 0.000e-02.
+  if (x.unscaled === 0n) return { digits: '0'.repeat(significant), exponent: -x.scale };
+  // 9.995 to three digits is 10.0: one more digit, so the exponent goes up.
+  const r = round(x, { precision: significant, mode: 'HALF_UP' });
+  const digits = r.unscaled.toString();
+  return { digits: digits.padEnd(significant, '0'), exponent: digits.length - 1 - r.scale };
+}
+
+/** `x` (not negative) in computerized scientific notation: `1.234560e+01`. */
+function scientific(x: Decimal, precision: number): string {
   const { digits, exponent } = rounded(x, precision + 1);
   const mantissa = precision > 0 ? `${digits[0]}.${digits.slice(1)}` : digits;
   return `${mantissa}e${exponent < 0 ? '-' : '+'}${String(Math.abs(exponent)).padStart(2, '0')}`;
 }
 
 /** %g: decimal notation when the value, rounded to `precision` significant digits, is in [10^-4, 10^precision). */
-function general(x: number, precision: number): string {
+function general(x: Decimal, precision: number): string {
   const p = precision === 0 ? 1 : precision;
-  if (x === 0) return fixed(0, p - 1);
+  if (x.unscaled === 0n) return x.scale === 0 ? fixed(x, p - 1) : scientific(x, p - 1);
   const { exponent } = rounded(x, p);
   return exponent >= -4 && exponent < p ? fixed(x, p - 1 - exponent) : scientific(x, p - 1);
 }
@@ -294,15 +286,21 @@ function formatArgument(s: Specifier, arg: JavaValue, heap: Map<string, JavaHeap
     if (!isOf(types)) throw new StdlibError(`IllegalFormatConversionException: ${conv} != ${className(arg)}`);
   };
 
+  const whole = bigIntegerValue(arg, { heap });
   if (conv === 'b') return text(arg.kind === 'null' ? 'false' : arg.kind === 'primitive' && typeof arg.value === 'boolean' ? String(arg.value) : 'true');
   if (arg.kind === 'null') return text('null');
   switch (conv) {
     case 'd': {
-      only('int', 'long', 'short', 'byte');
-      const n = BigInt((arg as { value: number | bigint }).value);
+      if (whole === undefined) only('int', 'long', 'short', 'byte');
+      const n = whole ?? BigInt((arg as { value: number | bigint }).value);
       return number(n < 0n, (n < 0n ? -n : n).toString());
     }
     case 'x': case 'o': {
+      if (whole !== undefined) {
+        // A BigInteger has a sign, not a width.
+        const digits = (whole < 0n ? -whole : whole).toString(conv === 'x' ? 16 : 8);
+        return number(whole < 0n, has('#') ? (conv === 'x' ? `0x${digits}` : `0${digits}`) : digits);
+      }
       only('int', 'long', 'short', 'byte');
       const { value, javaType } = arg as { value: number | bigint; javaType: string };
       for (const c of '( +') if (has(c)) throw flagMismatch(conv, c);
@@ -311,12 +309,14 @@ function formatArgument(s: Specifier, arg: JavaValue, heap: Map<string, JavaHeap
       return number(false, has('#') ? (conv === 'x' ? `0x${digits}` : `0${digits}`) : digits);
     }
     case 'f': case 'e': case 'g': case 'a': {
-      only('double', 'float');
-      const x = javaValueToNumber(arg);
+      const decimal = conv === 'a' ? undefined : bigDecimalValue(arg, { heap });
+      if (!decimal) only('double', 'float');
+      const x = decimal ? 0 : javaValueToNumber(arg);
       if (x !== x) return justified(s, 'NaN');
-      const negative = x < 0 || Object.is(x, -0), magnitude = Math.abs(x), p = precision < 0 ? 6 : precision;
-      if (magnitude === Infinity) return number(negative, 'Infinity', false);
-      if (conv === 'a') return number(negative, `0x${hexadecimal(magnitude, precision)}`);
+      const negative = decimal ? decimal.unscaled < 0n : x < 0 || Object.is(x, -0), p = precision < 0 ? 6 : precision;
+      if (Math.abs(x) === Infinity) return number(negative, 'Infinity', false);
+      if (conv === 'a') return number(negative, `0x${hexadecimal(Math.abs(x), precision)}`);
+      const magnitude = decimal ? { unscaled: abs(decimal.unscaled), scale: decimal.scale } : shown(Math.abs(x));
       const digits = conv === 'f' ? fixed(magnitude, p) : conv === 'e' ? scientific(magnitude, p) : general(magnitude, p);
       // The # flag keeps the point of a number without decimals.
       return number(negative, has('#') && p === 0 ? digits.replace(/^\d+/, '$&.') : digits);

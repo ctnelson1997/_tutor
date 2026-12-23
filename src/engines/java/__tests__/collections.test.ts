@@ -252,6 +252,43 @@ describe('drawing collections', () => {
   });
 });
 
+describe('a class that extends a collection (#118)', () => {
+  it('is drawn with its contents, then the fields its own classes declare', () => {
+    const { last } = runClean(program(`Cache<String, Integer> c = new Cache<>(2);
+    c.put("a", 1); c.put("b", 2); c.get("a"); c.put("c", 3);
+    Team t = new Team(); t.add("Mia");
+    List<Integer> anonymous = new ArrayList<>() {{ add(4); }};
+    Tags tags = new Tags(); tags.add(9); tags.add(3);
+    System.out.println(c);`, `  static class Cache<K, V> extends LinkedHashMap<K, V> {
+    final int max;
+    Cache(int max) { super(16, 0.75f, true); this.max = max; }
+    @Override protected boolean removeEldestEntry(Map.Entry<K, V> e) { return size() > max; }
+  }
+  static class Team extends ArrayList<String> { String title = "T"; Team other; }
+  static class Tags extends TreeSet<Integer> { int k = 1; }`));
+    expect(last.stdout).toEqual(['{a=1, c=3}']);
+    expect(drawn(last, 'c')).toBe('Cache map ["a"=1, "c"=3, .max=2]');
+    expect(drawn(last, 't')).toBe('Team list [Mia, T, null]');
+    expect(target(last, variable(last, 't'))!.properties.map(p => p.key)).toEqual(['0', '.title', '.other']);
+    expect(drawn(last, 'anonymous')).toBe('Main$1 list [4]');
+    expect(drawn(last, 'tags')).toBe('Tags set [3, 9, 1]');
+  });
+
+  it("shows the frame of removeEldestEntry with the map's eldest entry, and of an override the library calls", () => {
+    const { snapshots } = runClean(program(`Loud s = new Loud(); s.addAll(List.of("x"));
+    new LinkedHashMap<String, Integer>() { protected boolean removeEldestEntry(Map.Entry<String, Integer> eldest) { return false; } }.put("k", 1);`, `  static class Loud extends HashSet<String> {
+    @Override public boolean add(String s) {
+      return super.add(s);
+    }
+  }`));
+    const frames = new Set(snapshots.map(s => s.callStack.map(f => f.name).join(' > ')));
+    expect([...frames]).toEqual(['main', 'main > add', 'main > removeEldestEntry']);
+    const step = snapshots.find(s => s.callStack.at(-1)!.name === 'removeEldestEntry')!;
+    const eldest = target(step, step.callStack.at(-1)!.variables[0].value)!;
+    expect(eldest.properties.map(p => p.key)).toEqual(['key', 'value']);
+  });
+});
+
 describe("a map's keys (#113)", () => {
   const pointMap = program(`Map<Point, String> names = new HashMap<>();
     names.put(new Point(3, 4), "home");`, '  static class Point { int x, y; Point(int x, int y) { this.x = x; this.y = y; } }');
@@ -370,6 +407,79 @@ describe('views of a TreeSet and a TreeMap (#117)', () => {
     System.out.println(tm);
     try { head.put(2, "y"); } catch (IllegalArgumentException e) { System.out.println(e.getMessage()); }`));
     expect(stdout).toEqual(['{0=z, 1=a, 2=b}', 'key out of range']);
+  });
+});
+
+describe('the collections of #118', () => {
+  const DAYS = '  enum Day { MON, TUE, WED }';
+
+  it('draw an EnumMap and an EnumSet with what they hold, in the order of the constants', () => {
+    const { last } = runClean(program(`EnumMap<Day, Integer> hours = new EnumMap<>(Day.class);
+    hours.put(Day.WED, 3);
+    hours.put(Day.MON, 1);
+    EnumSet<Day> rest = EnumSet.complementOf(EnumSet.of(Day.TUE));
+    Day first = Day.MON, third = Day.WED;`, DAYS));
+    const hours = target(last, variable(last, 'hours'))!, rest = target(last, variable(last, 'rest'))!;
+    expect([hours.label, hours.objectType, rest.label, rest.objectType]).toEqual(['EnumMap', 'map', 'EnumSet', 'set']);
+    expect(hours.properties.map(p => [p.keyValue, p.value])).toEqual([
+      [variable(last, 'first'), expect.objectContaining({ value: 1 })],
+      [variable(last, 'third'), expect.objectContaining({ value: 3 })],
+    ]);
+    expect(rest.properties.map(p => p.value)).toEqual([variable(last, 'first'), variable(last, 'third')]);
+  });
+
+  it('keep an EnumMap iterator going whatever changes, and an EnumSet one on what the set had', () => {
+    const { stdout } = runClean(program(`EnumMap<Day, Integer> m = new EnumMap<>(Map.of(Day.MON, 1));
+    for (Day d : m.keySet()) { System.out.print(d + " "); if (d == Day.MON) m.put(Day.WED, 3); m.remove(d); }
+    System.out.println(m);
+    EnumSet<Day> s = EnumSet.of(Day.MON);
+    for (Day d : s) { System.out.print(d + " "); s.add(Day.WED); }
+    System.out.println(s);`, DAYS));
+    expect(stdout).toEqual(['MON WED {}', 'MON [MON, WED]']);
+  });
+
+  it('draw a ListIterator with its list and its place, going both ways', () => {
+    const { snapshots, last } = runClean(program(`List<String> l = new ArrayList<>(List.of("a", "b"));
+    ListIterator<String> it = l.listIterator(2);
+    it.previous();
+    it.add("x");`));
+    const cursors = snapshots.map(s => target(s, variable(s, 'it'))).filter(o => o !== undefined).map(o => o.properties.find(p => p.key === 'cursor')!.value);
+    expect(cursors.map(c => (c as PrimitiveValue).value)).toEqual([2, 1, 2]);
+    expect(target(last, variable(last, 'it'))!.properties[0]).toEqual({ key: 'collection', value: variable(last, 'l') });
+    expect(drawn(last, 'l')).toBe('ArrayList list [a, x, b]');
+  });
+
+  it('draw a Hashtable in the order it goes through its buckets, from the last', () => {
+    const { last } = runClean(program('Hashtable<Integer, String> h = new Hashtable<>();\n    for (int i = 1; i <= 3; i++) h.put(i, "v" + i);\n    h.put(12, "w");'));
+    expect(drawn(last, 'h')).toBe('Hashtable map [3=v3, 2=v2, 12=w, 1=v1]');
+  });
+
+  it('draw a StringJoiner with its text and summary statistics with their numbers', () => {
+    const { last } = runClean(program(`StringJoiner j = new StringJoiner("-", "<", ">");
+    j.add("a").add("b");
+    IntSummaryStatistics s = new IntSummaryStatistics();
+    s.accept(4);
+    s.accept(8);`));
+    expect(drawn(last, 'j')).toBe('StringJoiner object [<a-b>, -, <, >]');
+    expect(drawn(last, 's')).toBe('IntSummaryStatistics object [2, 12, 4, 8, 6]');
+  });
+});
+
+describe("a library collection's class (#118)", () => {
+  it.each([
+    ['List.of(1, 2)', 'java.util.ImmutableCollections$List12', false],
+    ['Stream.of(1).toList()', 'java.util.ImmutableCollections$ListN', false],
+    ['Arrays.asList(1)', 'java.util.Arrays$ArrayList', false],
+    ['Collections.emptyList()', 'java.util.Collections$EmptyList', false],
+    ['Collections.unmodifiableList(new ArrayList<>())', 'java.util.Collections$UnmodifiableRandomAccessList', false],
+    ['new ArrayList<>(List.of(1, 2)).subList(0, 1)', 'java.util.ArrayList$SubList', false],
+    ['new LinkedHashMap<>().keySet()', 'java.util.LinkedHashMap$LinkedKeySet', false],
+    ['new TreeMap<>().entrySet()', 'java.util.TreeMap$EntrySet', false],
+    ['Map.of(1, 2, 3, 4)', 'java.util.ImmutableCollections$MapN', false],
+    ['new ArrayList<>()', 'java.util.ArrayList', true],
+  ])('of %s is %s', (expression, name, isArrayList) => {
+    const { stdout } = runClean(`import java.util.stream.*;\n${program(`Object o = ${expression};\n    System.out.println(o.getClass().getName() + " " + (o instanceof ArrayList));`)}`);
+    expect(stdout).toEqual([`${name} ${isArrayList}`]);
   });
 });
 

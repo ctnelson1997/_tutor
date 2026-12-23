@@ -33,7 +33,8 @@ export interface TypeVarT { tag: 'typevar'; name: string; bound: JType; id: numb
 export interface WildcardT { tag: 'wildcard'; kind: 'extends' | 'super' | 'unbounded'; bound?: JType }
 export interface NullT { tag: 'null' }
 export interface VoidT { tag: 'void' }
-export interface DynamicT { tag: 'dynamic' }
+/** `gap` names the class of the JDK's that JavaTutor lacks, where that is why. */
+export interface DynamicT { tag: 'dynamic'; gap?: string }
 /** A type javac has reported an error for; `name` is what the program calls it, as later messages do. */
 export interface ErrorT { tag: 'error'; name?: string }
 
@@ -323,4 +324,13 @@ export function binaryPromote(a: PrimitiveT, b: PrimitiveT): PrimitiveT {
 /** A numeric (or boolean) type, unboxed if it is a wrapper. */
 export function primitiveOf(t: JType): PrimitiveT | undefined {
   return t.tag === 'primitive' ? t : unboxedType(t);
+}
+
+/** A parameter's erased type by simple name, as reflection names it: `int`, `List`, `Object[]`. */
+export function erasedSimpleName(t: JType): string {
+  const e = erasure(t);
+  if (e.tag === 'primitive') return e.name;
+  if (e.tag === 'array') return `${erasedSimpleName(e.component)}[]`;
+  if (e.tag === 'class') return e.symbol.name;
+  return 'Object';
 }

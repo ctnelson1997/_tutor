@@ -1,0 +1,8 @@
+{
+  "stdout": "[one][two][][last]\nHW\n5abcde 3afghe -1\n  2.3|[1, 2]cdyA 16\n  2...\n[java.lang.IllegalStateException: bad, Caused by: java.io.IOException: why]\nstopped true\nprinted second\nwritten first\nbefore the row\nrow\nbac\n8 captured\n[104, -61, -87] true\nxy\nB\nabcd|\nabcdef|\nStream closed\n",
+  "stderr": "",
+  "exitCode": 0,
+  "exception": null,
+  "compileError": null,
+  "sourceSha256": "150f5e85cc703a6f97e4c69e010d25075cab459aa93a978e6ac2a606de6fb49e"
+}

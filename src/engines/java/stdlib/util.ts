@@ -10,9 +10,12 @@ import {
   type JavaArray,
   type JavaType,
   type JavaObject,
+  type JavaObjectRef,
   isJavaArray,
   isJavaObject,
   isBuiltinObject,
+  isLibraryObject,
+  libraryClass,
   collectionElements,
   mapContents,
   javaValueToNumber,
@@ -23,14 +26,16 @@ import {
   qualifiedLibraryName,
 } from '../types';
 import { type StdlibContext, StdlibError } from './context';
+import { definedClass, objectOfClass } from './registry';
 import { applyFunction } from './functional';
 
 /** Class names that store their contents in a `__data__` backing array. */
 export const LIST_LIKE = new Set([
   'ArrayList', 'LinkedList', 'Vector', 'Stack', 'ArrayDeque', 'PriorityQueue',
+  'CopyOnWriteArrayList', 'ArrayBlockingQueue', 'LinkedBlockingQueue', 'ConcurrentLinkedQueue',
 ]);
-export const SET_LIKE = new Set(['HashSet', 'LinkedHashSet', 'TreeSet']);
-export const MAP_LIKE = new Set(['HashMap', 'LinkedHashMap', 'TreeMap']);
+export const SET_LIKE = new Set(['HashSet', 'LinkedHashSet', 'TreeSet', 'EnumSet']);
+export const MAP_LIKE = new Set(['HashMap', 'LinkedHashMap', 'TreeMap', 'EnumMap', 'Hashtable', 'ConcurrentHashMap']);
 /**
  * Views of another collection (#21): a map's keySet(), values() and
  * entrySet(), and a list's subList(). The collection they show is their
@@ -39,24 +44,25 @@ export const MAP_LIKE = new Set(['HashMap', 'LinkedHashMap', 'TreeMap']);
 export const VIEW_CLASSES = new Set(['KeySet', 'Values', 'EntrySet', 'SubList']);
 
 /** Classes that are a java.util.List: their equals() compares elements in order. */
-const LIST_CLASSES = new Set(['ArrayList', 'LinkedList', 'Vector', 'Stack', 'SubList']);
+const LIST_CLASSES = new Set(['ArrayList', 'LinkedList', 'Vector', 'Stack', 'SubList', 'CopyOnWriteArrayList']);
 /** Classes that are a java.util.Set: their equals() compares contents. */
 const SET_CLASSES = new Set([...SET_LIKE, 'KeySet', 'EntrySet']);
 
-/** The library object a value refers to, if it is one. */
+/** The library object a value refers to, if it is one (or an object of a program's class that extends a library class). */
 export function builtinObject(value: JavaValue | undefined, ctx: Pick<StdlibContext, 'heap'>): JavaObject | undefined {
   if (value?.kind !== 'objectRef') return undefined;
   const obj = ctx.heap.get(value.heapId);
-  return isBuiltinObject(obj) ? obj : undefined;
+  return isLibraryObject(obj) ? obj : undefined;
 }
 
 /** What kind of collection a library object is, for equals() and hashCode(); undefined for other objects. */
 export function collectionKind(obj: JavaObject | undefined): 'list' | 'set' | 'map' | 'collection' | undefined {
-  if (!obj?.builtin) return undefined;
-  if (LIST_CLASSES.has(obj.className)) return 'list';
-  if (SET_CLASSES.has(obj.className)) return 'set';
-  if (MAP_LIKE.has(obj.className)) return 'map';
-  return obj.className === 'Values' || LIST_LIKE.has(obj.className) ? 'collection' : undefined;
+  if (!isLibraryObject(obj)) return undefined;
+  const cls = libraryClass(obj);
+  if (LIST_CLASSES.has(cls)) return 'list';
+  if (SET_CLASSES.has(cls)) return 'set';
+  if (MAP_LIKE.has(cls)) return 'map';
+  return cls === 'Values' || LIST_LIKE.has(cls) ? 'collection' : undefined;
 }
 
 /** The elements of any library collection or view, in iteration order (a live array, or a copy for a subList), or undefined. */
@@ -147,16 +153,24 @@ export function mapArrays(
 export function valuesEqual(a: JavaValue, b: JavaValue, ctx: StdlibContext): boolean {
   if (a.kind === 'objectRef') {
     const obj = ctx.heap.get(a.heapId);
-    if (isBuiltinObject(obj)) {
-      if (b.kind === 'objectRef' && b.heapId === a.heapId) return true;
-      const equal = collectionEquals(obj, b, ctx);
-      if (equal !== undefined) return equal;
-    } else {
+    if (!isBuiltinObject(obj)) {
       const r = ctx.invokeUserMethod(a, 'equals', [b]);
       if (r !== undefined) return javaValueToBoolean(r);
     }
+    if (isLibraryObject(obj)) {
+      if (b.kind === 'objectRef' && b.heapId === a.heapId) return true;
+      const equal = collectionEquals(obj, b, ctx);
+      if (equal !== undefined) return equal;
+    }
   }
   return javaEquals(a, b);
+}
+
+/** `super.equals(b)` in a program's class that extends a library class (#118): the library's own, whatever the class overrides. */
+export function libraryEquals(a: JavaObjectRef, b: JavaValue, ctx: StdlibContext): boolean {
+  if (b.kind === 'objectRef' && b.heapId === a.heapId) return true;
+  const obj = builtinObject(a, ctx);
+  return (obj && collectionEquals(obj, b, ctx)) ?? false;
 }
 
 /**
@@ -171,6 +185,11 @@ function collectionEquals(obj: JavaObject, other: JavaValue, ctx: StdlibContext)
     const o = builtinObject(other, ctx);
     if (o?.className !== 'MapEntry') return false;
     return valuesEqual(obj.fields.get('key')!, o.fields.get('key')!, ctx) && valuesEqual(obj.fields.get('value')!, o.fields.get('value')!, ctx);
+  }
+  const defined = definedClass(obj.className)?.equals;
+  if (defined) {
+    const same = objectOfClass(other, obj.className, ctx);
+    return same !== undefined && defined(obj, same, ctx);
   }
   const kind = collectionKind(obj);
   if (kind === undefined || kind === 'collection') return undefined;
@@ -201,8 +220,16 @@ export function compareValues(a: JavaValue, b: JavaValue, ctx: StdlibContext): n
     const r = ctx.invokeUserMethod(a, 'compareTo', [b]);
     if (r !== undefined) return javaValueToNumber(r);
     // Only a class that implements Comparable has a natural order (#62).
-    const library = isBuiltinObject(ctx.heap.get(a.heapId));
-    const name = library ? qualifiedLibraryName(a.className) : ctx.binaryName?.(a.className) ?? a.className;
+    const obj = ctx.heap.get(a.heapId);
+    const library = isBuiltinObject(obj);
+    const defined = library ? definedClass(a.className)?.compare : undefined;
+    if (defined) {
+      if (b.kind === 'null') throw new StdlibError(`NullPointerException${definedClass(a.className)?.nullCompared ? `: ${definedClass(a.className)!.nullCompared}` : ''}`);
+      const same = objectOfClass(b, a.className, ctx);
+      if (!same) throw new StdlibError(`ClassCastException: ${classCastMessage(ctx.className?.(b) ?? 'java.lang.Object', false, qualifiedLibraryName(a.className))}`);
+      return defined(obj as JavaObject, same, ctx);
+    }
+    const name = library ? ctx.className?.(a) ?? qualifiedLibraryName(a.className) : ctx.binaryName?.(a.className) ?? a.className;
     throw new StdlibError(`ClassCastException: ${classCastMessage(name, !library, 'java.lang.Comparable')}`);
   }
   return compareJava(a, b);
@@ -215,7 +242,7 @@ export function compareValues(a: JavaValue, b: JavaValue, ctx: StdlibContext): n
  * reversed() the `base` comparator it reverses. The drawing shows both.
  */
 export function libraryComparator(
-  order: 'natural' | 'reverse' | 'caseInsensitive' | 'comparing' | 'comparingInt' | 'comparingDouble' | 'comparingLong' | 'then',
+  order: 'natural' | 'reverse' | 'caseInsensitive' | 'nullsFirst' | 'nullsLast' | 'comparing' | 'comparingInt' | 'comparingDouble' | 'comparingLong' | 'then',
   base: JavaValue | undefined,
   ctx: StdlibContext,
   parts: Record<string, JavaValue> = {},
@@ -229,7 +256,8 @@ export function libraryComparator(
 /** Could this argument be a Comparator? A library Comparator, or an object of a user class (whose compare() is called); not a library collection. */
 export function isComparator(value: JavaValue | undefined, ctx: StdlibContext): boolean {
   if (value?.kind !== 'objectRef') return false;
-  return isBuiltinObject(ctx.heap.get(value.heapId)) ? value.className === 'Comparator' : true;
+  const obj = ctx.heap.get(value.heapId);
+  return isLibraryObject(obj) ? libraryClass(obj) === 'Comparator' : true;
 }
 
 /**
@@ -244,6 +272,13 @@ export function compareWith(cmp: JavaValue | undefined, a: JavaValue, b: JavaVal
     const order = fields.get('order');
     const base = fields.get('base');
     if (order?.kind === 'string' && order.value === 'reverse') return compareWith(base, b, a, ctx);
+    if (order?.kind === 'string' && order.value.startsWith('nulls')) {
+      // Comparator.nullsFirst(c), nullsLast(c) (#118): null before (or after) everything, the rest by c, or all equal without one.
+      const first = order.value === 'nullsFirst';
+      if (a.kind === 'null') return b.kind === 'null' ? 0 : first ? -1 : 1;
+      if (b.kind === 'null') return first ? 1 : -1;
+      return base ? compareWith(base, a, b, ctx) : 0;
+    }
     if (order?.kind === 'string' && order.value === 'caseInsensitive') {
       const x = javaValueToString(a, ctx.heap).toLowerCase(), y = javaValueToString(b, ctx.heap).toLowerCase();
       return x < y ? -1 : x > y ? 1 : 0;

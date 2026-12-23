@@ -116,6 +116,8 @@ class Flow {
   private declared: JType[] = [];
   /** Is an uncaught checked exception reported here (false in an instance initializer, whose exceptions the constructors declare). */
   private reportUncaught = true;
+  /** While instance initializers are analyzed: what each constructor that runs them declares. */
+  private constructorThrows: JType[][] | undefined;
   /** The loop nesting where each blank final local was declared ("might be assigned in loop"). */
   private readonly loopDepthOf = new Map<LocalSymbol, number>();
   private loopDepth = 0;
@@ -167,12 +169,14 @@ class Flow {
     for (const f of blankFinals(true)) {
       if (s.da !== 'dead' && !s.da.has(f)) this.error(`variable ${f.name} might not have been initialized`, f.decl?.range ?? sym.decl!.range);
     }
-    // Instance initializers run at the start of every constructor that calls super(): their exceptions go to the constructors.
+    // Instance initializers run at the start of every constructor that calls super(), so all of these must declare their exceptions.
     let afterInit: State = { da: new Set(), pa: new Set() };
     this.initializing = { cls: sym, isStatic: false };
-    this.reportUncaught = false;
+    this.constructorThrows = c.constructors.filter(m => m.explicitCall?.target !== 'this').map(m => m.symbol.throws);
+    this.reportUncaught = !sym.isAnonymous;
     for (const item of c.instanceInit) afterInit = this.initializer(item, afterInit);
     this.reportUncaught = true;
+    this.constructorThrows = undefined;
     this.initializing = undefined;
     const finals = [...blankFinals(false), ...[...sym.fields.values()].filter(x => x.recordComponent)];
     for (const m of c.methods) this.method(m, undefined);
@@ -197,7 +201,12 @@ class Flow {
       after.pa.add(item.field);
       return after;
     }
-    if (item.kind === 'block') return this.stmt(item.body, s);
+    if (item.kind === 'block') {
+      const end = this.stmt(item.body, s);
+      if (end.da !== 'dead') return end;
+      this.error('initializer must be able to complete normally', item.range);
+      return { da: new Set([...(s.da === 'dead' ? [] : s.da), ...this.initializing!.cls.fields.values()]), pa: new Set(s.pa), recovery: true };
+    }
     let st = s;
     for (const a of item.args) st = this.expr(a, st);
     if (item.ctor) this.calls(item.ctor, item.range);
@@ -220,7 +229,7 @@ class Flow {
       this.compact = m.compact === true;
       if (m.explicitCall) {
         for (const a of m.explicitCall.args) s = this.expr(a, s);
-        if (m.explicitCall.ctor) this.calls(m.explicitCall.ctor, m.explicitCall.range);
+        if (m.explicitCall.ctor) this.calls(m.explicitCall.ctor, this.argumentsAt(m.explicitCall.range));
       }
       // After super(…), the instance initializers have run.
       if (afterInit) s = copyWith(s, afterInit);
@@ -442,7 +451,7 @@ class Flow {
     }
     if (!sw.arrow) ends.push(fall);
     // Without a default (a statement over an enum or int, say), no case may run.
-    const exhaustive = hasDefault || isExpression;
+    const exhaustive = hasDefault || sw.exhaustive;
     return { state: join(...ends, ...jump.breaks, ...(exhaustive ? [] : [after])) };
   }
 
@@ -452,14 +461,11 @@ class Flow {
     let cur = copy(s);
     const handler: Handler = { catches: st.catches.flatMap(c => c.types), thrown: [] };
     this.handlers.push(handler);
+    for (const r of st.resources) cur = 'declarators' in r ? this.stmt(r, cur) : this.expr(r, cur);
+    // Then what closing each of them throws.
     for (const r of st.resources) {
-      if ('declarators' in r) {
-        cur = this.stmt(r, cur);
-        for (const d of r.declarators) this.closes(d.local.type, r.range);
-      } else {
-        cur = this.expr(r, cur);
-        this.closes(r.type, r.range);
-      }
+      if ('declarators' in r) for (const d of r.declarators) this.closes(d.local.type, d.range, `\n  exception thrown from implicit call to close() on resource variable '${d.local.name}'`);
+      else this.closes(r.type, r.kind === 'Field' || r.kind === 'StaticField' ? this.memberAt(r.range) : r.range);
     }
     const tryEnd = this.stmt(st.block, cur);
     this.handlers.pop();
@@ -739,15 +745,24 @@ class Flow {
     return { start: open, end: open + 1, line, column, endLine: line, endColumn: column };
   }
 
+  /** The `.` of a field's access, where javac reports it; the start of a simple name. */
+  private memberAt(range: A.Range): A.Range {
+    const dot = this.source.slice(range.start, range.end).lastIndexOf('.');
+    return dot < 0 ? range : { ...range, start: range.start + dot, column: range.column + dot };
+  }
+
   /** try-with-resources closes its resource: what that close() declares is thrown there. */
-  private closes(t: JType, range: A.Range): void {
+  private closes(t: JType, range: A.Range, detail = ''): void {
     if (t.tag !== 'class') return;
-    for (let c: ClassSymbol | undefined = t.symbol; c; c = c.superclass?.symbol) {
+    const types: ClassSymbol[] = [t.symbol];
+    for (const c of types) {
       const close = (c.methods.get('close') ?? []).find(m => m.arity === 0);
       if (close) {
-        this.calls(close, range);
+        const thrown = close.throws.filter((x): x is Extract<JType, { tag: 'class' }> => x.tag === 'class').map(x => x.symbol);
+        if (thrown.length) this.throws(thrown, range, detail);
         return;
       }
+      for (const s of [c.superclass, ...c.interfaces]) if (s) types.push(s.symbol);
     }
   }
 
@@ -756,7 +771,7 @@ class Flow {
    * catch (and noted as thrown by its block), or must be declared, else
    * javac's "unreported exception".
    */
-  private throws(types: ClassSymbol[], range: A.Range): void {
+  private throws(types: ClassSymbol[], range: A.Range, detail = ''): void {
     for (const x of types) {
       if (!this.isChecked(x)) continue;
       let caught = false;
@@ -765,8 +780,8 @@ class Flow {
         caught = this.handlers[i].catches.some(t => isSubclass(x, t));
       }
       if (caught) continue;
-      if (this.declared.some(d => d.tag === 'class' && isSubclass(x, d.symbol))) continue;
-      if (this.reportUncaught) this.error(`unreported exception ${typeText({ tag: 'class', symbol: x, args: [] })}; must be caught or declared to be thrown`, range);
+      if ((this.constructorThrows ?? [this.declared]).every(list => list.some(d => d.tag === 'class' && isSubclass(x, d.symbol)))) continue;
+      if (this.reportUncaught) this.error(`unreported exception ${typeText({ tag: 'class', symbol: x, args: [] })}; must be caught or declared to be thrown${detail}`, range);
     }
   }
 }

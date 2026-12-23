@@ -49,5 +49,6 @@ public class Main {
         System.out.println(IntStream.of(1, 2, 3).sum() + " " + IntStream.of(new int[] {4, 5}).sum() + " " + DoubleStream.of(0.5, 0.25).sum());
         System.out.printf("%d %d%n", 10, 20);
         System.out.println("%s/%s".formatted("m", "n"));
+        System.out.println(new TreeMap<>(Map.ofEntries(Map.entry("a", 1), Map.entry("b", 2))) + " " + LongStream.of(1, 2).sum());
     }
 }

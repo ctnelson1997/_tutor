@@ -6,6 +6,8 @@
  * (#12–#14) can reuse it.
  */
 
+import { hexFloatingValue } from './numeric';
+
 /**
  * The value of an integer literal token: decimal, hex (`0x`), octal (a
  * leading `0`) or binary (`0b`) digits, with underscores, and an `L` or `l`
@@ -39,8 +41,9 @@ export function integerLiteralValue(image: string): { type: 'int'; value: number
 }
 
 /**
- * The value of a decimal floating-point literal token, with underscores and
- * an optional `f`/`F` (float) or `d`/`D` suffix. A float literal is rounded
+ * The value of a floating-point literal token, decimal or hexadecimal
+ * (`0x1.8p3`), with underscores and an optional `f`/`F` (float) or `d`/`D`
+ * suffix. A decimal float literal is rounded
  * to double and then to float, which differs from rounding it directly only
  * for digits extremely close to halfway between two floats. Undefined when
  * the value is too large for its type, or rounds to zero though its digits
@@ -49,6 +52,11 @@ export function integerLiteralValue(image: string): { type: 'int'; value: number
 export function floatingLiteralValue(image: string): { type: 'float' | 'double'; value: number } | undefined {
   let text = image.replace(/_/g, '');
   const float = /[fF]$/.test(text);
+  if (/^0[xX]/.test(text)) {
+    const type = float ? 'float' : 'double';
+    const hex = hexFloatingValue(text, type);
+    return hex && Number.isFinite(hex.value) && (hex.value !== 0 || hex.zero) ? { type, value: hex.value } : undefined;
+  }
   if (float || /[dD]$/.test(text)) text = text.slice(0, -1);
   const value = float ? Math.fround(Number(text)) : Number(text);
   if (!Number.isFinite(value)) return undefined;

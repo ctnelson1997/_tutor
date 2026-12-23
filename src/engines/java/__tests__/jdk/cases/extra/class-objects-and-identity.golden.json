@@ -1,0 +1,8 @@
+{
+  "stdout": "Circle < Base < Object, Point < Record < Object\ninterface Main$Shape truefalsefalsefalsefalse null\nclass Main$Base falsefalsefalsefalsefalse class java.lang.Object\nclass Main$Point falsefalsetruefalsefalse class java.lang.Record\nclass Main$Op falsetruefalsefalsefalse class java.lang.Enum\nclass Main$Op$1 falsefalsefalsefalsefalse class Main$Op\nclass [I falsefalsefalsetruefalse class java.lang.Object\nint falsefalsefalsefalsetrue null\nclass java.lang.String falsefalsefalsefalsefalse class java.lang.Object\nadd|neg [interface java.lang.Comparable] Op 5-2\n[1, 4] [1, 3.0, 4] java.lang.String[] java.lang\nCannot cast java.lang.String to java.lang.Integer\ntrue true false true 0\ntrue false true\ntrue\n21 null none null\nbbbbc2d5-8bba-3b8b-a836-8760498fd557 v3 true -776426647 00000000-0000-0001-0000-000000000002 1\n4 36 false\n",
+  "stderr": "",
+  "exitCode": 0,
+  "exception": null,
+  "compileError": null,
+  "sourceSha256": "baadd7c1f5d16e598bf48e93dfca512ea79dc9fa55c1873dfed912e543afc949"
+}

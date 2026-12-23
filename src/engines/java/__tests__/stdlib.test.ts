@@ -11,6 +11,7 @@ import { callStaticMethod, getStaticField } from '../stdlib/statics';
 import { newBuiltin, callInstanceMethod, getIterableElements } from '../stdlib/collections';
 import type { StdlibContext } from '../stdlib/context';
 import { isLibrarySubtype, isStringType, isBoxedInstanceOf, isKnownLibraryType } from '../stdlib/hierarchy';
+import { SYSTEM_IN_ID } from '../stdlib/io';
 import { qualifiedExceptionName } from '../stdlib/exceptions';
 import { libraryStubs } from '../semantic/stubs';
 import { readFileSync } from 'node:fs';
@@ -350,10 +351,12 @@ describe('collections — lists / sets / maps', () => {
   });
 });
 
+const SYSTEM_IN: JavaValue = { kind: 'objectRef', heapId: SYSTEM_IN_ID, className: 'InputStream' };
+
 describe('Scanner', () => {
   it('reads tokens and lines like java.util.Scanner', () => {
     const ctx = makeCtx('3\n10 20 30\nhello world');
-    const sc = newBuiltin('Scanner', [javaNull()], ctx)!; // Scanner(System.in)
+    const sc = newBuiltin('Scanner', [SYSTEM_IN], ctx)!;
     expect(num(callInstanceMethod(sc, 'nextInt', [], ctx))).toBe(3);
     expect(num(callInstanceMethod(sc, 'nextInt', [], ctx))).toBe(10);
     expect(num(callInstanceMethod(sc, 'nextInt', [], ctx))).toBe(20);
@@ -431,13 +434,13 @@ describe('Scanner', () => {
   it('shares System.in between its Scanners, as typed input is (#65), and refuses a closed one', () => {
     const ctx = makeCtx('5\n7\n');
     // A helper that makes a new Scanner(System.in) for each number reads the next one.
-    const read = () => num(callInstanceMethod(newBuiltin('Scanner', [javaNull()], ctx)!, 'nextInt', [], ctx));
+    const read = () => num(callInstanceMethod(newBuiltin('Scanner', [SYSTEM_IN], ctx)!, 'nextInt', [], ctx));
     expect(read() + read()).toBe(12);
-    const sc = newBuiltin('Scanner', [javaNull()], ctx)!;
+    const sc = newBuiltin('Scanner', [SYSTEM_IN], ctx)!;
     callInstanceMethod(sc, 'close', [], ctx);
     expect(() => callInstanceMethod(sc, 'hasNext', [], ctx)).toThrow('IllegalStateException: Scanner closed');
     // Closing it closed System.in: a new Scanner on it has nothing to read.
-    const again = newBuiltin('Scanner', [javaNull()], ctx)!;
+    const again = newBuiltin('Scanner', [SYSTEM_IN], ctx)!;
     expect(bool(callInstanceMethod(again, 'hasNextLine', [], ctx))).toBe(false);
     expect(() => callInstanceMethod(again, 'next', [], ctx)).toThrow(/^NoSuchElementException$/);
     // A Scanner over a String is its own.

@@ -6,6 +6,8 @@
  */
 
 import { floatToString, doubleToString } from './numeric';
+import type { JavaPattern } from './stdlib/regex';
+import { definedClass } from './stdlib/registry';
 
 export type JavaPrimitiveType = 'int' | 'double' | 'boolean' | 'char' | 'long' | 'float' | 'byte' | 'short';
 export type JavaType = JavaPrimitiveType | 'String' | 'void' | 'null' | string; // string for class names
@@ -65,6 +67,12 @@ export interface JavaObject {
    * LinkedList or Stack too.
    */
   builtin?: boolean;
+  /**
+   * The library class a program's class extends (`class LRU extends
+   * LinkedHashMap`, #118): the object is one of those too, with its contents
+   * (`__data__`, …) and state beside the fields its own classes declare.
+   */
+  base?: string;
   /** A library collection's or iterator's state that isn't drawn (#21). */
   state?: LibraryState;
   /** An enum constant's name and position (#16), drawn as `Color.RED`. */
@@ -77,6 +85,8 @@ export interface JavaObject {
   lambda?: { text: string; run: unknown };
   /** A Throwable's own state (#64), apart from the fields its class declares (a field named `message` is the program's). */
   throwable?: ThrowableState;
+  /** What a library object defined in stdlib/registry.ts keeps that isn't drawn (a BigInteger's bigint, a Matcher's match, #118). */
+  native?: unknown;
   /** A Scanner's input and whether it is closed (#65); every Scanner on System.in shares one input. */
   scanner?: ScannerState;
 }
@@ -86,13 +96,15 @@ export interface ScannerInput {
   text: string;
   pos: number;
   closed: boolean;
+  /** The rest of a character's bytes, of which System.in.read() gave the first (#118). */
+  bytes?: number[];
 }
 
 export interface ScannerState {
   input: ScannerInput;
   closed: boolean;
   /** The Java pattern useDelimiter() set (#75); whitespace when unset. */
-  delimiter?: string;
+  delimiter?: JavaPattern;
 }
 
 /**
@@ -136,10 +148,12 @@ export interface LibraryState {
   settle?: () => void;
   /** The length of a Vector's array, which its messages name. */
   capacity?: number;
-  /** Whose words an immutable list's index errors have: List.of's unless given. */
-  listOf?: 'emptyList' | 'singletonList' | 'nCopies' | 'toList';
+  /** What made an immutable collection or an entry, which decides its class (runtimeClass.ts) and its index errors' words: List.of and its kin unless given. */
+  madeBy?: string;
   /** An Iterator's position, see stdlib/iteration.ts. */
   iteration?: IterationState;
+  /** The iterators under way over a concurrent queue (#118), which its changes move along. */
+  iterators?: IterationState[];
 }
 
 /**
@@ -167,6 +181,12 @@ export interface HashTable {
   capacity: number;
   initialCapacity: number;
   hashes: number[];
+  /** A ConcurrentHashMap's (#118). */
+  concurrent?: boolean;
+  /** What it held each time before it grew, which an iterator in the middle of a bucket goes on with. */
+  past?: { capacity: number; keys: readonly JavaValue[]; hashes: readonly number[] }[];
+  /** Its empty buckets that a key goes into once its function (computeIfAbsent's, compute's) has made its value. */
+  reserved?: Set<number>;
 }
 
 /**
@@ -186,12 +206,32 @@ export interface IterationState {
   descending?: boolean;
   forgetMeNot?: JavaValue[];
   lastRetElement?: JavaValue;
+  /** For an EnumSet's iterator (#118): the elements it had when the iterator was made, which are the ones given. */
+  snapshot?: readonly JavaValue[];
+  /** For an iterator that never fails (EnumMap's, #118): the element it last gave, which it goes on from. */
+  lastKey?: JavaValue;
+  /**
+   * For an iterator over a ConcurrentHashMap or a concurrent queue (#118),
+   * which settles what it gives next as it moves on, whatever happens to the
+   * collection meanwhile: that, undefined at the end.
+   */
+  ahead?: { value: JavaValue; key?: JavaValue; bucket: number; capacity: number; rest: readonly JavaValue[] };
+  /** The size of the map's table when its iterator was made, which it walks the buckets of. */
+  buckets?: number;
 }
 
 /** Is this heap entry a standard-library object (see JavaObject.builtin)? */
 export function isBuiltinObject(entry: JavaHeapEntry | undefined): entry is JavaObject {
   return entry !== undefined && isJavaObject(entry) && entry.builtin === true;
 }
+
+/** Is this heap entry what the standard library works on: one of its objects, or a program's object whose class extends one of its classes? */
+export function isLibraryObject(entry: JavaHeapEntry | undefined): entry is JavaObject {
+  return entry !== undefined && isJavaObject(entry) && (entry.builtin === true || entry.base !== undefined);
+}
+
+/** The library class an object is of: its own, or the one its class extends. */
+export const libraryClass = (obj: JavaObject): string => obj.base ?? obj.className;
 
 export type JavaHeapEntry = JavaArray | JavaObject;
 
@@ -301,15 +341,17 @@ export function javaValueToBoolean(val: JavaValue): boolean {
  */
 export function identityHash(heapId: string): string {
   // A positive 31-bit value, as Java's is, with eight hex digits.
-  return (((Math.imul(Number(heapId) + 1, 0x9e3779b1) >>> 1) | 0x10000000) >>> 0).toString(16);
+  return (((Math.imul((Number(heapId) || heapId.length) + 1, 0x9e3779b1) >>> 1) | 0x10000000) >>> 0).toString(16);
 }
 
 const JAVA_LANG = new Set(['Object', 'String', 'Integer', 'Long', 'Short', 'Byte', 'Double', 'Float', 'Character', 'Boolean', 'Number', 'StringBuilder', 'StringBuffer', 'CharSequence', 'Comparable', 'Iterable']);
-const JAVA_UTIL = new Set(['ArrayList', 'LinkedList', 'Vector', 'Stack', 'ArrayDeque', 'PriorityQueue', 'HashSet', 'LinkedHashSet', 'TreeSet', 'HashMap', 'LinkedHashMap', 'TreeMap', 'List', 'Set', 'Map', 'Queue', 'Deque', 'Collection', 'Scanner', 'Random', 'Iterator', 'Comparator']);
+const JAVA_CONCURRENT = new Set(['ConcurrentHashMap', 'CopyOnWriteArrayList', 'ArrayBlockingQueue', 'LinkedBlockingQueue', 'ConcurrentLinkedQueue', 'ConcurrentMap', 'BlockingQueue']);
+const JAVA_UTIL = new Set(['ArrayList', 'LinkedList', 'Vector', 'Stack', 'ArrayDeque', 'PriorityQueue', 'HashSet', 'LinkedHashSet', 'TreeSet', 'HashMap', 'LinkedHashMap', 'TreeMap', 'List', 'Set', 'Map', 'Queue', 'Deque', 'Collection', 'Scanner', 'Random', 'Iterator', 'Comparator', 'Hashtable', 'EnumMap', 'EnumSet', 'ListIterator', 'Optional', 'OptionalInt', 'OptionalLong', 'OptionalDouble', 'StringTokenizer', 'Locale', 'Collections', 'Arrays', 'Objects']);
 
 /** A library class's full name, `java.lang.String`; any other name is returned as it is. */
 export function qualifiedLibraryName(name: string): string {
-  return JAVA_LANG.has(name) ? `java.lang.${name}` : JAVA_UTIL.has(name) ? `java.util.${name}` : name;
+  const defined = definedClass(name);
+  return defined ? `${defined.package}.${name}` : JAVA_LANG.has(name) ? `java.lang.${name}` : JAVA_UTIL.has(name) ? `java.util.${name}` : JAVA_CONCURRENT.has(name) ? `java.util.concurrent.${name}` : name;
 }
 
 /**
@@ -356,12 +398,15 @@ export function javaValueToString(val: JavaValue, heap: Map<string, JavaHeapEntr
     case 'objectRef': {
       const obj = heap.get(val.heapId);
       // Only library objects have these forms; a user class named LinkedList prints as LinkedList@id.
-      if (isBuiltinObject(obj)) {
+      if (isLibraryObject(obj)) {
         // StringBuilder / StringBuffer -> their accumulated text
         if (val.className === 'StringBuilder' || val.className === 'StringBuffer') {
           const v = obj.fields.get('value');
           if (v && v.kind === 'string') return v.value;
         }
+        const text = definedClass(val.className)?.text;
+        if (text) return text(obj, { heap }, val);
+        if (obj.enumConstant) return obj.enumConstant.name;
         // Map.Entry -> key=value
         if (val.className === 'MapEntry') {
           const k = obj.fields.get('key'), v = obj.fields.get('value');
@@ -425,6 +470,8 @@ export function javaString(s: string): JavaString {
 export function internedString(s: string): JavaString {
   return { kind: 'string', value: s };
 }
+
+export const isInterned = (s: JavaString): boolean => !runtimeStrings.has(s);
 
 /** `a == b` on two strings: the same object, or two interned strings with the same characters. */
 export function sameString(a: JavaString, b: JavaString): boolean {

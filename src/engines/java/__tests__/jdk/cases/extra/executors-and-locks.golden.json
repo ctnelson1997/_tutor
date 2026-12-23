@@ -1,0 +1,8 @@
+{
+  "stdout": "sum of squares 30\n01234 true\n49 64 \nnull 1\njava.lang.NumberFormatException: For input string: \"x\"\nFor input string: \"x\"\ntimed out: null, true true\ncancelled\ntrue true true\nno more tasks\nfirst\nsecond\nthird\nclosed\nWAITING\nwithdrew 50\nbalance 10\n31 0\nfalse 0\ngot a permit\nanother thread: false\n2 true\nnot held: null false\na result\n120 3000\n",
+  "stderr": "",
+  "exitCode": 0,
+  "exception": null,
+  "compileError": null,
+  "sourceSha256": "b039b9d77f6b30bc9df3d4806d58ba89179e917ad8267e165491502316654304"
+}

@@ -22,8 +22,24 @@ export interface StdlibContext {
   random(): number;
   /** Preset stdin buffer consumed by `new Scanner(System.in)`. */
   stdin: string;
+  /** The identity hashes given to strings and boxes (System.identityHashCode, #118). */
+  identities?: { count: number; hashes: WeakMap<object, number> };
+  /** How many threads and pools were made, for their names and ids (#118). */
+  threadCounts?: { unnamed: number; id: number; pools: number; forkJoinPools: number; virtual: number };
+  /** Runtime.getRuntime(). */
+  runtime?: JavaValue;
+  /** How many milliseconds the program has slept, which its clocks are ahead by (clock.ts, #118). */
+  slept?: number;
   /** System.in as the Scanners on it read it (#65): made by the first, shared by every later one. */
   systemIn?: ScannerInput;
+  /** The library's static fields that are objects (BigInteger.TEN, a library enum's constants), each made once in a run (#118). */
+  constants?: Map<string, JavaValue>;
+  /** The constants of the enum a Class object is of, in order (for EnumSet.allOf(Day.class)); undefined if it isn't an enum's. */
+  enumConstants?(cls: JavaValue): JavaValue[] | undefined;
+  /** Print to System.out or System.err (#118), unless it was closed. */
+  print?(text: string, stream: 'stdout' | 'stderr'): void;
+  /** System.out.close(): nothing more is printed. */
+  closeOutput?(stream: 'stdout' | 'stderr'): void;
   /** Append text to the program's console output (used by printStackTrace). */
   writeStdout(text: string): void;
   /**
@@ -75,7 +91,10 @@ export class HaltSignal {}
  * Error raised by stdlib helpers for unsupported usage of an otherwise-known
  * method. The interpreter reports the message like any other runtime error.
  */
-export class StdlibError extends Error {}
+export class StdlibError extends Error {
+  /** What the exception's own methods return (a PatternSyntaxException's `index`, #66), which its object keeps as hidden fields. */
+  details?: Record<string, JavaValue>;
+}
 
 /** An exception object the stdlib throws as it is (#71: what orElseThrow's supplier made), which the interpreter throws on. */
 export class StdlibThrow extends Error {

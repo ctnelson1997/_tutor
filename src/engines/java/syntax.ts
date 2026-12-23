@@ -23,6 +23,7 @@
 
 import type { CompileError } from './compileErrors';
 import { floatingLiteralValue, integerLiteralValue } from './literals';
+import { hexFloatingValue } from './numeric';
 import type { Place } from './semantic/declarationChecks';
 import type { Modifier } from './ast/ast';
 
@@ -99,24 +100,18 @@ function number(source: string, i: number): { end: number; problems?: Token['pro
 
 /** A number too large or too small for its type; `negative` after a minus sign, which an int's smallest value needs. */
 function rangeProblem(text: string, negative: boolean): string | undefined {
-  const hex = /^0[xX]([\da-fA-F_]*)\.?([\da-fA-F_]*)[pP]([+-]?[\d_]+)([fFdD]?)$/.exec(text);
+  const hex = hexFloatingValue(text.replace(/_/g, ''), /[fF]$/.test(text) ? 'float' : 'double');
   if (!hex && (/^0[xXbB]/.test(text) || !/[.eEfFdD]/.test(text))) {
     const value = integerLiteralValue(text);
     const smallest = value !== undefined && /^[1-9]/.test(text) && value.value < 0;
     return value === undefined || (smallest && !negative) ? 'integer number too large' : undefined;
   }
-  let value: number, zero: boolean;
-  if (hex) {
-    const digits = (hex[1] + hex[2]).replace(/_/g, '');
-    const fraction = hex[2].replace(/_/g, '').length;
-    value = Number(BigInt(`0x${digits || '0'}`)) * 2 ** (Number(hex[3].replace(/_/g, '')) - 4 * fraction);
-    zero = /^0*$/.test(digits);
-    if (/[fF]/.test(hex[4])) value = Math.fround(value);
-  } else {
+  let value: number, zero = false;
+  if (hex) ({ value, zero } = hex);
+  else {
     if (floatingLiteralValue(text)) return undefined;
     value = Number(text.replace(/_/g, '').replace(/[fFdD]$/, ''));
     if (/[fF]$/.test(text)) value = Math.fround(value);
-    zero = false;
   }
   return value === Infinity ? 'floating-point number too large' : value === 0 && !zero ? 'floating-point number too small' : undefined;
 }
@@ -635,7 +630,10 @@ class Reader {
 
   private pattern(allowVar = false): void {
     this.finalOnly();
-    if (this.is('_')) return this.next();
+    if (this.is('_')) {
+      this.next();
+      return this.log('unnamed variables are a preview feature and are disabled by default.\n  (use --enable-preview to enable unnamed variables)', this.token.start);
+    }
     this.type(allowVar);
     if (this.is('(')) this.recordPattern();
     else this.name();
@@ -1603,6 +1601,7 @@ class Reader {
   }
 
   private caseLabels(): void {
+    let isPattern = false;
     if (this.is('default')) this.next();
     else {
       this.accept('case');
@@ -1612,8 +1611,12 @@ class Reader {
           this.next();
           if (!afterNull) this.errorAt('default label not allowed here', this.token.start);
         } else {
+          const at = this.token.start;
+          isPattern = this.is('final') || this.is('@') || this.isPattern();
+          // `case null, String s`, which java-parser doesn't read either.
+          if (afterNull) this.later.push({ message: 'invalid case label combination', at });
           afterNull = this.token.text === 'null';
-          if (this.is('final') || this.is('@') || this.isPattern()) this.pattern();
+          if (isPattern) this.pattern();
           else this.term(EXPR | NO_LAMBDA);
         }
         if (!this.is(',')) break;
@@ -1621,6 +1624,7 @@ class Reader {
       }
     }
     if (this.isWord('when')) {
+      if (!isPattern) this.later.push({ message: 'guards are only allowed for case with a pattern', at: this.token.start });
       this.next();
       this.term(EXPR | NO_LAMBDA);
     }
@@ -1639,8 +1643,12 @@ class Reader {
         } else if (generic === 0 && parens === 0 && (this.follows(n, '->') || this.follows(n, ','))) return false;
       } else if (k === '.' || k === '?' || k === 'extends' || k === 'super' || k === ',') continue;
       else if (k === '<') generic++;
-      else if (k === '>' || k === '>>' || k === '>>>') generic -= k.length;
-      else if (k === '@') n = this.pastAnnotation(n);
+      else if (k === '>' || k === '>>' || k === '>>>') {
+        generic -= k.length;
+        // Type arguments, then a name or a record's components: `List<?> l`, `Box<String>(var s)`.
+        if (generic === 0 && this.peek(n + 1) !== '.') return this.follows(n, NAMES) || this.follows(n, '(');
+        if (generic < 0) return result;
+      } else if (k === '@') n = this.pastAnnotation(n);
       else if (k === '[') {
         if (this.follows(n, ']', NAMES)) return true;
         if (!this.follows(n, ']')) return result;

@@ -419,7 +419,7 @@ describe('constructs JavaTutor can\'t run yet', () => {
           if (cls.isAbstract) continue;
           for (const signature of (JDK_OVERLOADS[`${pkg}.${cls.name}`] ?? '').split(' ').filter(s => s.startsWith('new('))) {
             const params = signature.slice(4, -1).split(',').filter(Boolean);
-            const source = `${imports} class M { void m(${params.map((p, i) => `${p} a${i}`).join(', ')}) { Object o = new ${cls.name}(${params.map((_, i) => `a${i}`).join(', ')}); } }`;
+            const source = `${imports} class M { void m(${params.map((p, i) => `${p} a${i}`).join(', ')}) throws Exception { Object o = new ${cls.name}(${params.map((_, i) => `a${i}`).join(', ')}); } }`;
             for (const e of errors(source)) wrong.push(`${pkg}.${cls.name} ${signature}: ${e}`);
           }
         }
@@ -444,13 +444,14 @@ describe('constructs JavaTutor can\'t run yet', () => {
     expect(messages('enum E { A } class M { public static void main(String[] a) {} }')).toEqual([]);
     expect(messages('@interface Tag {} class M { public static void main(String[] a) {} }')).toEqual(["Annotation types (@interface) aren't supported in JavaTutor yet"]);
     expect(messages('class A {} class B extends A { public static void main(String[] a) {} }')).toEqual([]);
-    expect(messages('class N extends java.util.ArrayList<String> { public static void main(String[] a) {} }')).toEqual(["Inheritance (class N extends ArrayList) isn't supported in JavaTutor yet"]);
+    expect(messages('class N extends java.util.ArrayList<String> { public static void main(String[] a) {} }')).toEqual([]);
+    expect(messages('class N extends java.util.TimerTask { public void run() {} public static void main(String[] a) {} }')).toEqual(["Inheritance (class N extends TimerTask) isn't supported in JavaTutor yet"]);
     expect(messages('class E extends RuntimeException { public static void main(String[] a) {} }')).toEqual([]);
   });
 
   it('leaves unsupported expressions for when they are reached', () => {
-    const calls = shapes('double d = 0x1.8p1; Object o = new java.util.ArrayList<String>() {};');
-    expect(calls).toEqual(['d:double = (unsupported Hexadecimal floating-point literals)', 'o:Object = (unsupported Anonymous subclasses of library classes (ArrayList))']);
+    const calls = shapes('Object t = new java.util.Timer(); Object o = new java.util.StringTokenizer("a") {};');
+    expect(calls).toEqual(['t:Object = (unsupported The Timer class)', 'o:Object = (unsupported Anonymous subclasses of library classes (StringTokenizer))']);
   });
 });
 

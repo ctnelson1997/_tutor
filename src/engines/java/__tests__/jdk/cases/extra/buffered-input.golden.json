@@ -1,0 +1,8 @@
+{
+  "stdout": "Name? How many? For input string: \"three\", try again\nHello Ada, 2 rows\n[[1, 2, 3], [4, 5]]\nx|yz|true\n{cat=2, dog=1, nap=1, the=2}\n[3, 2]\nnull -1 false\njava.io.IOException: Stream closed\n",
+  "stderr": "",
+  "exitCode": 0,
+  "exception": null,
+  "compileError": null,
+  "sourceSha256": "01b72d6921ce3eee64f266f0c8aae1efc107ca92dd44ab579b391109abb3b7d0"
+}

@@ -44,7 +44,8 @@ export function runJavaBatch(programs: readonly { source: string; stdin?: string
       if (p.stdin) writeFileSync(join(dir, 'stdin.txt'), p.stdin);
       return dir;
     });
-    const r = spawnSync(JAVA, [BATCH, root], { encoding: 'utf8', stdio: ['ignore', 'inherit', 'inherit'] });
+    // With the flag, exceptions the JVM throws often keep their messages.
+    const r = spawnSync(JAVA, ['-XX:-OmitStackTraceInFastThrow', BATCH, root], { encoding: 'utf8', stdio: ['ignore', 'inherit', 'inherit'] });
     if (r.error) throw r.error;
     if (r.status !== 0) throw new Error(`Batch.java ended with ${r.status}`);
     return dirs.map(dir => {

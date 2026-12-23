@@ -11,11 +11,13 @@
  * also reads digits of other scripts, `٣`; these are ASCII digits only.)
  */
 
-import { type JavaValue, type JavaObject, type ScannerState, javaBool, javaString, javaNull } from '../types';
+import { type JavaValue, type JavaObject, type ScannerState, javaBool, javaString, javaNull, javaValueToNumber } from '../types';
 import { numericValue, parseIntegerText, parseFloatingText } from '../numeric';
 import { type StdlibContext, StdlibError } from './context';
-import { javaRegex } from './regex';
+import { type JavaMatch, type JavaPattern, matchFrom, matchWhole } from './regex';
+import { patternArgument } from './matcher';
 import { isJavaWhitespace } from './characters';
+import { scannerSource } from './io';
 
 /** An integer token: digits, or digits grouped by thousands with commas, with a sign. */
 const INTEGER = /^[+-]?(?:\d+|[1-9]\d?\d?(?:,\d{3})+)$/;
@@ -34,12 +36,10 @@ const plainDigits = (token: string) => token.replace(/,/g, '');
  * on System.in left off: all of them share the stream (#65), as when the
  * input is typed, so a helper that makes a new Scanner for each call reads
  * the next line, and closing one closes System.in for the others.
- * new Scanner(String) reads the string.
+ * new Scanner(String) reads the string, and one on a reader (#118) what that reads.
  */
 export function newScanner(args: JavaValue[], ctx: StdlibContext): JavaValue {
-  const input = args[0]?.kind === 'string'
-    ? { text: args[0].value, pos: 0, closed: false }
-    : (ctx.systemIn ??= { text: ctx.stdin, pos: 0, closed: false });
+  const input = args[0]?.kind === 'string' ? { text: args[0].value, pos: 0, closed: false } : scannerSource(args[0], ctx);
   const heapId = ctx.allocObject('Scanner', new Map());
   (ctx.heap.get(heapId) as JavaObject).scanner = { input, closed: false };
   return { kind: 'objectRef', heapId, className: 'Scanner' };
@@ -68,27 +68,25 @@ export function scannerMethod(ref: JavaValue, method: string, args: JavaValue[],
 
   // The default delimiter is \p{javaWhitespace}+.
   const isBlank = (i: number) => isJavaWhitespace(buf.charCodeAt(i));
-  const delimiter = state.delimiter === undefined ? undefined : javaRegex(state.delimiter, 'g');
+  const { delimiter } = state;
+  /** A match right where the reading is. */
+  const matchHere = (pattern: JavaPattern): JavaMatch | undefined => {
+    const m = matchWhole(pattern, buf.slice(pos), true);
+    return m && { ...m, start: pos, end: pos + m.end };
+  };
   /**
    * The next token with useDelimiter()'s pattern (#75), as
    * Scanner.getCompleteTokenInBuffer finds it: one match of the delimiter at
    * the start skipped, then everything up to the next match (an empty token
    * between two delimiters), or to the end.
    */
-  const delimitedToken = (re: RegExp): Token => {
-    let start = pos;
-    const leading = new RegExp(re.source, re.flags.replace('g', '') + 'y');
-    leading.lastIndex = start;
-    if (leading.exec(buf)) start = leading.lastIndex;
+  const delimitedToken = (pattern: JavaPattern): Token => {
+    const start = matchHere(pattern)?.end ?? pos;
     if (start >= buf.length) return { start };
-    re.lastIndex = start;
-    let m = re.exec(buf);
+    let m = matchFrom(pattern, buf, start);
     // A zero-length delimiter where the token starts: the next one.
-    if (m && m.index === start && m[0].length === 0) {
-      re.lastIndex = start + 1;
-      m = re.exec(buf);
-    }
-    const end = m ? m.index : buf.length;
+    if (m && m.end === start) m = matchFrom(pattern, buf, start + 1);
+    const end = m ? m.start : buf.length;
     return { start, token: buf.slice(start, end), end };
   };
   const peekToken = (): Token => {
@@ -105,7 +103,7 @@ export function scannerMethod(ref: JavaValue, method: string, args: JavaValue[],
    * that doesn't stays unread, but the delimiters before it are gone (#107):
    * getCompleteTokenInBuffer moves past them before it looks at the token.
    */
-  const read = <T>(pattern: RegExp, value: (token: string) => T): T => {
+  const read = <T>(pattern: Pick<RegExp, 'test'>, value: (token: string) => T): T => {
     const next = peekToken();
     if (!input.closed) input.pos = next.start;
     if (next.token === undefined) throw new StdlibError('NoSuchElementException');
@@ -144,13 +142,33 @@ export function scannerMethod(ref: JavaValue, method: string, args: JavaValue[],
   const intType: Record<string, IntType> = { Int: 'int', Long: 'long', Short: 'short', Byte: 'byte' };
 
   /** A whole token matching a Java pattern, as hasNext(String) and next(String) test it. */
-  const wholeMatch = (pattern: JavaValue | undefined) => new RegExp(`^(?:${javaRegex(pattern?.kind === 'string' ? pattern.value : '').source})$`, 'v');
+  const wholeMatch = (pattern: JavaValue) => {
+    const compiled = patternArgument(pattern, ctx);
+    return { test: (token: string) => matchWhole(compiled, token) !== undefined };
+  };
+  const SEPARATOR = /\r\n|[\n\r\u2028\u2029\u0085]/g;
   switch (method) {
     case 'useDelimiter':
       // Checked as Pattern.compile checks it (a PatternSyntaxException for a bad one).
-      javaRegex(args[0]?.kind === 'string' ? args[0].value : '');
-      state.delimiter = args[0]?.kind === 'string' ? args[0].value : undefined;
+      state.delimiter = patternArgument(args[0], ctx);
       return ref;
+    case 'skip': {
+      const m = matchHere(patternArgument(args[0], ctx));
+      if (!m) throw new StdlibError('NoSuchElementException');
+      input.pos = m.end;
+      return ref;
+    }
+    case 'findInLine': case 'findWithinHorizon': {
+      // In the line's rest, or in so many characters (all for a horizon of 0).
+      SEPARATOR.lastIndex = pos;
+      const horizon = args[1] ? javaValueToNumber(args[1]) : 0;
+      if (horizon < 0) throw new StdlibError('IllegalArgumentException: horizon < 0');
+      const end = args[1] ? (horizon ? pos + horizon : buf.length) : SEPARATOR.exec(buf)?.index ?? buf.length;
+      const m = matchFrom(patternArgument(args[0], ctx), buf.slice(pos, end), 0);
+      if (!m) return javaNull();
+      input.pos = pos + m.end;
+      return javaString(m.groups[0]!);
+    }
     case 'next': return read(args.length === 1 ? wholeMatch(args[0]) : /^/, javaString);
     case 'nextInt': case 'nextLong': case 'nextShort': case 'nextByte':
       return read(INTEGER, integer(intType[method.slice(4)]));
@@ -160,10 +178,9 @@ export function scannerMethod(ref: JavaValue, method: string, args: JavaValue[],
     case 'nextLine': {
       // Read to end of current line (Java semantics: consumes the newline).
       if (pos >= buf.length) throw new StdlibError('NoSuchElementException: No line found');
-      const separator = /\r\n|[\n\r\u2028\u2029\u0085]/g;
-      separator.lastIndex = pos;
-      const m = separator.exec(buf);
-      input.pos = m ? separator.lastIndex : buf.length;
+      SEPARATOR.lastIndex = pos;
+      const m = SEPARATOR.exec(buf);
+      input.pos = m ? SEPARATOR.lastIndex : buf.length;
       return javaString(buf.slice(pos, m ? m.index : undefined));
     }
     case 'hasNext': {

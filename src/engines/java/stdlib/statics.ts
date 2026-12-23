@@ -47,6 +47,7 @@ import {
 } from '../numeric';
 import { JavaRuntimeError } from '../errors';
 import { assignmentConversion } from '../references';
+import { currentMillis, nanoTime } from './clock';
 import { type StdlibContext, HaltSignal, StdlibError } from './context';
 import {
   compareWith,
@@ -55,11 +56,13 @@ import {
   valuesEqual,
   elementsOf,
   charArrayText,
+  allocCollection,
+  builtinObject,
 } from './util';
-import { javaFormat } from './format';
-import { boxedHashCode, charRange } from './strings';
+import { BOXES, javaFormat } from './format';
+import { boxedHashCode, charRange, compareStrings } from './strings';
 import { CHARACTER_TESTS, toUpperCaseChar, toLowerCaseChar, numericValue as characterValue, digitValue } from './characters';
-import { hashCodeOf, formatHooks } from './hashing';
+import { hashCodeOf, formatHooks, identityHashOf } from './hashing';
 import { applyFunction, comparing, functionStatic, optionalStatic } from './functional';
 import {
   type Width,
@@ -97,6 +100,8 @@ import {
   strictAtan2,
 } from './numbers';
 import { streamStatic } from './streams';
+import { constantOf, definedClass } from './registry';
+import { setSystemIn } from './io';
 import { timSort } from './timsort';
 import {
   callInstanceMethod,
@@ -108,6 +113,10 @@ import {
   unmodifiableView,
   rewriteList,
   swapElements,
+  enumSet,
+  enumeration,
+  libraryIterator,
+  newKeySet,
 } from './collections';
 
 /** A numeric argument's type, or int for anything else (javac rejects that). */
@@ -187,7 +196,7 @@ export function getStaticField(className: string, field: string, ctx?: StdlibCon
       if (field === 'FALSE') return javaBool(false);
       break;
   }
-  return undefined;
+  return ctx && constantOf(className, field, ctx);
 }
 
 export function callStaticMethod(
@@ -211,21 +220,27 @@ export function callStaticMethod(
     case 'Collections': return collectionsMethod(method, args, ctx);
     case 'List': case 'Set': case 'Map':
       return factoryOf(className, method, args, ctx);
+    case 'EnumSet': return enumSetOf(method, args, ctx);
+    case 'ConcurrentHashMap': return method === 'newKeySet' && !args.length ? newKeySet(ctx) : undefined;
+    case 'Locale': return method === 'getDefault' ? getStaticField('Locale', 'US', ctx) : undefined;
     case 'Comparator':
       if (method === 'naturalOrder') return libraryComparator('natural', undefined, ctx);
       if (method === 'reverseOrder') return libraryComparator('reverse', undefined, ctx);
+      if (method === 'nullsFirst' || method === 'nullsLast') return libraryComparator(method, args[0]?.kind === 'null' ? undefined : args[0], ctx);
       if (method === 'comparing' || method === 'comparingInt' || method === 'comparingDouble' || method === 'comparingLong') {
         return comparing(args[0], args[1], method, ctx);
       }
       break;
     case 'Function': case 'UnaryOperator': case 'Predicate': case 'BinaryOperator': case 'Entry':
+    case 'IntUnaryOperator': case 'LongUnaryOperator': case 'DoubleUnaryOperator':
       return functionStatic(className, method, args, ctx);
-    case 'Optional': case 'OptionalInt': case 'OptionalDouble':
+    case 'Optional': case 'OptionalInt': case 'OptionalLong': case 'OptionalDouble':
       return optionalStatic(className, method, args, ctx);
-    case 'Stream': case 'IntStream': case 'DoubleStream': case 'Collectors':
+    case 'Stream': case 'IntStream': case 'LongStream': case 'DoubleStream': case 'Collectors':
       return streamStatic(className, method, args, ctx);
   }
-  return undefined;
+  const defined = definedClass(className)?.statics;
+  return defined && Object.hasOwn(defined, method) ? defined[method](args, ctx) : undefined;
 }
 
 function mathMethod(method: string, args: JavaValue[]): JavaValue | undefined {
@@ -566,13 +581,32 @@ function stringStatic(method: string, args: JavaValue[], ctx: StdlibContext): Ja
   return undefined;
 }
 
+/** The system properties programs print: Java 21, in the browser. */
+const PROPERTIES: Record<string, string> = {
+  'java.version': '21', 'java.specification.version': '21', 'java.vm.specification.version': '21', 'java.class.version': '65.0', 'java.vendor': 'JavaTutor', 'java.vm.name': 'JavaTutor',
+  'os.name': 'Browser', 'os.arch': 'web', 'os.version': '1', 'user.name': 'student', 'user.home': '/', 'user.dir': '/', 'java.io.tmpdir': '/tmp',
+  'line.separator': '\n', 'file.separator': '/', 'path.separator': ':', 'file.encoding': 'UTF-8', 'stdout.encoding': 'UTF-8', 'user.language': 'en', 'user.country': 'US',
+};
+
 function systemMethod(method: string, args: JavaValue[], ctx: StdlibContext): JavaValue | undefined {
   switch (method) {
-    case 'currentTimeMillis': return javaLong(BigInt(Date.now()));
+    case 'currentTimeMillis': return javaLong(BigInt(currentMillis(ctx)));
     // Never goes backwards (#133), from an origin of its own as Java's; browsers round it to 5 or 100 microseconds.
-    case 'nanoTime': return javaLong(BigInt(Math.round(performance.now() * 1e6)));
+    case 'nanoTime': return javaLong(nanoTime(ctx));
     case 'lineSeparator': return javaString('\n');
     case 'exit': throw new HaltSignal();
+    case 'identityHashCode': return javaInt(identityHashOf(args[0], ctx));
+    case 'gc': return javaNull();
+    case 'getenv':
+      if (args[0].kind === 'null') throw new StdlibError('NullPointerException');
+      return javaNull();
+    case 'getProperty': {
+      const key = args[0].kind === 'string' ? args[0].value : undefined;
+      if (key === undefined) throw new StdlibError("NullPointerException: key can't be null");
+      if (key === '') throw new StdlibError("IllegalArgumentException: key can't be empty");
+      return Object.hasOwn(PROPERTIES, key) ? javaString(PROPERTIES[key]) : args[1] ?? javaNull();
+    }
+    case 'setIn': setSystemIn(args[0], ctx); return javaNull();
     case 'arraycopy':
       arraycopy(args[0], javaValueToNumber(args[1]) | 0, args[2], javaValueToNumber(args[3]) | 0, javaValueToNumber(args[4]) | 0, ctx);
       return javaNull();
@@ -600,10 +634,46 @@ function arraysMethod(method: string, args: JavaValue[], ctx: StdlibContext): Ja
       };
       return javaString(deep(args[0]));
     }
-    case 'hashCode': {
+    case 'hashCode': case 'deepHashCode': {
+      const hash = (v: JavaValue): number => {
+        const arr = arrOf(v);
+        return arr && isJavaArray(arr) ? arr.elements.reduce((h, e) => (Math.imul(31, h) + (method === 'deepHashCode' ? hash(e) : hashCodeOf(e, ctx))) | 0, 1) : v?.kind === 'null' ? 0 : hashCodeOf(v, ctx);
+      };
+      return javaInt(hash(args[0]));
+    }
+    // #118's: setAll(a, i -> …), parallelPrefix(a, op), compare(a, b), mismatch(a, b).
+    case 'setAll': case 'parallelPrefix': {
       const arr = arrOf(args[0]);
-      if (!arr || !isJavaArray(arr)) return javaInt(0);
-      return javaInt(arr.elements.reduce((h, e) => (Math.imul(31, h) + hashCodeOf(e, ctx)) | 0, 1));
+      if (!arr || !isJavaArray(arr) || args[1].kind === 'null') throw new StdlibError('NullPointerException');
+      const { elements, elementType } = arr;
+      const fn = elementType === 'int' ? 'applyAsInt' : elementType === 'long' ? 'applyAsLong' : elementType === 'double' ? 'applyAsDouble' : 'apply';
+      const from = method === 'setAll' ? 0 : 1;
+      for (let i = from; i < elements.length; i++) {
+        const value = applyFunction(args[1], fn, method === 'setAll' ? [javaInt(i)] : [elements[i - 1], elements[i]], ctx);
+        elements[i] = stored(value, elementType, ctx);
+      }
+      return javaNull();
+    }
+    case 'parallelSort': return arraysMethod('sort', args, ctx);
+    case 'compare': case 'mismatch': {
+      const [a, b] = [arrOf(args[0]), arrOf(args[1])];
+      if (method === 'compare' && args[0].kind !== args[1].kind) return javaInt(args[0].kind === 'null' ? -1 : 1);
+      if (!a || !b || !isJavaArray(a) || !isJavaArray(b)) {
+        if (method === 'mismatch') throw new StdlibError('NullPointerException');
+        return javaInt(0);
+      }
+      const cmp = args[2], n = Math.min(a.elements.length, b.elements.length);
+      const primitive = isPrimitiveType(a.elementType);
+      for (let i = 0; i < n; i++) {
+        const [x, y] = [a.elements[i], b.elements[i]];
+        if (method === 'mismatch') { if (!(x.kind === 'null' ? y.kind === 'null' : valuesEqual(x, y, ctx))) return javaInt(i); continue; }
+        // A null element comes first; numbers as their wrapper's compare() has them, characters, shorts and bytes by their difference.
+        const r = !cmp && (x.kind === 'null' || y.kind === 'null') ? (x.kind === y.kind ? 0 : x.kind === 'null' ? -1 : 1)
+          : !cmp && x.kind === 'string' && y.kind === 'string' ? compareStrings(x.value, y.value)
+          : primitive ? javaValueToNumber(callStaticMethod(BOXES[a.elementType], 'compare', [x, y], ctx)!) : compareWith(cmp, x, y, ctx);
+        if (r !== 0) return javaInt(r);
+      }
+      return javaInt(method === 'mismatch' ? (a.elements.length === b.elements.length ? -1 : n) : a.elements.length - b.elements.length);
     }
     case 'sort': {
       // Arrays.sort(a), (a, cmp), (a, from, to) and (a, from, to, cmp).
@@ -891,17 +961,46 @@ function collectionsMethod(method: string, args: JavaValue[], ctx: StdlibContext
       return immutableList(Array.from({ length: n }, () => args[1]), ctx, 'nCopies');
     }
     case 'emptyList': return immutableList([], ctx, 'emptyList');
-    case 'emptySet': return immutableSet([], false, ctx);
-    case 'emptyMap': return immutableMap([], [], false, ctx);
+    case 'emptySet': return immutableSet([], false, ctx, method);
+    case 'emptyMap': return immutableMap([], [], false, ctx, method);
     case 'singletonList': return immutableList([args[0]], ctx, 'singletonList');
-    case 'singleton': return immutableSet([args[0]], false, ctx);
-    case 'singletonMap': return immutableMap([args[0]], [args[1]], false, ctx);
+    case 'singleton': return immutableSet([args[0]], false, ctx, method);
+    case 'singletonMap': return immutableMap([args[0]], [args[1]], false, ctx, method);
     case 'binarySearch': return binarySearch(listArg(args[0], ctx), args[1], args[2], ctx);
     case 'unmodifiableList': case 'unmodifiableSet': case 'unmodifiableMap': case 'unmodifiableCollection':
     case 'unmodifiableSortedSet': case 'unmodifiableSortedMap': case 'unmodifiableNavigableSet': case 'unmodifiableNavigableMap':
-      return unmodifiableView(args[0], ctx);
+      return unmodifiableView(args[0], ctx, method);
     case 'synchronizedList': case 'synchronizedSet': case 'synchronizedMap':
       return args[0]; // one thread, so the collection itself
+    // #118's.
+    case 'copy': {
+      const [to, from] = [listArg(args[0], ctx), listArg(args[1], ctx).slice()];
+      if (from.length > to.length) throw new StdlibError('IndexOutOfBoundsException: Source does not fit in dest');
+      from.forEach((e, i) => callInstanceMethod(args[0], 'set', [javaInt(i), e], ctx));
+      return javaNull();
+    }
+    case 'replaceAll': {
+      let changed = false;
+      listArg(args[0], ctx).slice().forEach((e, i) => {
+        if (!(args[1].kind === 'null' ? e.kind === 'null' : valuesEqual(args[1], e, ctx))) return;
+        callInstanceMethod(args[0], 'set', [javaInt(i), args[2]], ctx);
+        changed = true;
+      });
+      return javaBool(changed);
+    }
+    case 'indexOfSubList': case 'lastIndexOfSubList': {
+      const [source, target] = [listArg(args[0], ctx), listArg(args[1], ctx)];
+      const at = (i: number) => target.every((t, j) => (t.kind === 'null' ? source[i + j].kind === 'null' : valuesEqual(t, source[i + j], ctx)));
+      const places = Array.from({ length: Math.max(source.length - target.length + 1, 0) }, (_, i) => i);
+      return javaInt((method === 'indexOfSubList' ? places : places.reverse()).find(at) ?? -1);
+    }
+    case 'enumeration': { const items = listArg(args[0], ctx); return enumeration(() => items, undefined, ctx); }
+    case 'list': {
+      const items: JavaValue[] = [];
+      while (javaValueToBoolean(callInstanceMethod(args[0], 'hasMoreElements', [], ctx)!)) items.push(callInstanceMethod(args[0], 'nextElement', [], ctx)!);
+      return allocCollection('ArrayList', items, 'Object', ctx);
+    }
+    case 'emptyIterator': return libraryIterator([][Symbol.iterator](), ctx);
     case 'addAll': {
       // Collections.addAll(c, elements...): each element of the varargs array (#63) through c.add().
       const elements = varargValues(args, 1, ctx);
@@ -909,6 +1008,37 @@ function collectionsMethod(method: string, args: JavaValue[], ctx: StdlibContext
       let changed = false;
       for (const e of elements) changed = javaValueToBoolean(callInstanceMethod(args[0], 'add', [e], ctx) ?? javaBool(false)) || changed;
       return javaBool(changed);
+    }
+  }
+  return undefined;
+}
+
+/** EnumSet's makers (#118): of, allOf(Day.class), noneOf, range, copyOf, complementOf. */
+function enumSetOf(method: string, args: JavaValue[], ctx: StdlibContext): JavaValue | undefined {
+  const universe = (v: JavaValue) => {
+    const all = v.kind === 'null' ? undefined : ctx.enumConstants?.(v);
+    if (!all) throw new StdlibError(v.kind === 'null' ? 'NullPointerException' : 'ClassCastException: class not an enum');
+    return all;
+  };
+  switch (method) {
+    case 'noneOf': return enumSet([], universe(args[0]), ctx);
+    case 'allOf': { const all = universe(args[0]); return enumSet(all, all, ctx); }
+    case 'of': return enumSet([args[0], ...(varargValues(args, 1, ctx) ?? [])], universe(args[0]), ctx);
+    case 'range': {
+      const all = universe(args[0]);
+      const at = (v: JavaValue) => all.findIndex(c => c.kind === 'objectRef' && v.kind === 'objectRef' && c.heapId === v.heapId);
+      const [from, to] = [at(args[0]), at(args[1])];
+      if (from > to) throw new StdlibError(`IllegalArgumentException: ${text(args[0], ctx)} > ${text(args[1], ctx)}`);
+      return enumSet(all.slice(from, to + 1), all, ctx);
+    }
+    case 'copyOf': case 'complementOf': {
+      const items = listArg(args[0], ctx);
+      const known = builtinObject(args[0], ctx)?.native as JavaValue[] | undefined;
+      if (!known && !items.length) throw new StdlibError('IllegalArgumentException: Collection is empty');
+      const all = known ?? universe(items[0]);
+      if (method === 'copyOf') return enumSet(items, all, ctx);
+      const has = new Set(items.map(v => (v as { heapId: string }).heapId));
+      return enumSet(all.filter(c => !has.has((c as { heapId: string }).heapId)), all, ctx);
     }
   }
   return undefined;
@@ -925,7 +1055,12 @@ function factoryOf(className: string, method: string, args: JavaValue[], ctx: St
   };
   if (className === 'Map' && method === 'entry') {
     const [key, value] = requireNonNull(args.slice(0, 2));
-    return immutableEntry(key, value, ctx);
+    return immutableEntry(key, value, ctx, 'entry');
+  }
+  if (className === 'Map' && method === 'ofEntries') {
+    const entries = requireNonNull((varargValues(args, 0, ctx) ?? []).slice());
+    const part = (name: string) => entries.map(e => callInstanceMethod(e, name, [], ctx)!);
+    return immutableMap(requireNonNull(part('getKey')), requireNonNull(part('getValue')), true, ctx);
   }
   if (method === 'copyOf') {
     if (className === 'Map') {
