@@ -25,8 +25,8 @@
   {"event":"line","line":3,"stack":["<module>"],"locals":{"path":"'C:\\\\Users\\\\ada'"}},
   {"event":"line","line":4,"stack":["<module>"],"locals":{"path":"'C:\\\\Users\\\\ada'"}},
   {"event":"line","line":5,"stack":["<module>"],"locals":{"path":"'C:\\\\Users\\\\ada'"}},
-  {"event":"line","line":6,"stack":["<module>"],"locals":{"path":"'C:\\\\Users\\\\ada'","parts":"<list>"}},
-  {"event":"return","line":6,"stack":["<module>"],"locals":{"path":"'C:\\\\Users\\\\ada'","parts":"<list>"},"value":"None"}
+  {"event":"line","line":6,"stack":["<module>"],"locals":{"path":"'C:\\\\Users\\\\ada'","parts":"<list #1>"},"objects":{"1":{"type":"list","items":["'C:'","'Users'","'ada'"]}}},
+  {"event":"return","line":6,"stack":["<module>"],"locals":{"path":"'C:\\\\Users\\\\ada'","parts":"<list #1>"},"value":"None"}
  ],
  "truncated": false,
  "stepEvents": 7,

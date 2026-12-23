@@ -88,7 +88,7 @@ function ObjectDisplay({ obj, changedKeys, step, empty = 'empty object' }: { obj
                   ? <ValueDisplay value={prop.keyValue} cut={NAME_CUT} floor={KEY_FLOOR} />
                   : <span className="primitive-value"><ValueText text={propertyKeyText(prop.key)} cut={NAME_CUT} floor={KEY_FLOOR} /></span>}
               </td>
-              <td className="text-end">
+              <td className="text-end ps-2">
                 <span key={isChanged ? step : undefined} className={isChanged ? 'value-changed' : undefined}>
                   <ValueDisplay value={prop.value} />
                 </span>
@@ -129,8 +129,9 @@ function FunctionDisplay({ obj }: { obj: HeapObject }) {
   const name = obj.label || 'anonymous';
   // A Java lambda or method reference is labeled with its source, a JS
   // function with its name, a Python function with its parameters (#82,
-  // `add(a, b)`), a Python property as `@property name` (read, not called).
-  const shown = /->|::/.test(name) || name.startsWith('@property ') || name.endsWith(')') ? name : `${name}()`;
+  // `add(a, b)`), a Python property as `@property name` (read, not called),
+  // or `@cached_property name`.
+  const shown = /->|::/.test(name) || /^@(cached_)?property /.test(name) || name.endsWith(')') ? name : `${name}()`;
   return (
     <div style={{ fontFamily: 'monospace', fontSize: '0.8rem' }}>
       <span style={{ color: '#6f42c1' }}>ƒ</span>{' '}

@@ -24,4 +24,11 @@ describe('a heap card', () => {
     expect(cells(card({ id: '1', objectType: 'set', label: 'Tags', properties: [{ key: '.k', value: { type: 'number', value: 3 } }] }))).toEqual([]);
     expect(card({ id: '1', objectType: 'set', label: 'Tags', properties: [{ key: '.k', value: { type: 'number', value: 3 } }] })).toContain('empty');
   });
+
+  it("shows a property as it is read, without a call's parentheses (#61)", () => {
+    const fn = (label: string) => card({ id: '1', objectType: 'function', label, properties: [] });
+    expect(fn('@property area')).toMatch(/@property area</);
+    expect(fn('@cached_property big')).toMatch(/@cached_property big</);
+    expect(fn('str.upper')).toMatch(/str\.upper\(\)</);
+  });
 });

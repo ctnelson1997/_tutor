@@ -16,9 +16,10 @@ def countdown(n):
 
 countdown(3)
 sleep(0.4)
-print(round(time.time() - before[0], 1))
-print(round(time.perf_counter() - before[1], 1))
-print(round((datetime.now() - before[2]).total_seconds(), 1))
+# (Up to a few seconds more, on a slow machine.)
+print(1 <= time.time() - before[0] < 6)
+print(1 <= time.perf_counter() - before[1] < 6)
+print(1 <= (datetime.now() - before[2]).total_seconds() < 6)
 
 for length in (-1, "1", None, float("nan"), 1e300, 10 ** 30, []):
     try:

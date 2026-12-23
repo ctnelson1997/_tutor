@@ -50,6 +50,64 @@ export interface GoldenLine {
 }
 
 /**
+ * What an object holds, as the recorder reads it through the built-in types'
+ * own methods (`_describe` in record.ts), each value a reference as in
+ * GoldenEvent.locals. Only the fields its type has are there.
+ */
+export interface GoldenObject {
+  /** `type(v).__name__`; a class itself is `type`, whatever its metaclass. */
+  type: string;
+  /** The built-in type it extends (a list subclass, an int subclass), and that value. */
+  base?: string;
+  /** What a list, tuple, set, deque or dict view holds (the first 100), and its size when there are more. */
+  items?: string[];
+  /** A dict's keys and values (the first 50). */
+  entries?: [string, string][];
+  size?: number;
+  /** A named tuple's fields. */
+  fields?: string[];
+  maxlen?: number;
+  factory?: string;
+  view?: 'keys' | 'values' | 'items';
+  /** Its attributes (the first 50, a library's private ones left out), or a class's own: what the program named and wrote. */
+  attrs?: Record<string, string>;
+  attrCount?: number;
+  /** A function by its name and parameters, a method also by its class; a class, module or generator by its name. */
+  name?: string;
+  bases?: string[];
+  defaults?: Record<string, string>;
+  closure?: Record<string, string>;
+  self?: string;
+  /** A generator's variables while it is suspended, or that it has finished. */
+  locals?: Record<string, string>;
+  finished?: boolean;
+  /** An iterator's sequence, and how many of its items are left. */
+  over?: string;
+  left?: number;
+  /** A range iterator's next number (it keeps no range). */
+  next?: string;
+  /** An @lru_cache function's results, and whether it keeps a limited number. */
+  cached?: number;
+  bounded?: boolean;
+  /** An Enum member's name; its value, or an int, float, str or complex subclass's. */
+  member?: string;
+  value?: string;
+  /** An exception's args. */
+  args?: string;
+  /** An instance of a library's class, not of the program's. */
+  library?: boolean;
+  /** What a library's object says of itself, without addresses; what one written in C lets a program read of it. */
+  repr?: string;
+  data?: Record<string, string>;
+  /** A library's iterator (zip, map), which can't be read without moving it. */
+  iterator?: boolean;
+  /** An array.array's, whose items it holds as C values. */
+  typecode?: string;
+  /** A StringIO's text, or a BytesIO's size; empty once it is closed. */
+  contents?: string;
+}
+
+/**
  * One event of the reference trace: a minimal `sys.settrace` over the user's
  * frames only (filename `main.py`), recorded as CPython reports it.
  */
@@ -62,13 +120,26 @@ export interface GoldenEvent {
    */
   stack: string[];
   /**
-   * The frame's variables, each as the reference repr (see REFERENCE_TRACER's
-   * `_r`): `repr()` of a None, bool, int, float, complex or str (cut at 300
-   * characters with `…`), `<int with N digits>` past Python's digit limit,
-   * and `<TypeName>` for anything else. The module frame shows its globals
+   * The frame's variables, each as a reference: a None, bool, int, float,
+   * complex or str by its `repr()` (cut at 300 characters with `…`; `<int with
+   * N digits>` past Python's digit limit), and any other object by its type
+   * and number, `<list #3>` (see `objects`). Equal values that are two objects
+   * are told apart, `1000` and `1000~2`. The module frame shows its globals
    * without dunder names.
    */
   locals: Record<string, string>;
+  /**
+   * The variables of the frames below the top, by their place in the stack
+   * (0 the outermost), where they aren't what the trace last showed of the
+   * frame: a closure changed one, or its line set one before the call (#61).
+   */
+  outer?: Record<string, Record<string, string>>;
+  /**
+   * The objects the frames reach that are new or changed since the event
+   * before, by their number (#61). An object keeps its number while every
+   * event reaches it.
+   */
+  objects?: Record<string, GoldenObject>;
   /** A return event's value, as a reference repr. */
   value?: string;
   /**
@@ -159,6 +230,11 @@ export function expandStack(stack: string[]): string[] {
     const m = /^(.*)\*(\d+)$/.exec(s);
     return m ? Array<string>(Number(m[2])).fill(m[1]) : [s];
   });
+}
+
+/** Whether a program reads the time of day or a timer, whose values are other ones at every run. */
+export function readsClock(source: string): boolean {
+  return /\b(time|perf_counter|monotonic|process_time|now|today)\(\)/.test(source);
 }
 
 function normalizeNewlines(text: string): string {
