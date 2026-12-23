@@ -3233,6 +3233,507 @@
   },
   "Box<? extends Number> s = new Box<>(\"a\"); ## ## class Box<T> { T v; Box(T v) { this.v = v; } }": {
    "javac": "Main.java:9: error: incompatible types: cannot infer type arguments for Box<>\n    Box<? extends Number> s = new Box<>(\"a\");\n                                     ^\n    reason: inference variable T has incompatible bounds\n      upper bounds: Number,Object\n      lower bounds: String\n  where T is a type-variable:\n    T extends Object declared in class Box\n1 error"
+  },
+  "L.Node a = new T.Node(); ## static class L { static class Node {} } static class T { static class Node {} }": {
+   "javac": "Main.java:9: error: incompatible types: Main.T.Node cannot be converted to Main.L.Node\n    L.Node a = new T.Node();\n               ^\n1 error"
+  },
+  "L.Node a = new T().root; ## static class L { static class Node {} } static class T { static class Node {} Node root; }": {
+   "javac": "Main.java:9: error: incompatible types: Main.T.Node cannot be converted to Main.L.Node\n    L.Node a = new T().root;\n                      ^\n1 error"
+  },
+  "L.Node a = \"s\"; ## static class L { static class Node {} } static class T { static class Node {} }": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to Node\n    L.Node a = \"s\";\n               ^\n1 error"
+  },
+  "L.Node a = null; a.foo(); ## static class L { static class Node {} } static class T { static class Node {} }": {
+   "javac": "Main.java:9: error: cannot find symbol\n    L.Node a = null; a.foo();\n                      ^\n  symbol:   method foo()\n  location: variable a of type Node\n1 error"
+  },
+  "L.Node a = null; f(a); ## static class L { static class Node {} } static class T { static class Node {} } static void f(T.Node n) {}": {
+   "javac": "Main.java:9: error: incompatible types: Main.L.Node cannot be converted to Main.T.Node\n    L.Node a = null; f(a);\n                       ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "L.Node a = null; f(a, 1); ## static class L { static class Node {} } static class T { static class Node {} } static void f(T.Node n) {}": {
+   "javac": "Main.java:9: error: method f in class Main cannot be applied to given types;\n    L.Node a = null; f(a, 1);\n                     ^\n  required: Main.T.Node\n  found:    Main.L.Node,int\n  reason: actual and formal argument lists differ in length\n1 error"
+  },
+  "L.Node a = null; f(a); ## static class L { static class Node {} } static class T { static class Node {} } static void f(T.Node n) {} static void f(String s) {}": {
+   "javac": "Main.java:9: error: no suitable method found for f(Main.L.Node)\n    L.Node a = null; f(a);\n                     ^\n    method Main.f(Main.T.Node) is not applicable\n      (argument mismatch; Main.L.Node cannot be converted to Main.T.Node)\n    method Main.f(String) is not applicable\n      (argument mismatch; Main.L.Node cannot be converted to String)\n1 error"
+  },
+  "L.Node a = null; T.Node b = (T.Node) a; ## static class L { static class Node {} } static class T { static class Node {} }": {
+   "javac": "Main.java:9: error: incompatible types: Main.L.Node cannot be converted to Main.T.Node\n    L.Node a = null; T.Node b = (T.Node) a;\n                                         ^\n1 error"
+  },
+  "L.Node a = null; boolean b = a instanceof T.Node; ## static class L { static class Node {} } static class T { static class Node {} }": {
+   "javac": "Main.java:9: error: incompatible types: Main.L.Node cannot be converted to Main.T.Node\n    L.Node a = null; boolean b = a instanceof T.Node;\n                                 ^\n1 error"
+  },
+  "L.Node a = null; boolean b = a == new T.Node(); ## static class L { static class Node {} } static class T { static class Node {} }": {
+   "javac": "Main.java:9: error: incomparable types: Main.L.Node and Main.T.Node\n    L.Node a = null; boolean b = a == new T.Node();\n                                   ^\n1 error"
+  },
+  "L.Node a = null; int b = a + new T.Node(); ## static class L { static class Node {} } static class T { static class Node {} }": {
+   "javac": "Main.java:9: error: bad operand types for binary operator '+'\n    L.Node a = null; int b = a + new T.Node();\n                               ^\n  first type:  Main.L.Node\n  second type: Main.T.Node\n1 error"
+  },
+  "List<L.Node> a = new ArrayList<T.Node>(); ## static class L { static class Node {} } static class T { static class Node {} }": {
+   "javac": "Main.java:9: error: incompatible types: ArrayList<Main.T.Node> cannot be converted to List<Main.L.Node>\n    List<L.Node> a = new ArrayList<T.Node>();\n                     ^\n1 error"
+  },
+  "List<L.Node> a = new ArrayList<>(); a.add(new T.Node()); ## static class L { static class Node {} } static class T { static class Node {} }": {
+   "javac": "Main.java:9: error: incompatible types: Main.T.Node cannot be converted to Main.L.Node\n    List<L.Node> a = new ArrayList<>(); a.add(new T.Node());\n                                              ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "L.Node[] a = new T.Node[2]; ## static class L { static class Node {} } static class T { static class Node {} }": {
+   "javac": "Main.java:9: error: incompatible types: Main.T.Node[] cannot be converted to Main.L.Node[]\n    L.Node[] a = new T.Node[2];\n                 ^\n1 error"
+  },
+  "new T.Node(1); ## static class L { static class Node {} } static class T { static class Node {} }": {
+   "javac": "Main.java:9: error: constructor Node in class Node cannot be applied to given types;\n    new T.Node(1);\n    ^\n  required: no arguments\n  found:    int\n  reason: actual and formal argument lists differ in length\n1 error"
+  },
+  "new T.Node(new L.Node()); ## static class L { static class Node {} } static class T { static class Node { Node(Node next) {} } }": {
+   "javac": "Main.java:9: error: incompatible types: Main.L.Node cannot be converted to Main.T.Node\n    new T.Node(new L.Node());\n               ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "T.Node n = new T.Node(3); n.next = new L.Node(); ## static class L { static class Node {} } static class T { static class Node { Node next; Node(int x) {} } }": {
+   "javac": "Main.java:9: error: incompatible types: Main.L.Node cannot be converted to Main.T.Node\n    T.Node n = new T.Node(3); n.next = new L.Node();\n                                       ^\n1 error"
+  },
+  "L.Node<String> a = new T.Node<String>(); ## static class L { static class Node<E> {} } static class T { static class Node<E> {} }": {
+   "javac": "Main.java:9: error: incompatible types: Main.T.Node<String> cannot be converted to Main.L.Node<String>\n    L.Node<String> a = new T.Node<String>();\n                       ^\n1 error"
+  },
+  "L.Node<String> a = new L.Node<>(1); ## static class L { static class Node<E> { E v; Node(E v) { this.v = v; } } } static class T { static class Node<E> {} }": {
+   "javac": "Main.java:9: error: incompatible types: cannot infer type arguments for Node<>\n    L.Node<String> a = new L.Node<>(1);\n                                 ^\n    reason: inference variable E has incompatible bounds\n      equality constraints: String\n      lower bounds: Integer\n  where E is a type-variable:\n    E extends Object declared in class Node\n1 error"
+  },
+  "System.out.println(1); ## static class L { static class Node<E> { E v; void f(T.Node<E> n) { v = n.v; Node<E> x = n; } } } static class T { static class Node<E> { E v; } }": {
+   "javac": "Main.java:7: error: incompatible types: Main.T.Node<E> cannot be converted to Main.L.Node<E>\n  static class L { static class Node<E> { E v; void f(T.Node<E> n) { v = n.v; Node<E> x = n; } } } static class T { static class Node<E> { E v; } }\n                                                                                          ^\n  where E is a type-variable:\n    E extends Object declared in class Main.L.Node\n1 error"
+  },
+  "L<String> l = null; T<String> t = null; l.head = t.root; ## static class L<E> { class Node { E v; } Node head; } static class T<E> { class Node { E v; } Node root; }": {
+   "javac": "Main.java:9: error: incompatible types: T<String>.Node cannot be converted to L<String>.Node\n    L<String> l = null; T<String> t = null; l.head = t.root;\n                                                      ^\n1 error"
+  },
+  "L l = null; T t = null; l.head = t.root; ## static class L { class Node { } Node head; } static class T { class Node { } Node root; }": {
+   "javac": "Main.java:9: error: incompatible types: T.Node cannot be converted to L.Node\n    L l = null; T t = null; l.head = t.root;\n                                      ^\n1 error"
+  },
+  "L l = null; l.head = \"s\"; ## static class L { class Node { } Node head; } ": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to L.Node\n    L l = null; l.head = \"s\";\n                         ^\n1 error"
+  },
+  "L l = null; l.head.foo(); ## static class L { class Node { } Node head; } ": {
+   "javac": "Main.java:9: error: cannot find symbol\n    L l = null; l.head.foo();\n                      ^\n  symbol:   method foo()\n  location: variable head of type L.Node\n1 error"
+  },
+  "Main m = null; Node n = m; ## class Node { } ": {
+   "javac": "Main.java:9: error: incompatible types: Main cannot be converted to Main.Node\n    Main m = null; Node n = m;\n                            ^\n1 error"
+  },
+  "Main m = null; Node n = m.f(1); ## class Node { } static Node f(Node n) { return n; }": {
+   "javac": "Main.java:9: error: incompatible types: int cannot be converted to Main.Node\n    Main m = null; Node n = m.f(1);\n                                ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "Stack s = new java.util.Stack<Integer>(); ## static class Stack {}": {
+   "javac": "Main.java:9: error: incompatible types: java.util.Stack<Integer> cannot be converted to Main.Stack\n    Stack s = new java.util.Stack<Integer>();\n              ^\n1 error"
+  },
+  "Stack s = new java.util.Stack<Integer>(); ## ## class Stack {}": {
+   "javac": "Main.java:9: error: incompatible types: java.util.Stack<Integer> cannot be converted to Stack\n    Stack s = new java.util.Stack<Integer>();\n              ^\n1 error"
+  },
+  "java.util.Stack<Integer> s = new Stack(); ## ## class Stack {}": {
+   "javac": "Main.java:9: error: incompatible types: Stack cannot be converted to java.util.Stack<Integer>\n    java.util.Stack<Integer> s = new Stack();\n                                 ^\n1 error"
+  },
+  "Entry e = null; for (Map.Entry<String, Integer> x : new HashMap<String, Integer>().entrySet()) e = x; ## static class Entry {}": {
+   "javac": "Main.java:9: error: incompatible types: java.util.Map.Entry<String,Integer> cannot be converted to Main.Entry\n    Entry e = null; for (Map.Entry<String, Integer> x : new HashMap<String, Integer>().entrySet()) e = x;\n                                                                                                       ^\n1 error"
+  },
+  "Map.Entry<String, Integer> e = new Entry(); ## static class Entry {}": {
+   "javac": "Main.java:9: error: incompatible types: Main.Entry cannot be converted to java.util.Map.Entry<String,Integer>\n    Map.Entry<String, Integer> e = new Entry();\n                                   ^\n1 error"
+  },
+  "Node a = new T.Node(); ## static class T { static class Node {} } ## class Node {}": {
+   "javac": "Main.java:9: error: incompatible types: Main.T.Node cannot be converted to Node\n    Node a = new T.Node();\n             ^\n1 error"
+  },
+  "T.Node a = new Node(); ## static class T { static class Node {} } ## class Node {}": {
+   "javac": "Main.java:9: error: incompatible types: Node cannot be converted to Main.T.Node\n    T.Node a = new Node();\n               ^\n1 error"
+  },
+  "int x = 1; ## static class L { static class Node { void f() { int x = y; } } } static class T { static class Node {} }": {
+   "javac": "Main.java:7: error: cannot find symbol\n  static class L { static class Node { void f() { int x = y; } } } static class T { static class Node {} }\n                                                          ^\n  symbol:   variable y\n  location: class Node\n1 error"
+  },
+  "int x = 1; ## static class L { static class Node { final int f; } } static class T { static class Node {} }": {
+   "javac": "Main.java:7: error: variable f not initialized in the default constructor\n  static class L { static class Node { final int f; } } static class T { static class Node {} }\n                                                 ^\n1 error"
+  },
+  "int x = 1; ## static class L { static class Node extends T.Node { } } static class T { static class Node { Node(int x) {} } }": {
+   "javac": "Main.java:7: error: constructor Node in class Node cannot be applied to given types;\n  static class L { static class Node extends T.Node { } } static class T { static class Node { Node(int x) {} } }\n                          ^\n  required: int\n  found:    no arguments\n  reason: actual and formal argument lists differ in length\n1 error"
+  },
+  "int x = 1; ## static class L { static class Node implements Comparable<Node> { } } static class T { static class Node { } }": {
+   "javac": "Main.java:7: error: Node is not abstract and does not override abstract method compareTo(Node) in Comparable\n  static class L { static class Node implements Comparable<Node> { } } static class T { static class Node { } }\n                          ^\n1 error"
+  },
+  "int x = 1; ## interface S { void a(); } static class L { static class Node implements S { } } static class T { static class Node { } }": {
+   "javac": "Main.java:7: error: Node is not abstract and does not override abstract method a() in S\n  interface S { void a(); } static class L { static class Node implements S { } } static class T { static class Node { } }\n                                                    ^\n1 error"
+  },
+  "int x = 1; ## static class L { static class Node { int g(T.Node n) { return 1; } } } static class T { static class Node extends L.Node { long g(T.Node n) { return 1; } } }": {
+   "javac": "Main.java:7: error: g(Main.T.Node) in Main.T.Node cannot override g(Main.T.Node) in Main.L.Node\n  static class L { static class Node { int g(T.Node n) { return 1; } } } static class T { static class Node extends L.Node { long g(T.Node n) { return 1; } } }\n                                                                                                                                  ^\n  return type long is not compatible with int\n1 error"
+  },
+  "int x = 1; ## static class L { static class Node { Object g(T.Node n) { return 1; } } } static class T { static class Node { L.Node g() { return this; } } }": {
+   "javac": "Main.java:7: error: incompatible types: Main.T.Node cannot be converted to Main.L.Node\n  static class L { static class Node { Object g(T.Node n) { return 1; } } } static class T { static class Node { L.Node g() { return this; } } }\n                                                                                                                                     ^\n1 error"
+  },
+  "int x = 1; ## static class L { static class Node { void g(T.Node n) { } void g(T.Node n) {} } } static class T { static class Node { } }": {
+   "javac": "Main.java:7: error: method g(Main.T.Node) is already defined in class Main.L.Node\n  static class L { static class Node { void g(T.Node n) { } void g(T.Node n) {} } } static class T { static class Node { } }\n                                                                 ^\n1 error"
+  },
+  "int x = 1; ## static class L { static class Node { } static class Node {} } static class T { static class Node { } }": {
+   "javac": "Main.java:7: error: class Node is already defined in class L\n  static class L { static class Node { } static class Node {} } static class T { static class Node { } }\n                                                ^\n1 error"
+  },
+  "int x = 1; ## static class L { enum Color { RED } } static class T { enum Color { BLUE } } static void f(L.Color c) { switch (c) { case BLUE: } }": {
+   "javac": "Main.java:7: error: cannot find symbol\n  static class L { enum Color { RED } } static class T { enum Color { BLUE } } static void f(L.Color c) { switch (c) { case BLUE: } }\n                                                                                                                            ^\n  symbol:   variable BLUE\n  location: class Main\n1 error"
+  },
+  "L.Color c = T.Color.BLUE; ## static class L { enum Color { RED } } static class T { enum Color { BLUE } }": {
+   "javac": "Main.java:9: error: incompatible types: Main.T.Color cannot be converted to Main.L.Color\n    L.Color c = T.Color.BLUE;\n                       ^\n1 error"
+  },
+  "var x = true ? new L.Node() : new T.Node(); String s = x; ## static class L { static class Node {} } static class T { static class Node {} }": {
+   "javac": "Main.java:9: error: incompatible types: Object cannot be converted to String\n    var x = true ? new L.Node() : new T.Node(); String s = x;\n                                                           ^\n1 error"
+  },
+  "var x = List.of(new L.Node(), new T.Node()); String s = x; ## static class L { static class Node {} } static class T { static class Node {} }": {
+   "javac": "Main.java:9: error: incompatible types: List<Object> cannot be converted to String\n    var x = List.of(new L.Node(), new T.Node()); String s = x;\n                                                            ^\n1 error"
+  },
+  "L.Node n = Stream.of(new T.Node()).findFirst().get(); ## static class L { static class Node {} } static class T { static class Node {} }": {
+   "javac": "Main.java:9: error: incompatible types: Main.T.Node cannot be converted to Main.L.Node\n    L.Node n = Stream.of(new T.Node()).findFirst().get();\n                                                      ^\n1 error"
+  },
+  "java.util.function.Function<L.Node, T.Node> f = n -> n; ## static class L { static class Node {} } static class T { static class Node {} }": {
+   "javac": "Main.java:9: error: incompatible types: bad return type in lambda expression\n    java.util.function.Function<L.Node, T.Node> f = n -> n;\n                                                         ^\n    Main.L.Node cannot be converted to Main.T.Node\n1 error"
+  },
+  "try { throw new L.Bad(); } catch (T.Bad e) { } ## static class L { static class Bad extends Exception {} } static class T { static class Bad extends Exception {} }": {
+   "javac": "Main.java:9: error: exception Bad is never thrown in body of corresponding try statement\n    try { throw new L.Bad(); } catch (T.Bad e) { }\n                               ^\nMain.java:9: error: unreported exception Bad; must be caught or declared to be thrown\n    try { throw new L.Bad(); } catch (T.Bad e) { }\n          ^\n2 errors"
+  },
+  "int x = 1; ## class Node { void f() { int x = y; } }": {
+   "javac": "Main.java:7: error: cannot find symbol\n  class Node { void f() { int x = y; } }\n                                  ^\n  symbol:   variable y\n  location: class Main.Node\n1 error"
+  },
+  "int x = 1; ## class Node { void f() { g(); } }": {
+   "javac": "Main.java:7: error: cannot find symbol\n  class Node { void f() { g(); } }\n                          ^\n  symbol:   method g()\n  location: class Main.Node\n1 error"
+  },
+  "int x = 1; ## class Node { void f() { this.g(); } }": {
+   "javac": "Main.java:7: error: cannot find symbol\n  class Node { void f() { this.g(); } }\n                              ^\n  symbol: method g()\n1 error"
+  },
+  "int x = 1; ## class Node { void f() { Foo g; } }": {
+   "javac": "Main.java:7: error: cannot find symbol\n  class Node { void f() { Foo g; } }\n                          ^\n  symbol:   class Foo\n  location: class Main.Node\n1 error"
+  },
+  "int x = 1; ## class Node<E> { void f() { int x = y; } }": {
+   "javac": "Main.java:7: error: cannot find symbol\n  class Node<E> { void f() { int x = y; } }\n                                     ^\n  symbol:   variable y\n  location: class Main.Node<E>\n  where E is a type-variable:\n    E extends Object declared in class Main.Node\n1 error"
+  },
+  "int x = 1; ## class Node { class In { void f() { int x = y; } } }": {
+   "javac": "Main.java:7: error: cannot find symbol\n  class Node { class In { void f() { int x = y; } } }\n                                             ^\n  symbol:   variable y\n  location: class Main.Node.In\n1 error"
+  },
+  "int x = 1; ## class Node { static class In { void f() { int x = y; } } }": {
+   "javac": "Main.java:7: error: cannot find symbol\n  class Node { static class In { void f() { int x = y; } } }\n                                                    ^\n  symbol:   variable y\n  location: class In\n1 error"
+  },
+  "int x = 1; ## static class Node { class In { void f() { int x = y; } } }": {
+   "javac": "Main.java:7: error: cannot find symbol\n  static class Node { class In { void f() { int x = y; } } }\n                                                    ^\n  symbol:   variable y\n  location: class Node.In\n1 error"
+  },
+  "Main m = new Main(); m.new Node(1); ## class Node { }": {
+   "javac": "Main.java:9: error: constructor Node in class Main.Node cannot be applied to given types;\n    Main m = new Main(); m.new Node(1);\n                           ^\n  required: no arguments\n  found:    int\n  reason: actual and formal argument lists differ in length\n1 error"
+  },
+  "Main m = new Main(); m.new Node(1); ## class Node { Node(String s) {} }": {
+   "javac": "Main.java:9: error: incompatible types: int cannot be converted to String\n    Main m = new Main(); m.new Node(1);\n                                    ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "Main m = new Main(); m.new Node(1); ## class Node { Node(String s) {} Node(boolean b) {} }": {
+   "javac": "Main.java:9: error: no suitable constructor found for Node(int)\n    Main m = new Main(); m.new Node(1);\n                           ^\n    constructor Main.Node.Main.Node(String) is not applicable\n      (argument mismatch; int cannot be converted to String)\n    constructor Main.Node.Main.Node(boolean) is not applicable\n      (argument mismatch; int cannot be converted to boolean)\n1 error"
+  },
+  "Main m = new Main(); m.new Node(1, 2); ## class Node<E> { Node(String s) {} }": {
+   "javac": "Main.java:9: error: constructor Node in class Main.Node<E> cannot be applied to given types;\n    Main m = new Main(); m.new Node(1, 2);\n                           ^\n  required: String\n  found:    int,int\n  reason: actual and formal argument lists differ in length\n  where E is a type-variable:\n    E extends Object declared in class Main.Node\n1 error"
+  },
+  "Main m = new Main(); m.new Node<>(1, 2); ## class Node<E> { Node(String s) {} }": {
+   "javac": "Main.java:9: error: cannot infer type arguments for Main.Node<>\n    Main m = new Main(); m.new Node<>(1, 2);\n                           ^\n  reason: cannot infer type-variable(s) E\n    (actual and formal argument lists differ in length)\n  where E is a type-variable:\n    E extends Object declared in class Main.Node\n1 error"
+  },
+  "Main m = new Main(); Main.Node<String> n = m.new Node<>(1); ## class Node<E> { Node(E s) {} }": {
+   "javac": "Main.java:9: error: incompatible types: cannot infer type arguments for Main.Node<>\n    Main m = new Main(); Main.Node<String> n = m.new Node<>(1);\n                                                         ^\n    reason: inference variable E has incompatible bounds\n      equality constraints: String\n      lower bounds: Integer\n  where E is a type-variable:\n    E extends Object declared in class Main.Node\n1 error"
+  },
+  "Main m = new Main(); Main.Node<String> n = m.new Node<Integer>(1); ## class Node<E> { Node(E s) {} }": {
+   "javac": "Main.java:9: error: incompatible types: Main.Node<Integer> cannot be converted to Main.Node<String>\n    Main m = new Main(); Main.Node<String> n = m.new Node<Integer>(1);\n                                                 ^\n1 error"
+  },
+  "Main m = new Main(); m.new Node().g(1); ## class Node { void g(String s) {} void g(boolean b) {} }": {
+   "javac": "Main.java:9: error: no suitable method found for g(int)\n    Main m = new Main(); m.new Node().g(1);\n                                     ^\n    method Main.Node.g(String) is not applicable\n      (argument mismatch; int cannot be converted to String)\n    method Main.Node.g(boolean) is not applicable\n      (argument mismatch; int cannot be converted to boolean)\n1 error"
+  },
+  "Main m = new Main(); m.new Node().g(1, 2); ## class Node { void g(String s) {} }": {
+   "javac": "Main.java:9: error: method g in class Main.Node cannot be applied to given types;\n    Main m = new Main(); m.new Node().g(1, 2);\n                                     ^\n  required: String\n  found:    int,int\n  reason: actual and formal argument lists differ in length\n1 error"
+  },
+  "Main m = new Main(); m.new Node().f = 1; ## class Node { }": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Main m = new Main(); m.new Node().f = 1;\n                                     ^\n  symbol:   variable f\n  location: class Main.Node\n1 error"
+  },
+  "Main m = new Main(); m.new Node().f = 1; ## class Node { final int f = 2; }": {
+   "javac": "Main.java:9: error: cannot assign a value to final variable f\n    Main m = new Main(); m.new Node().f = 1;\n                                     ^\n1 error"
+  },
+  "Main m = new Main(); Node n = m.new Node(); n.f(); ## class Node { }": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Main m = new Main(); Node n = m.new Node(); n.f();\n                                                 ^\n  symbol:   method f()\n  location: variable n of type Main.Node\n1 error"
+  },
+  "int x = 1; ## class Node implements Comparable<Node> { }": {
+   "javac": "Main.java:7: error: Main.Node is not abstract and does not override abstract method compareTo(Main.Node) in Comparable\n  class Node implements Comparable<Node> { }\n  ^\n1 error"
+  },
+  "int x = 1; ## interface S { void a(); } class Node implements S { }": {
+   "javac": "Main.java:7: error: Main.Node is not abstract and does not override abstract method a() in S\n  interface S { void a(); } class Node implements S { }\n                            ^\n1 error"
+  },
+  "int x = 1; ## abstract class S { abstract void a(); } class Node extends S { }": {
+   "javac": "Main.java:7: error: Main.Node is not abstract and does not override abstract method a() in Main.S\n  abstract class S { abstract void a(); } class Node extends S { }\n                                          ^\n1 error"
+  },
+  "int x = 1; ## abstract class S { abstract void a(Node n); } class Node extends S { void f() { super.a(this); } void a(Node n) {} }": {
+   "javac": "Main.java:7: error: abstract method a(Main.Node) in Main.S cannot be accessed directly\n  abstract class S { abstract void a(Node n); } class Node extends S { void f() { super.a(this); } void a(Node n) {} }\n                                                                                       ^\n1 error"
+  },
+  "int x = 1; ## class A { int f(Node n) { return 1; } } class Node extends A { long f(Node n) { return 1; } }": {
+   "javac": "Main.java:7: error: f(Main.Node) in Main.Node cannot override f(Main.Node) in Main.A\n  class A { int f(Node n) { return 1; } } class Node extends A { long f(Node n) { return 1; } }\n                                                                      ^\n  return type long is not compatible with int\n1 error"
+  },
+  "int x = 1; ## class A { public int f(Node n) { return 1; } } class Node extends A { int f(Node n) { return 1; } }": {
+   "javac": "Main.java:7: error: f(Main.Node) in Main.Node cannot override f(Main.Node) in Main.A\n  class A { public int f(Node n) { return 1; } } class Node extends A { int f(Node n) { return 1; } }\n                                                                            ^\n  attempting to assign weaker access privileges; was public\n1 error"
+  },
+  "int x = 1; ## class A { final int f(Node n) { return 1; } } class Node extends A { int f(Node n) { return 1; } }": {
+   "javac": "Main.java:7: error: f(Main.Node) in Main.Node cannot override f(Main.Node) in Main.A\n  class A { final int f(Node n) { return 1; } } class Node extends A { int f(Node n) { return 1; } }\n                                                                           ^\n  overridden method is final\n1 error"
+  },
+  "int x = 1; ## class A { void f(Node n) { } } class Node extends A { void f(Node n) throws Exception { } }": {
+   "javac": "Main.java:7: error: f(Main.Node) in Main.Node cannot override f(Main.Node) in Main.A\n  class A { void f(Node n) { } } class Node extends A { void f(Node n) throws Exception { } }\n                                                             ^\n  overridden method does not throw Exception\n1 error"
+  },
+  "int x = 1; ## class A { void f(List<Node> n) { } } class Node extends A { void f(List<A> n) { } }": {
+   "javac": "Main.java:7: error: name clash: f(List<Main.A>) in Main.Node and f(List<Main.Node>) in Main.A have the same erasure, yet neither overrides the other\n  class A { void f(List<Node> n) { } } class Node extends A { void f(List<A> n) { } }\n                                                                   ^\n1 error"
+  },
+  "int x = 1; ## interface I { default void a() {} } interface J { default void a() {} } class Node implements I, J { }": {
+   "javac": "Main.java:7: error: types I and J are incompatible;\n  interface I { default void a() {} } interface J { default void a() {} } class Node implements I, J { }\n                                                                          ^\n  class Main.Node inherits unrelated defaults for a() from types I and J\n1 error"
+  },
+  "int x = 1; ## class Node { void g(Node n) {} void g(Node m) {} }": {
+   "javac": "Main.java:7: error: method g(Main.Node) is already defined in class Main.Node\n  class Node { void g(Node n) {} void g(Node m) {} }\n                                      ^\n1 error"
+  },
+  "int x = 1; ## class Node { int g; int g; }": {
+   "javac": "Main.java:7: error: variable g is already defined in class Main.Node\n  class Node { int g; int g; }\n                          ^\n1 error"
+  },
+  "int x = 1; ## class Node { Node(int a) {} Node(int b) {} }": {
+   "javac": "Main.java:7: error: constructor Main.Node(int) is already defined in class Main.Node\n  class Node { Node(int a) {} Node(int b) {} }\n                              ^\n1 error"
+  },
+  "int x = 1; ## class Node { class In {} class In {} }": {
+   "javac": "Main.java:7: error: class Main.Node.In is already defined in class Main.Node\n  class Node { class In {} class In {} }\n                           ^\n1 error"
+  },
+  "int x = 1; ## class Node { void f(int a) { int a = 1; } Node(int b) { int b = 2; } }": {
+   "javac": "Main.java:7: error: variable a is already defined in method f(int)\n  class Node { void f(int a) { int a = 1; } Node(int b) { int b = 2; } }\n                                   ^\nMain.java:7: error: variable b is already defined in constructor Main.Node(int)\n  class Node { void f(int a) { int a = 1; } Node(int b) { int b = 2; } }\n                                                              ^\n2 errors"
+  },
+  "int x = 1; ## class Node extends Node { }": {
+   "javac": "Main.java:7: error: cyclic inheritance involving Main.Node\n  class Node extends Node { }\n  ^\n1 error"
+  },
+  "int x = 1; ## final class A {} class Node extends A { }": {
+   "javac": "Main.java:7: error: cannot inherit from final Main.A\n  final class A {} class Node extends A { }\n                                      ^\n1 error"
+  },
+  "int x = 1; ## class A<T extends Number> {} class Node { A<String> a; A<Node, Node> b; Node<String> c; }": {
+   "javac": "Main.java:7: error: wrong number of type arguments; required 1\n  class A<T extends Number> {} class Node { A<String> a; A<Node, Node> b; Node<String> c; }\n                                                          ^\nMain.java:7: error: type Main.Node does not take parameters\n  class A<T extends Number> {} class Node { A<String> a; A<Node, Node> b; Node<String> c; }\n                                                                              ^\nMain.java:7: error: type argument String is not within bounds of type-variable T\n  class A<T extends Number> {} class Node { A<String> a; A<Node, Node> b; Node<String> c; }\n                                              ^\n  where T is a type-variable:\n    T extends Number declared in class Main.A\n3 errors"
+  },
+  "int x = 1; ## abstract class Node { void f() { new Node(); } }": {
+   "javac": "Main.java:7: error: Main.Node is abstract; cannot be instantiated\n  abstract class Node { void f() { new Node(); } }\n                                   ^\n1 error"
+  },
+  "int x = 1; ## class Node { void f() { new Node<>(); } }": {
+   "javac": "Main.java:7: error: cannot infer type arguments for Main.Node\n  class Node { void f() { new Node<>(); } }\n                                  ^\n  reason: cannot use '<>' with non-generic class Main.Node\n1 error"
+  },
+  "int x = 1; ## class A { A(int x) {} } class Node extends A { }": {
+   "javac": "Main.java:7: error: constructor A in class Main.A cannot be applied to given types;\n  class A { A(int x) {} } class Node extends A { }\n                          ^\n  required: int\n  found:    no arguments\n  reason: actual and formal argument lists differ in length\n1 error"
+  },
+  "int x = 1; ## class A { A(int x) {} } class Node extends A { Node() { } }": {
+   "javac": "Main.java:7: error: constructor A in class Main.A cannot be applied to given types;\n  class A { A(int x) {} } class Node extends A { Node() { } }\n                                                        ^\n  required: int\n  found:    no arguments\n  reason: actual and formal argument lists differ in length\n1 error"
+  },
+  "int x = 1; ## class Node { static void s() { this.hashCode(); f(); } void f() {} int v; static int w = v; }": {
+   "javac": "Main.java:7: error: non-static variable this cannot be referenced from a static context\n  class Node { static void s() { this.hashCode(); f(); } void f() {} int v; static int w = v; }\n                                 ^\nMain.java:7: error: non-static method f() cannot be referenced from a static context\n  class Node { static void s() { this.hashCode(); f(); } void f() {} int v; static int w = v; }\n                                                  ^\nMain.java:7: error: non-static variable v cannot be referenced from a static context\n  class Node { static void s() { this.hashCode(); f(); } void f() {} int v; static int w = v; }\n                                                                                           ^\n3 errors"
+  },
+  "int x = 1; ## class Node { Node next; void f() { next = next.next.val; } }": {
+   "javac": "Main.java:7: error: cannot find symbol\n  class Node { Node next; void f() { next = next.next.val; } }\n                                                     ^\n  symbol:   variable val\n  location: variable next of type Main.Node\n1 error"
+  },
+  "int x = 1; ## class Node { void f() { Node.g(); Node.h = 1; } }": {
+   "javac": "Main.java:7: error: cannot find symbol\n  class Node { void f() { Node.g(); Node.h = 1; } }\n                              ^\n  symbol:   method g()\n  location: class Main.Node\nMain.java:7: error: cannot find symbol\n  class Node { void f() { Node.g(); Node.h = 1; } }\n                                        ^\n  symbol:   variable h\n  location: class Main.Node\n2 errors"
+  },
+  "int x = 1; ## class Node { void f() { String s = (String) this; if (this instanceof String) {} if (this == \"s\") {} } }": {
+   "javac": "Main.java:7: error: incompatible types: Main.Node cannot be converted to String\n  class Node { void f() { String s = (String) this; if (this instanceof String) {} if (this == \"s\") {} } }\n                                              ^\nMain.java:7: error: incompatible types: Main.Node cannot be converted to String\n  class Node { void f() { String s = (String) this; if (this instanceof String) {} if (this == \"s\") {} } }\n                                                        ^\nMain.java:7: error: incomparable types: Main.Node and String\n  class Node { void f() { String s = (String) this; if (this instanceof String) {} if (this == \"s\") {} } }\n                                                                                            ^\n3 errors"
+  },
+  "int x = 1; ## class Node { void f() { int i = this; int j = this + 1; boolean b = !this; for (Node n : this) {} } }": {
+   "javac": "Main.java:7: error: incompatible types: Main.Node cannot be converted to int\n  class Node { void f() { int i = this; int j = this + 1; boolean b = !this; for (Node n : this) {} } }\n                                  ^\nMain.java:7: error: bad operand types for binary operator '+'\n  class Node { void f() { int i = this; int j = this + 1; boolean b = !this; for (Node n : this) {} } }\n                                                     ^\n  first type:  Main.Node\n  second type: int\nMain.java:7: error: bad operand type Main.Node for unary operator '!'\n  class Node { void f() { int i = this; int j = this + 1; boolean b = !this; for (Node n : this) {} } }\n                                                                      ^\nMain.java:7: error: for-each not applicable to expression type\n  class Node { void f() { int i = this; int j = this + 1; boolean b = !this; for (Node n : this) {} } }\n                                                                                           ^\n  required: array or java.lang.Iterable\n  found:    Main.Node\n4 errors"
+  },
+  "int x = 1; ## class Node { void f() { throw this; } void g() { switch (this) { case 1: } } }": {
+   "javac": "Main.java:7: error: incompatible types: Main.Node cannot be converted to Throwable\n  class Node { void f() { throw this; } void g() { switch (this) { case 1: } } }\n                          ^\nMain.java:7: error: incompatible types: int cannot be converted to Main.Node\n  class Node { void f() { throw this; } void g() { switch (this) { case 1: } } }\n                                                                        ^\n2 errors"
+  },
+  "int x = 1; ## class Node { Runnable r = () -> 5; Node n = () -> 5; Supplier<Node> s = () -> 1; }": {
+   "javac": "Main.java:7: error: incompatible types: lambda body is not compatible with a void functional interface\n  class Node { Runnable r = () -> 5; Node n = () -> 5; Supplier<Node> s = () -> 1; }\n                                  ^\n    (consider using a block lambda body, or use a statement expression instead)\nMain.java:7: error: incompatible types: Main.Node is not a functional interface\n  class Node { Runnable r = () -> 5; Node n = () -> 5; Supplier<Node> s = () -> 1; }\n                                              ^\nMain.java:7: error: incompatible types: bad return type in lambda expression\n  class Node { Runnable r = () -> 5; Node n = () -> 5; Supplier<Node> s = () -> 1; }\n                                                                                ^\n    int cannot be converted to Main.Node\n3 errors"
+  },
+  "int x = 1; ## class Node { Supplier<Node> s = Node::new; Function<Node, Node> f = Node::g; Function<Node, String> h = Node::k; Node k() { return this; } }": {
+   "javac": "Main.java:7: error: invalid method reference\n  class Node { Supplier<Node> s = Node::new; Function<Node, Node> f = Node::g; Function<Node, String> h = Node::k; Node k() { return this; } }\n                                                                      ^\n  cannot find symbol\n    symbol:   method g(Main.Node)\n    location: class Main.Node\nMain.java:7: error: incompatible types: bad return type in method reference\n  class Node { Supplier<Node> s = Node::new; Function<Node, Node> f = Node::g; Function<Node, String> h = Node::k; Node k() { return this; } }\n                                                                                                          ^\n    Main.Node cannot be converted to String\n2 errors"
+  },
+  "int x = 1; ## class Node { List<Node> l = List.of(1); List<Node> m = new ArrayList<String>(); }": {
+   "javac": "Main.java:7: error: incompatible types: inference variable E has incompatible bounds\n  class Node { List<Node> l = List.of(1); List<Node> m = new ArrayList<String>(); }\n                                     ^\n    equality constraints: Main.Node\n    lower bounds: Integer\n  where E is a type-variable:\n    E extends Object declared in method <E>of(E)\nMain.java:7: error: incompatible types: ArrayList<String> cannot be converted to List<Main.Node>\n  class Node { List<Node> l = List.of(1); List<Node> m = new ArrayList<String>(); }\n                                                         ^\n2 errors"
+  },
+  "int x = 1; ## class Bad extends Exception {} void f() { throw new Bad(); } void g() { try { } catch (Bad b) {} } void h() { try { throw new Bad(); } catch (Bad b) {} catch (Bad c) {} }": {
+   "javac": "Main.java:7: error: unreported exception Main.Bad; must be caught or declared to be thrown\n  class Bad extends Exception {} void f() { throw new Bad(); } void g() { try { } catch (Bad b) {} } void h() { try { throw new Bad(); } catch (Bad b) {} catch (Bad c) {} }\n                                            ^\nMain.java:7: error: exception Main.Bad is never thrown in body of corresponding try statement\n  class Bad extends Exception {} void f() { throw new Bad(); } void g() { try { } catch (Bad b) {} } void h() { try { throw new Bad(); } catch (Bad b) {} catch (Bad c) {} }\n                                                                                  ^\nMain.java:7: error: exception Main.Bad has already been caught\n  class Bad extends Exception {} void f() { throw new Bad(); } void g() { try { } catch (Bad b) {} } void h() { try { throw new Bad(); } catch (Bad b) {} catch (Bad c) {} }\n                                                                                                                                                          ^\n3 errors"
+  },
+  "int x = 1; ## class Bad extends Exception {} class Bad2 extends Bad {} void h() { try { throw new Bad(); } catch (Bad | Bad2 b) {} }": {
+   "javac": "Main.java:7: error: Alternatives in a multi-catch statement cannot be related by subclassing\n  class Bad extends Exception {} class Bad2 extends Bad {} void h() { try { throw new Bad(); } catch (Bad | Bad2 b) {} }\n                                                                                                            ^\n  Alternative Main.Bad2 is a subclass of alternative Main.Bad\n1 error"
+  },
+  "int x = 1; ## class R implements AutoCloseable { public void close() throws Exception {} } void f() { try (R r = new R()) { } try (Main m = new Main()) {} }": {
+   "javac": "Main.java:7: error: incompatible types: try-with-resources not applicable to variable type\n  class R implements AutoCloseable { public void close() throws Exception {} } void f() { try (R r = new R()) { } try (Main m = new Main()) {} }\n                                                                                                                            ^\n    (Main cannot be converted to AutoCloseable)\n1 error"
+  },
+  "A.B b = new A().new B(); b.f = 1; b.g(); ## ## class A { class B { private int f; private void g() {} } } class C { void h(A.B b) { b.f = 1; b.g(); } }": {
+   "javac": "Main.java:5: error: f has private access in A.B\nclass A { class B { private int f; private void g() {} } } class C { void h(A.B b) { b.f = 1; b.g(); } }\n                                                                                      ^\nMain.java:5: error: g() has private access in A.B\nclass A { class B { private int f; private void g() {} } } class C { void h(A.B b) { b.f = 1; b.g(); } }\n                                                                                               ^\nMain.java:9: error: f has private access in A.B\n    A.B b = new A().new B(); b.f = 1; b.g();\n                              ^\nMain.java:9: error: g() has private access in A.B\n    A.B b = new A().new B(); b.f = 1; b.g();\n                                       ^\n4 errors"
+  },
+  "int x = 1; ## sealed class S permits Node, A {} final class Node {} class A extends S {}": {
+   "javac": "Main.java:7: error: invalid permits clause\n  sealed class S permits Node, A {} final class Node {} class A extends S {}\n                         ^\n  (subclass Main.Node must extend sealed class)\nMain.java:7: error: sealed, non-sealed or final modifiers expected\n  sealed class S permits Node, A {} final class Node {} class A extends S {}\n                                                        ^\n2 errors"
+  },
+  "int x = 1; ## sealed class S permits A {} final class A extends S {} final class Node extends S {}": {
+   "javac": "Main.java:7: error: class is not allowed to extend sealed class: Main.S (as it is not listed in its 'permits' clause)\n  sealed class S permits A {} final class A extends S {} final class Node extends S {}\n                                                               ^\n1 error"
+  },
+  "int x = 1; ## class Node { @Override public void foo() {} }": {
+   "javac": "Main.java:7: error: method does not override or implement a method from a supertype\n  class Node { @Override public void foo() {} }\n               ^\n1 error"
+  },
+  "int x = 1; ## class Node { int g() { } void h() { return 1; } int k() { return; } }": {
+   "javac": "Main.java:7: error: incompatible types: unexpected return value\n  class Node { int g() { } void h() { return 1; } int k() { return; } }\n                                             ^\nMain.java:7: error: incompatible types: missing return value\n  class Node { int g() { } void h() { return 1; } int k() { return; } }\n                                                            ^\n2 errors"
+  },
+  "int x = 1; ## class Node { @FunctionalInterface interface F { void a(); void b(); } @Foo int x; }": {
+   "javac": "Main.java:7: error: cannot find symbol\n  class Node { @FunctionalInterface interface F { void a(); void b(); } @Foo int x; }\n                                                                         ^\n  symbol:   class Foo\n  location: class Main.Node\nMain.java:7: error: Unexpected @FunctionalInterface annotation\n  class Node { @FunctionalInterface interface F { void a(); void b(); } @Foo int x; }\n               ^\n  F is not a functional interface\n    multiple non-overriding abstract methods found in interface F\n2 errors"
+  },
+  "Object o = new Main().new Node(); String s = switch (o) { case Node n -> n; default -> 1; }; ## class Node { }": {
+   "javac": "Main.java:9: error: incompatible types: bad type in switch expression\n    Object o = new Main().new Node(); String s = switch (o) { case Node n -> n; default -> 1; };\n                                                                             ^\n    Main.Node cannot be converted to String\nMain.java:9: error: incompatible types: bad type in switch expression\n    Object o = new Main().new Node(); String s = switch (o) { case Node n -> n; default -> 1; };\n                                                                                           ^\n    int cannot be converted to String\n2 errors"
+  },
+  "int x = 1; ## class Node<E> { E v; void f() { String s = v; Node<String> n = this; Node<E>.In i = 1; } class In { E w; void g() { String s = w; In i = 1; } } }": {
+   "javac": "Main.java:7: error: incompatible types: E cannot be converted to String\n  class Node<E> { E v; void f() { String s = v; Node<String> n = this; Node<E>.In i = 1; } class In { E w; void g() { String s = w; In i = 1; } } }\n                                             ^\n  where E is a type-variable:\n    E extends Object declared in class Main.Node\nMain.java:7: error: incompatible types: Main.Node<E> cannot be converted to Main.Node<String>\n  class Node<E> { E v; void f() { String s = v; Node<String> n = this; Node<E>.In i = 1; } class In { E w; void g() { String s = w; In i = 1; } } }\n                                                                 ^\n  where E is a type-variable:\n    E extends Object declared in class Main.Node\nMain.java:7: error: incompatible types: int cannot be converted to Main.Node<E>.In\n  class Node<E> { E v; void f() { String s = v; Node<String> n = this; Node<E>.In i = 1; } class In { E w; void g() { String s = w; In i = 1; } } }\n                                                                                      ^\n  where E is a type-variable:\n    E extends Object declared in class Main.Node\nMain.java:7: error: incompatible types: E cannot be converted to String\n  class Node<E> { E v; void f() { String s = v; Node<String> n = this; Node<E>.In i = 1; } class In { E w; void g() { String s = w; In i = 1; } } }\n                                                                                                                                 ^\n  where E is a type-variable:\n    E extends Object declared in class Main.Node\nMain.java:7: error: incompatible types: int cannot be converted to Main.Node<E>.In\n  class Node<E> { E v; void f() { String s = v; Node<String> n = this; Node<E>.In i = 1; } class In { E w; void g() { String s = w; In i = 1; } } }\n                                                                                                                                           ^\n  where E is a type-variable:\n    E extends Object declared in class Main.Node\n5 errors"
+  },
+  "int x = 1; ## interface Vis { void a(Node n); void a(In n); } class Node { void f(Vis v) { v.a(null); v.a(1); } } class In {}": {
+   "javac": "Main.java:7: error: reference to a is ambiguous\n  interface Vis { void a(Node n); void a(In n); } class Node { void f(Vis v) { v.a(null); v.a(1); } } class In {}\n                                                                                ^\n  both method a(Main.Node) in Vis and method a(Main.In) in Vis match\nMain.java:7: error: no suitable method found for a(int)\n  interface Vis { void a(Node n); void a(In n); } class Node { void f(Vis v) { v.a(null); v.a(1); } } class In {}\n                                                                                           ^\n    method Vis.a(Main.Node) is not applicable\n      (argument mismatch; int cannot be converted to Main.Node)\n    method Vis.a(Main.In) is not applicable\n      (argument mismatch; int cannot be converted to Main.In)\n2 errors"
+  },
+  "int x = 1; ## static class A { static class A { } }": {
+   "javac": "Main.java:7: error: class A is already defined in class Main\n  static class A { static class A { } }\n                          ^\n1 error"
+  },
+  "int x = 1; ## static class A { static class B { static class A { } } }": {
+   "javac": "Main.java:7: error: class A is already defined in class Main\n  static class A { static class B { static class A { } } }\n                                           ^\n1 error"
+  },
+  "int x = 1; ## static class A { class B { interface A { } } }": {
+   "javac": "Main.java:7: error: class A is already defined in class Main\n  static class A { class B { interface A { } } }\n                             ^\n1 error"
+  },
+  "int x = 1; ## static class Main { }": {
+   "javac": "Main.java:7: error: class Main is already defined in package unnamed package\n  static class Main { }\n         ^\n1 error"
+  },
+  "int x = 1; ## static class A { void f() { class A { } } }": {
+   "javac": "Main.java:7: error: class A is already defined in class Main\n  static class A { void f() { class A { } } }\n                              ^\n1 error"
+  },
+  "int x = 1; ## static class A { void f() { class B { class A {} } } }": {
+   "javac": "Main.java:7: error: class A is already defined in class Main\n  static class A { void f() { class B { class A {} } } }\n                                        ^\n1 error"
+  },
+  "int x = 1; ## void f() { class Main { } }": {
+   "javac": "Main.java:7: error: class Main is already defined in package unnamed package\n  void f() { class Main { } }\n             ^\n1 error"
+  },
+  "class A { } class A { }": {
+   "javac": "Main.java:9: error: class A is already defined in method main(String[])\n    class A { } class A { }\n                ^\n1 error"
+  },
+  "class A { } { class A { } }": {
+   "javac": "Main.java:9: error: class A is already defined in method main(String[])\n    class A { } { class A { } }\n                  ^\n1 error"
+  },
+  "class A { } Runnable r = () -> { class A { } };": {
+   "javac": "Main.java:9: error: class A is already defined in method main(String[])\n    class A { } Runnable r = () -> { class A { } };\n                                     ^\n1 error"
+  },
+  "class A { void f() { class A { } } }": {
+   "javac": "Main.java:9: error: class A is already defined in method main(String[])\n    class A { void f() { class A { } } }\n                         ^\n1 error"
+  },
+  "class Node { Node next; } Node n = new Node(); n.next = 1; g(); ## static void g() { class Node { int v; } Node n = new Node(); n.v = \"s\"; }": {
+   "javac": "Main.java:7: error: incompatible types: String cannot be converted to int\n  static void g() { class Node { int v; } Node n = new Node(); n.v = \"s\"; }\n                                                                     ^\nMain.java:9: error: incompatible types: int cannot be converted to Node\n    class Node { Node next; } Node n = new Node(); n.next = 1; g();\n                                                            ^\n2 errors"
+  },
+  "class Node { } g(new Node()); ## static void g(Node n) { } static class Node { }": {
+   "javac": "Main.java:9: error: incompatible types: Node cannot be converted to Main.Node\n    class Node { } g(new Node());\n                     ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "class Node { } g(new Node()); ## void g(Node n) { } class Node { }": {
+   "javac": "Main.java:9: error: incompatible types: Node cannot be converted to Main.Node\n    class Node { } g(new Node());\n                     ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "class Node { } class Two { class Node { } void f(Node n) { } } new Two().f(new Node());": {
+   "javac": "Main.java:9: error: incompatible types: Node cannot be converted to Two.Node\n    class Node { } class Two { class Node { } void f(Node n) { } } new Two().f(new Node());\n                                                                               ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "Object o = new Main().new Node(); L.Node n = o; T.Node m = n; ## class Node { } class L { class Node { } } static class T { static class Node { } }": {
+   "javac": "Main.java:9: error: incompatible types: Object cannot be converted to Main.L.Node\n    Object o = new Main().new Node(); L.Node n = o; T.Node m = n;\n                                                 ^\nMain.java:9: error: incompatible types: Main.L.Node cannot be converted to Main.T.Node\n    Object o = new Main().new Node(); L.Node n = o; T.Node m = n;\n                                                               ^\n2 errors"
+  },
+  "L.Node n = new T.Node(); ## static class L { class Node { } } static class T { static class Node { } }": {
+   "javac": "Main.java:9: error: incompatible types: Main.T.Node cannot be converted to L.Node\n    L.Node n = new T.Node();\n               ^\n1 error"
+  },
+  "T.Node n = new Main().new L().new Node(); ## class L { class Node { } } static class T { static class Node { } }": {
+   "javac": "Main.java:9: error: incompatible types: Main.L.Node cannot be converted to Main.T.Node\n    T.Node n = new Main().new L().new Node();\n                                  ^\n1 error"
+  },
+  "T<String>.Node n = new Main().new L<Integer>().new Node(); ## class L<E> { class Node { } } static class T<E> { class Node { } }": {
+   "javac": "Main.java:9: error: incompatible types: Main.L<Integer>.Node cannot be converted to T<String>.Node\n    T<String>.Node n = new Main().new L<Integer>().new Node();\n                                                   ^\n1 error"
+  },
+  "f(1); ## static class L { static class Node { } } static class T { static class Node { } } static L.Node f(T.Node n) { return null; }": {
+   "javac": "Main.java:9: error: incompatible types: int cannot be converted to Node\n    f(1);\n      ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "f(1, 2); ## static class L { static class Node { } } static class T { static class Node { } } static L.Node f(T.Node n) { return null; }": {
+   "javac": "Main.java:9: error: method f in class Main cannot be applied to given types;\n    f(1, 2);\n    ^\n  required: Node\n  found:    int,int\n  reason: actual and formal argument lists differ in length\n1 error"
+  },
+  "f(1); ## static class L { static class Node { } } static class T { static class Node { } } static L.Node f(T.Node n) { return null; } static int f(String s) { return 1; }": {
+   "javac": "Main.java:9: error: no suitable method found for f(int)\n    f(1);\n    ^\n    method Main.f(Main.T.Node) is not applicable\n      (argument mismatch; int cannot be converted to Main.T.Node)\n    method Main.f(String) is not applicable\n      (argument mismatch; int cannot be converted to String)\n1 error"
+  },
+  "new T.Node(1, 2); ## static class L { static class Node { } } static class T { static class Node { Node(L.Node n) { } } }": {
+   "javac": "Main.java:9: error: constructor Node in class Main.T.Node cannot be applied to given types;\n    new T.Node(1, 2);\n    ^\n  required: Main.L.Node\n  found:    int,int\n  reason: actual and formal argument lists differ in length\n1 error"
+  },
+  "new T.Node(1); ## static class L { static class Node { } } static class T { static class Node { Node(L.Node n) { } Node(String s) { } } }": {
+   "javac": "Main.java:9: error: no suitable constructor found for Node(int)\n    new T.Node(1);\n    ^\n    constructor Main.T.Node.Main.T.Node(Main.L.Node) is not applicable\n      (argument mismatch; int cannot be converted to Main.L.Node)\n    constructor Main.T.Node.Main.T.Node(String) is not applicable\n      (argument mismatch; int cannot be converted to String)\n1 error"
+  },
+  "new T.Node(null); ## static class L { static class Node { } } static class T { static class Node { Node(L.Node n) { } Node(String s) { } } }": {
+   "javac": "Main.java:9: error: reference to Node is ambiguous\n    new T.Node(null);\n    ^\n  both constructor Main.T.Node(Main.L.Node) in Main.T.Node and constructor Main.T.Node(String) in Main.T.Node match\n1 error"
+  },
+  "new T.Node<>(1, 2); ## static class L { static class Node { } } static class T { static class Node<E> { Node(L.Node n) { } } }": {
+   "javac": "Main.java:9: error: cannot infer type arguments for Node<>\n    new T.Node<>(1, 2);\n    ^\n  reason: cannot infer type-variable(s) E\n    (actual and formal argument lists differ in length)\n  where E is a type-variable:\n    E extends Object declared in class Node\n1 error"
+  },
+  "new Main().new Node(null); ## class Node { Node(Integer n) { } Node(String s) { } }": {
+   "javac": "Main.java:9: error: reference to Node is ambiguous\n    new Main().new Node(null);\n               ^\n  both constructor Main.Node(Integer) in Main.Node and constructor Main.Node(String) in Main.Node match\n1 error"
+  },
+  "T.Node n = null; n.x = 1; ## static class L { static class Node { } } static class T { static class Node { } }": {
+   "javac": "Main.java:9: error: cannot find symbol\n    T.Node n = null; n.x = 1;\n                      ^\n  symbol:   variable x\n  location: variable n of type Node\n1 error"
+  },
+  "T.Node n = null; n.f(new L.Node()); ## static class L { static class Node { } } static class T { static class Node { } }": {
+   "javac": "Main.java:9: error: cannot find symbol\n    T.Node n = null; n.f(new L.Node());\n                      ^\n  symbol:   method f(Main.L.Node)\n  location: variable n of type Main.T.Node\n1 error"
+  },
+  "T.Node.f(new L.Node()); ## static class L { static class Node { } } static class T { static class Node { } }": {
+   "javac": "Main.java:9: error: cannot find symbol\n    T.Node.f(new L.Node());\n          ^\n  symbol:   method f(Main.L.Node)\n  location: class Main.T.Node\n1 error"
+  },
+  "T.Foo n = null; T.Node.Foo m = null; ## static class T { class Node { } }": {
+   "javac": "Main.java:9: error: cannot find symbol\n    T.Foo n = null; T.Node.Foo m = null;\n     ^\n  symbol:   class Foo\n  location: class T\nMain.java:9: error: cannot find symbol\n    T.Foo n = null; T.Node.Foo m = null;\n                          ^\n  symbol:   class Foo\n  location: class T.Node\n2 errors"
+  },
+  "b.In x = null; A.In y = null; ## ## class A { private class In { } private static class S { } } class B { A.In x; A.S y; }": {
+   "javac": "Main.java:5: error: A.In has private access in A\nclass A { private class In { } private static class S { } } class B { A.In x; A.S y; }\n                                                                       ^\nMain.java:5: error: S has private access in A\nclass A { private class In { } private static class S { } } class B { A.In x; A.S y; }\n                                                                               ^\nMain.java:9: error: package b does not exist\n    b.In x = null; A.In y = null;\n     ^\nMain.java:9: error: A.In has private access in A\n    b.In x = null; A.In y = null;\n                    ^\n4 errors"
+  },
+  "Object o = new Object() { }; String s = new Object() { }; ## ": {
+   "javac": "Main.java:9: error: incompatible types: <anonymous Object> cannot be converted to String\n    Object o = new Object() { }; String s = new Object() { };\n                                            ^\n1 error"
+  },
+  "Runnable r = null; String s = new Runnable() { public void run() { } }; ## ": {
+   "javac": "Main.java:9: error: incompatible types: <anonymous Runnable> cannot be converted to String\n    Runnable r = null; String s = new Runnable() { public void run() { } };\n                                  ^\n1 error"
+  },
+  "String s = new Node() { }; ## static class Node { }": {
+   "javac": "Main.java:9: error: incompatible types: <anonymous Node> cannot be converted to String\n    String s = new Node() { };\n               ^\n1 error"
+  },
+  "String s = new Main().new Node() { }; ## class Node { }": {
+   "javac": "Main.java:9: error: incompatible types: <anonymous Main.Node> cannot be converted to String\n    String s = new Main().new Node() { };\n                          ^\n1 error"
+  },
+  "new Node() { void f() { x = 1; } }; ## static class Node { }": {
+   "javac": "Main.java:9: error: cannot find symbol\n    new Node() { void f() { x = 1; } };\n                            ^\n  symbol: variable x\n1 error"
+  },
+  "new Node() { }; ## static abstract class Node { abstract void f(Node n); }": {
+   "javac": "Main.java:9: error: <anonymous Main$1> is not abstract and does not override abstract method f(Node) in Node\n    new Node() { };\n               ^\n1 error"
+  },
+  "new S() { }; ## interface S { void f(Node n); } class Node { }": {
+   "javac": "Main.java:9: error: <anonymous Main$1> is not abstract and does not override abstract method f(Main.Node) in S\n    new S() { };\n            ^\n1 error"
+  },
+  "new Node() { int f() { return 1; } }; ## static class Node { void f() { } }": {
+   "javac": "Main.java:9: error: f() in <anonymous Main$1> cannot override f() in Node\n    new Node() { int f() { return 1; } };\n                     ^\n  return type int is not compatible with void\n1 error"
+  },
+  "int x = 1; ## sealed interface S permits L.Color, T.Color { } static class L { enum Color implements S { RED } } static class T { enum Color implements S { RED, BLUE } } static int f(S s) { return switch (s) { case L.Color.RED -> 1; case T.Color.RED -> 2; }; }": {
+   "javac": "Main.java:7: error: the switch expression does not cover all possible input values\n  sealed interface S permits L.Color, T.Color { } static class L { enum Color implements S { RED } } static class T { enum Color implements S { RED, BLUE } } static int f(S s) { return switch (s) { case L.Color.RED -> 1; case T.Color.RED -> 2; }; }\n                                                                                                                                                                                         ^\n1 error"
+  },
+  "int x = 1; ## record P(int x) { int y; } record Q(P p, P p) { } static class A { record P(Main.P p) { P { return; } } }": {
+   "javac": "Main.java:7: error: field declaration must be static\n  record P(int x) { int y; } record Q(P p, P p) { } static class A { record P(Main.P p) { P { return; } } }\n                        ^\n  (consider replacing field with record component)\n1 error"
+  },
+  "int x = 1; ## static class A { record P(Main.P p) { P(int p) { } public Main.P p() throws Exception { return null; } } } record P(int x) { }": {
+   "javac": "Main.java:7: error: constructor is not canonical, so its first statement must invoke another constructor of class P\n  static class A { record P(Main.P p) { P(int p) { } public Main.P p() throws Exception { return null; } } } record P(int x) { }\n                                        ^\nMain.java:7: error: invalid accessor method in record P\n  static class A { record P(Main.P p) { P(int p) { } public Main.P p() throws Exception { return null; } } } record P(int x) { }\n                                                                   ^\n  (throws clause not allowed for accessor method)\n2 errors"
+  },
+  "int x = 1; ## class A<T> { class B<U> { T t; U u; void f() { int x = t; int y = u; int z = this; String s = A.this; g(); } } }": {
+   "javac": "Main.java:7: error: incompatible types: T cannot be converted to int\n  class A<T> { class B<U> { T t; U u; void f() { int x = t; int y = u; int z = this; String s = A.this; g(); } } }\n                                                         ^\n  where T is a type-variable:\n    T extends Object declared in class Main.A\nMain.java:7: error: incompatible types: U cannot be converted to int\n  class A<T> { class B<U> { T t; U u; void f() { int x = t; int y = u; int z = this; String s = A.this; g(); } } }\n                                                                    ^\n  where U is a type-variable:\n    U extends Object declared in class Main.A.B\nMain.java:7: error: incompatible types: Main.A<T>.B<U> cannot be converted to int\n  class A<T> { class B<U> { T t; U u; void f() { int x = t; int y = u; int z = this; String s = A.this; g(); } } }\n                                                                               ^\n  where U,T are type-variables:\n    U extends Object declared in class Main.A.B\n    T extends Object declared in class Main.A\nMain.java:7: error: incompatible types: Main.A<T> cannot be converted to String\n  class A<T> { class B<U> { T t; U u; void f() { int x = t; int y = u; int z = this; String s = A.this; g(); } } }\n                                                                                                 ^\n  where T is a type-variable:\n    T extends Object declared in class Main.A\nMain.java:7: error: cannot find symbol\n  class A<T> { class B<U> { T t; U u; void f() { int x = t; int y = u; int z = this; String s = A.this; g(); } } }\n                                                                                                        ^\n  symbol:   method g()\n  location: class Main.A<T>.B<U>\n  where U,T are type-variables:\n    U extends Object declared in class Main.A.B\n    T extends Object declared in class Main.A\n5 errors"
+  },
+  "int x = 1; ## class A { int v; } class B { void f(A a) { a.v.x = 1; a.v(); A.v = 2; A.f(); int q = a.v + a; } } class C extends A { C() { super(1); } }": {
+   "javac": "Main.java:7: error: int cannot be dereferenced\n  class A { int v; } class B { void f(A a) { a.v.x = 1; a.v(); A.v = 2; A.f(); int q = a.v + a; } } class C extends A { C() { super(1); } }\n                                                ^\nMain.java:7: error: cannot find symbol\n  class A { int v; } class B { void f(A a) { a.v.x = 1; a.v(); A.v = 2; A.f(); int q = a.v + a; } } class C extends A { C() { super(1); } }\n                                                         ^\n  symbol:   method v()\n  location: variable a of type Main.A\nMain.java:7: error: non-static variable v cannot be referenced from a static context\n  class A { int v; } class B { void f(A a) { a.v.x = 1; a.v(); A.v = 2; A.f(); int q = a.v + a; } } class C extends A { C() { super(1); } }\n                                                                ^\nMain.java:7: error: cannot find symbol\n  class A { int v; } class B { void f(A a) { a.v.x = 1; a.v(); A.v = 2; A.f(); int q = a.v + a; } } class C extends A { C() { super(1); } }\n                                                                         ^\n  symbol:   method f()\n  location: class Main.A\nMain.java:7: error: bad operand types for binary operator '+'\n  class A { int v; } class B { void f(A a) { a.v.x = 1; a.v(); A.v = 2; A.f(); int q = a.v + a; } } class C extends A { C() { super(1); } }\n                                                                                           ^\n  first type:  int\n  second type: Main.A\nMain.java:7: error: constructor A in class Main.A cannot be applied to given types;\n  class A { int v; } class B { void f(A a) { a.v.x = 1; a.v(); A.v = 2; A.f(); int q = a.v + a; } } class C extends A { C() { super(1); } }\n                                                                                                                              ^\n  required: no arguments\n  found:    int\n  reason: actual and formal argument lists differ in length\n6 errors"
+  },
+  "System.out.println(f(new X.S.C(2)) + f(new Y.S.C(3))); ## static class X { sealed interface S { } record C(int v) implements S { } } static class Y { sealed interface S { } record C(int v) implements S { } } static int f(X.S s) { return switch (s) { case X.C c -> c.v(); }; } static int f(Y.S s) { return switch (s) { case Y.C c -> 10 * c.v(); }; }": {
+   "javac": "Main.java:9: error: cannot find symbol\n    System.out.println(f(new X.S.C(2)) + f(new Y.S.C(3)));\n                                ^\n  symbol:   class C\n  location: interface S\nMain.java:9: error: cannot find symbol\n    System.out.println(f(new X.S.C(2)) + f(new Y.S.C(3)));\n                                                  ^\n  symbol:   class C\n  location: interface S\n2 errors"
+  },
+  "int x = 1; ## void f() { throw new Exception(); } void g() { try { } catch (java.io.IOException e) { } }": {
+   "javac": "Main.java:7: error: unreported exception Exception; must be caught or declared to be thrown\n  void f() { throw new Exception(); } void g() { try { } catch (java.io.IOException e) { } }\n             ^\nMain.java:7: error: exception IOException is never thrown in body of corresponding try statement\n  void f() { throw new Exception(); } void g() { try { } catch (java.io.IOException e) { } }\n                                                         ^\n2 errors"
+  },
+  "int x = 1; ## void f() { if (x()) throw new Exception(); try { } catch (java.io.IOException e) { } h(); } void h() throws Exception { } boolean x() { return true; }": {
+   "javac": "Main.java:7: error: exception IOException is never thrown in body of corresponding try statement\n  void f() { if (x()) throw new Exception(); try { } catch (java.io.IOException e) { } h(); } void h() throws Exception { } boolean x() { return true; }\n                                                     ^\nMain.java:7: error: unreported exception Exception; must be caught or declared to be thrown\n  void f() { if (x()) throw new Exception(); try { } catch (java.io.IOException e) { } h(); } void h() throws Exception { } boolean x() { return true; }\n                      ^\nMain.java:7: error: unreported exception Exception; must be caught or declared to be thrown\n  void f() { if (x()) throw new Exception(); try { } catch (java.io.IOException e) { } h(); } void h() throws Exception { } boolean x() { return true; }\n                                                                                        ^\n3 errors"
+  },
+  "int x = 1; ## void f() { Runnable r = () -> { h(); }; try { } catch (java.io.IOException e) { } h(); } void h() throws Exception { }": {
+   "javac": "Main.java:7: error: unreported exception Exception; must be caught or declared to be thrown\n  void f() { Runnable r = () -> { h(); }; try { } catch (java.io.IOException e) { } h(); } void h() throws Exception { }\n                                   ^\nMain.java:7: error: exception IOException is never thrown in body of corresponding try statement\n  void f() { Runnable r = () -> { h(); }; try { } catch (java.io.IOException e) { } h(); } void h() throws Exception { }\n                                                  ^\nMain.java:7: error: unreported exception Exception; must be caught or declared to be thrown\n  void f() { Runnable r = () -> { h(); }; try { } catch (java.io.IOException e) { } h(); } void h() throws Exception { }\n                                                                                     ^\n3 errors"
+  },
+  "int x = 1; ## void f() { h(); Runnable r = () -> { h(); }; try { } catch (java.io.IOException e) { } } void h() throws Exception { }": {
+   "javac": "Main.java:7: error: unreported exception Exception; must be caught or declared to be thrown\n  void f() { h(); Runnable r = () -> { h(); }; try { } catch (java.io.IOException e) { } } void h() throws Exception { }\n                                        ^\nMain.java:7: error: exception IOException is never thrown in body of corresponding try statement\n  void f() { h(); Runnable r = () -> { h(); }; try { } catch (java.io.IOException e) { } } void h() throws Exception { }\n                                                       ^\nMain.java:7: error: unreported exception Exception; must be caught or declared to be thrown\n  void f() { h(); Runnable r = () -> { h(); }; try { } catch (java.io.IOException e) { } } void h() throws Exception { }\n              ^\n3 errors"
+  },
+  "int x = 1; ## void f() { h(); Object r = new Object() { void g() { h(); try { } catch (java.io.IOException e) { } } }; try { } catch (java.io.IOException e) { } } void h() throws Exception { }": {
+   "javac": "Main.java:7: error: exception IOException is never thrown in body of corresponding try statement\n  void f() { h(); Object r = new Object() { void g() { h(); try { } catch (java.io.IOException e) { } } }; try { } catch (java.io.IOException e) { } } void h() throws Exception { }\n                                                                    ^\nMain.java:7: error: unreported exception Exception; must be caught or declared to be thrown\n  void f() { h(); Object r = new Object() { void g() { h(); try { } catch (java.io.IOException e) { } } }; try { } catch (java.io.IOException e) { } } void h() throws Exception { }\n                                                        ^\nMain.java:7: error: exception IOException is never thrown in body of corresponding try statement\n  void f() { h(); Object r = new Object() { void g() { h(); try { } catch (java.io.IOException e) { } } }; try { } catch (java.io.IOException e) { } } void h() throws Exception { }\n                                                                                                                   ^\nMain.java:7: error: unreported exception Exception; must be caught or declared to be thrown\n  void f() { h(); Object r = new Object() { void g() { h(); try { } catch (java.io.IOException e) { } } }; try { } catch (java.io.IOException e) { } } void h() throws Exception { }\n              ^\n4 errors"
+  },
+  "int x = 1; ## void f() { h(); class R { void g() { h(); } } try { } catch (java.io.IOException e) { } } void h() throws Exception { }": {
+   "javac": "Main.java:7: error: unreported exception Exception; must be caught or declared to be thrown\n  void f() { h(); class R { void g() { h(); } } try { } catch (java.io.IOException e) { } } void h() throws Exception { }\n                                        ^\nMain.java:7: error: exception IOException is never thrown in body of corresponding try statement\n  void f() { h(); class R { void g() { h(); } } try { } catch (java.io.IOException e) { } } void h() throws Exception { }\n                                                        ^\nMain.java:7: error: unreported exception Exception; must be caught or declared to be thrown\n  void f() { h(); class R { void g() { h(); } } try { } catch (java.io.IOException e) { } } void h() throws Exception { }\n              ^\n3 errors"
+  },
+  "int x = 1; ## void f() { h(); try { h(); } catch (Exception e) { } catch (RuntimeException q) { } } void h() throws Exception { }": {
+   "javac": "Main.java:7: error: exception RuntimeException has already been caught\n  void f() { h(); try { h(); } catch (Exception e) { } catch (RuntimeException q) { } } void h() throws Exception { }\n                                                       ^\nMain.java:7: error: unreported exception Exception; must be caught or declared to be thrown\n  void f() { h(); try { h(); } catch (Exception e) { } catch (RuntimeException q) { } } void h() throws Exception { }\n              ^\n2 errors"
+  },
+  "int x = 1; ## { h(); } Main() { try { } catch (java.io.IOException e) { } h(); } void h() throws Exception { }": {
+   "javac": "Main.java:7: error: unreported exception Exception; must be caught or declared to be thrown\n  { h(); } Main() { try { } catch (java.io.IOException e) { } h(); } void h() throws Exception { }\n     ^\nMain.java:7: error: exception IOException is never thrown in body of corresponding try statement\n  { h(); } Main() { try { } catch (java.io.IOException e) { } h(); } void h() throws Exception { }\n                            ^\nMain.java:7: error: unreported exception Exception; must be caught or declared to be thrown\n  { h(); } Main() { try { } catch (java.io.IOException e) { } h(); } void h() throws Exception { }\n                                                               ^\n3 errors"
+  },
+  "int x = 1; ## static class L { static class Bad extends Exception { } } static class T { static class Bad extends Exception { } } void f() { throw new L.Bad(); } void g() { try { throw new L.Bad(); } catch (T.Bad b) { } }": {
+   "javac": "Main.java:7: error: unreported exception Bad; must be caught or declared to be thrown\n  static class L { static class Bad extends Exception { } } static class T { static class Bad extends Exception { } } void f() { throw new L.Bad(); } void g() { try { throw new L.Bad(); } catch (T.Bad b) { } }\n                                                                                                                                 ^\nMain.java:7: error: exception Bad is never thrown in body of corresponding try statement\n  static class L { static class Bad extends Exception { } } static class T { static class Bad extends Exception { } } void f() { throw new L.Bad(); } void g() { try { throw new L.Bad(); } catch (T.Bad b) { } }\n                                                                                                                                                                                            ^\nMain.java:7: error: unreported exception Bad; must be caught or declared to be thrown\n  static class L { static class Bad extends Exception { } } static class T { static class Bad extends Exception { } } void f() { throw new L.Bad(); } void g() { try { throw new L.Bad(); } catch (T.Bad b) { } }\n                                                                                                                                                                       ^\n3 errors"
   }
  },
  "programs": {
@@ -6076,6 +6577,145 @@
   },
   "Object s = new HashMap<>(Map.of(1, List.of(2))); System.out.println(s); ## ## import java.util.*;": {
    "stdout": "{1=[2]}"
+  },
+  "throw new L.Bad(); ## static class L { static class Bad extends Exception {} } static class T { static class Bad extends Exception {} }": {
+   "stdout": "",
+   "exception": "Main$L$Bad"
+  },
+  "class A { } new Object() { void f() { class A { } } };": {
+   "stdout": ""
+  },
+  "class A { } class B { void f() { class A { } } }": {
+   "stdout": ""
+  },
+  "class A { } class B { class A { } }": {
+   "stdout": ""
+  },
+  "{ class A { } } { class A { } } class A { } System.out.println(new A().getClass().getName());": {
+   "stdout": "Main$3A"
+  },
+  "class A { } class B { } System.out.println(new A().getClass().getName() + new B().getClass().getName());": {
+   "stdout": "Main$1AMain$1B"
+  },
+  "g(); class A { } System.out.println(new A().getClass().getName()); ## static void g() { class A { } class B { } record C() {} System.out.println(new A().getClass().getName() + new B().getClass().getName() + new C().getClass().getName()); }": {
+   "stdout": "Main$1AMain$1BMain$1C\nMain$2A"
+  },
+  "class A { void g() { class B { } class C { } System.out.println(new B().getClass().getName() + new C().getClass().getName()); } } new A().g();": {
+   "stdout": "Main$1A$1BMain$1A$1C"
+  },
+  "Object o = new T.Node(); if (o instanceof L.Node n) System.out.println(\"L\"); else if (o instanceof T.Node n) System.out.println(\"T\"); ## static class L { static class Node { } } static class T { static class Node { } }": {
+   "stdout": "T"
+  },
+  "System.out.println(f(L.Color.RED) + f(T.Color.RED) + f(T.Color.BLUE)); ## sealed interface S permits L.Color, T.Color { } static class L { enum Color implements S { RED } } static class T { enum Color implements S { RED, BLUE } } static int f(S s) { return switch (s) { case L.Color.RED -> 1; case T.Color.RED -> 20; case T.Color.BLUE -> 300; }; }": {
+   "stdout": "321"
+  },
+  "System.out.println(new B().f()); ## static class A { static class N { int v = 1; } } static class B extends A { static class N { int v = 2; } int f() { return new N().v; } }": {
+   "stdout": "2"
+  },
+  "System.out.println(new B().f()); ## static class A { static class N { int v = 1; } } static class B extends A { int f() { return new N().v; } } static class N { int v = 2; }": {
+   "stdout": "1"
+  },
+  "class N { int v = 3; } System.out.println(new B().f() + new N().v); ## static class A { static class N { int v = 1; } } static class B extends A { int f() { return new N().v; } } static class N { int v = 2; }": {
+   "stdout": "4"
+  },
+  "class N { int v = 3; } class C { class N { int v = 4; } int f() { return new N().v; } int g(N n) { return n.v; } } System.out.println(new C().f() + new N().v); ": {
+   "stdout": "7"
+  },
+  "class N { int v = 3; } class C { int f() { class N { int v = 5; } return new N().v; } int g() { return new N().v; } } System.out.println(new C().f() + \" \" + new C().g()); ": {
+   "stdout": "5 3"
+  },
+  "class N { int v = 3; } class C { int f() { return new N().v; } class N { int v = 6; } } System.out.println(new C().f() + \" \" + new N().v); ": {
+   "stdout": "6 3"
+  },
+  "class N<T> { T v; } class C<T> { class N { T w; } N n = new N(); } C<String> c = new C<>(); c.n.w = \"s\"; String s = c.n.w; System.out.println(s + new N<Integer>().v); ": {
+   "stdout": "snull"
+  },
+  "Runnable r = () -> { class N { int v = 1; } System.out.println(new N().v); }; Runnable q = () -> { class N { int v = 2; } System.out.println(new N().v); }; r.run(); q.run();": {
+   "stdout": "1\n2"
+  },
+  "Runnable r = () -> { class N { int v = 1; } System.out.println(new N().getClass().getName()); }; Runnable q = () -> { class N { int v = 2; } System.out.println(new N().getClass().getName()); }; r.run(); q.run();": {
+   "stdout": "Main$1N\nMain$2N"
+  },
+  "int k = 0; while (k < 2) { class N { static int made; N() { made++; } } new N(); k = N.made; System.out.println(N.made); }": {
+   "stdout": "1\n2"
+  },
+  "System.out.println(new Main().f(1) + new Main().f(\"s\")); ## int f(int x) { class N { int v = x; } return new N().v; } int f(String s) { class N { int v = s.length() + 10; } return new N().v; }": {
+   "stdout": "12"
+  },
+  "System.out.println(E.A.v() + F.A.v()); ## enum E { A { int v() { return 1; } }; abstract int v(); } enum F { A { int v() { return 2; } }; abstract int v(); }": {
+   "stdout": "3"
+  },
+  "Object[] o = { E.A, X.E.A }; for (Object x : o) System.out.println(x.getClass() + \" \" + x + \" \" + ((Enum<?>) x).getDeclaringClass()); ## enum E { A { int v() { return 1; } }; abstract int v(); } static class X { enum E { A { } } }": {
+   "stdout": "class Main$E$1 A class Main$E\nclass Main$X$E$1 A class Main$X$E"
+  },
+  "switch (X.E.valueOf(\"B\")) { case A -> System.out.println(\"a\"); case B -> System.out.println(\"b\"); } ## enum E { A, C } static class X { enum E { A, B } }": {
+   "stdout": "b"
+  },
+  "System.out.println(f(new X.C(2)) + f(new Y.C(3))); ## static class X { sealed interface S { } record C(int v) implements S { } } static class Y { sealed interface S { } record C(int v) implements S { } } static int f(X.S s) { return switch (s) { case X.C c -> c.v(); }; } static int f(Y.S s) { return switch (s) { case Y.C c -> 10 * c.v(); }; }": {
+   "stdout": "32"
+  },
+  "Object p = new X.P(new Y.P(3)); if (p instanceof X.P(Y.P(int z))) System.out.println(z); System.out.println(p); ## static class X { record P(Object o) { } } static class Y { record P(int o) { } }": {
+   "stdout": "3\nP[o=P[o=3]]"
+  },
+  "X.I i = () -> 4; Y.I j = () -> \"s\"; System.out.println(i.get() + j.get()); Object o = i; System.out.println((o instanceof X.I) + \" \" + (o instanceof Y.I)); ## static class X { interface I { int get(); } } static class Y { interface I { String get(); } }": {
+   "stdout": "4s\ntrue false"
+  },
+  "X.T<Integer> a = new X.T<>(1); Y.T<String> b = new Y.T<>(\"k\"); System.out.println(a.v + b.w); Map<X.T<Integer>, Y.T<String>> m = new HashMap<>(); m.put(a, b); System.out.println(m.get(a).w); ## static class X { static class T<V> { V v; T(V v) { this.v = v; } } } static class Y { static class T<W> { W w; T(W w) { this.w = w; } } }": {
+   "stdout": "1k\nk"
+  },
+  "System.out.println(X.C.K + Y.C.K); ## static class X { static class C { static final int K = 1; } } static class Y { static class C { static final int K = 2; } }": {
+   "stdout": "3"
+  },
+  "System.out.println(X.C.f() + Y.C.f()); ## static class X { static class C { static { System.out.println(\"X\"); } static int f() { return 1; } } } static class Y { static class C { static { System.out.println(\"Y\"); } static int f() { return 2; } } }": {
+   "stdout": "X\nY\n3"
+  },
+  "new X.C(); ## static class X { static class C { C() { this(1); } C(int x) { throw new IllegalStateException(\"x\" + x); } } } static class Y { static class C { } }": {
+   "stdout": "",
+   "exception": "java.lang.IllegalStateException"
+  },
+  "throw new Y.E(\"why\"); ## static class X { static class E extends Exception { } } static class Y { static class E extends RuntimeException { E(String m) { super(m); } } }": {
+   "stdout": "",
+   "exception": "Main$Y$E"
+  },
+  "try { throw new Y.E(\"why\"); } catch (X.E e) { System.out.println(\"x\"); } ## static class X { static class E extends RuntimeException { } } static class Y { static class E extends RuntimeException { E(String m) { super(m); } } }": {
+   "stdout": "",
+   "exception": "Main$Y$E"
+  },
+  "try { try { throw new X.E(); } finally { System.out.println(\"f\"); } } catch (Y.E | X.E e) { System.out.println(\"x\" + e); } ## static class X { static class E extends RuntimeException { } } static class Y { static class E extends RuntimeException { E(String m) { super(m); } } }": {
+   "stdout": "f\nxMain$X$E"
+  },
+  "System.out.println(new X.H().n + new Y.H().n); ## static class X { static class H extends Y.H { String n = \"x\" + super.n; } } static class Y { static class H { String n = \"y\"; } }": {
+   "stdout": "xyy"
+  },
+  "X.H h = new X.H(); System.out.println(h.n + ((Y.H) h).n + h.m()); ## static class X { static class H extends Y.H { String n = \"x\"; String m() { return n + super.m(); } } } static class Y { static class H { String n = \"y\"; String m() { return \"m\" + n; } } }": {
+   "stdout": "xyxmy"
+  },
+  "List<X.R> l = new ArrayList<>(List.of(new X.R(2), new X.R(1))); l.sort(Comparator.comparing(X.R::v)); System.out.println(l + \" \" + l.stream().map(r -> new Y.R(r.v())).collect(Collectors.groupingBy(Y.R::v)).keySet()); ## static class X { record R(int v) { } } static class Y { record R(int v) { } }": {
+   "stdout": "[R[v=1], R[v=2]] [1, 2]"
+  },
+  "System.out.println(Main.Node.x + Outer.Node.x + new Outer().g()); ## static class Node { static int x = 1; } ## class Outer { static class Node { static int x = 20; } int g() { return Node.x + Main.Node.x; } }": {
+   "stdout": "42"
+  },
+  "Node n = new Node(5); System.out.println(n.v); ## ## class Node { int v; Node(int v) { this.v = v; } } class Tree { class Node { } Node root = new Node(); }": {
+   "stdout": "5"
+  },
+  "Integer i = new Integer(); System.out.println(i.k + java.lang.Integer.parseInt(\"4\")); ## static class Integer { int k = 1; }": {
+   "stdout": "5"
+  },
+  "System.out.println(new Box.Item<>(1).get() + new Bag.Item().get()); ## static class Box { static class Item<T> { T t; Item(T t) { this.t = t; } T get() { return t; } } } static class Bag { static class Item { String get() { return \"g\"; } } }": {
+   "stdout": "1g"
+  },
+  "Object a = new X.L(), b = new ArrayList<Integer>(); System.out.println((a instanceof List) + \" \" + (b instanceof X.ArrayList) + (a instanceof X.ArrayList)); ## static class X { static class ArrayList { } static class L extends ArrayList { } }": {
+   "stdout": "false falsetrue"
+  },
+  "X.LinkedList l = new X.LinkedList(); l.add(1); java.util.LinkedList<Integer> m = new java.util.LinkedList<>(); m.add(2); System.out.println(l.size() + \" \" + m + l.getClass().getName() + m.getClass().getName()); ## static class X { static class LinkedList { int n; void add(int v) { n += 5; } int size() { return n; } } }": {
+   "stdout": "5 [2]Main$X$LinkedListjava.util.LinkedList"
+  },
+  "System.out.println(new X.LRU<String, Integer>(1) + \" \" + new Y.LRU()); ## static class X { static class LRU<K, V> extends LinkedHashMap<K, V> { LRU(int n) { super(n); } } } static class Y { static class LRU { public String toString() { return \"mine\"; } } }": {
+   "stdout": "{} mine"
+  },
+  "Thread t = new Y.Worker(); t.start(); t.join(); new X.Worker().run(); System.out.println(t.getClass().getName()); ## static class X { static class Worker { void run() { System.out.println(\"xw\"); } } } static class Y { static class Worker extends Thread { public void run() { System.out.println(\"yw\"); } } }": {
+   "stdout": "yw\nxw\nMain$Y$Worker"
   }
  }
 }

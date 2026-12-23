@@ -922,3 +922,48 @@ Object s = new TreeSet<>((String a, String b) -> a.length() - b.length()); Syste
 Object s = new TreeSet<>((a, b) -> 1); System.out.println(s); ## ## import java.util.*;
 System.out.println(new TreeSet<>(Comparator.reverseOrder())); ## ## import java.util.*;
 Object s = new HashMap<>(Map.of(1, List.of(2))); System.out.println(s); ## ## import java.util.*;
+throw new L.Bad(); ## static class L { static class Bad extends Exception {} } static class T { static class Bad extends Exception {} }
+class A { } new Object() { void f() { class A { } } };
+class A { } class B { void f() { class A { } } }
+class A { } class B { class A { } }
+{ class A { } } { class A { } } class A { } System.out.println(new A().getClass().getName());
+class A { } class B { } System.out.println(new A().getClass().getName() + new B().getClass().getName());
+g(); class A { } System.out.println(new A().getClass().getName()); ## static void g() { class A { } class B { } record C() {} System.out.println(new A().getClass().getName() + new B().getClass().getName() + new C().getClass().getName()); }
+class A { void g() { class B { } class C { } System.out.println(new B().getClass().getName() + new C().getClass().getName()); } } new A().g();
+Object o = new T.Node(); if (o instanceof L.Node n) System.out.println("L"); else if (o instanceof T.Node n) System.out.println("T"); ## static class L { static class Node { } } static class T { static class Node { } }
+System.out.println(f(L.Color.RED) + f(T.Color.RED) + f(T.Color.BLUE)); ## sealed interface S permits L.Color, T.Color { } static class L { enum Color implements S { RED } } static class T { enum Color implements S { RED, BLUE } } static int f(S s) { return switch (s) { case L.Color.RED -> 1; case T.Color.RED -> 20; case T.Color.BLUE -> 300; }; }
+System.out.println(new B().f()); ## static class A { static class N { int v = 1; } } static class B extends A { static class N { int v = 2; } int f() { return new N().v; } }
+System.out.println(new B().f()); ## static class A { static class N { int v = 1; } } static class B extends A { int f() { return new N().v; } } static class N { int v = 2; }
+class N { int v = 3; } System.out.println(new B().f() + new N().v); ## static class A { static class N { int v = 1; } } static class B extends A { int f() { return new N().v; } } static class N { int v = 2; }
+class N { int v = 3; } class C { class N { int v = 4; } int f() { return new N().v; } int g(N n) { return n.v; } } System.out.println(new C().f() + new N().v); 
+class N { int v = 3; } class C { int f() { class N { int v = 5; } return new N().v; } int g() { return new N().v; } } System.out.println(new C().f() + " " + new C().g()); 
+class N { int v = 3; } class C { int f() { return new N().v; } class N { int v = 6; } } System.out.println(new C().f() + " " + new N().v); 
+class N<T> { T v; } class C<T> { class N { T w; } N n = new N(); } C<String> c = new C<>(); c.n.w = "s"; String s = c.n.w; System.out.println(s + new N<Integer>().v); 
+Runnable r = () -> { class N { int v = 1; } System.out.println(new N().v); }; Runnable q = () -> { class N { int v = 2; } System.out.println(new N().v); }; r.run(); q.run();
+Runnable r = () -> { class N { int v = 1; } System.out.println(new N().getClass().getName()); }; Runnable q = () -> { class N { int v = 2; } System.out.println(new N().getClass().getName()); }; r.run(); q.run();
+int k = 0; while (k < 2) { class N { static int made; N() { made++; } } new N(); k = N.made; System.out.println(N.made); }
+System.out.println(new Main().f(1) + new Main().f("s")); ## int f(int x) { class N { int v = x; } return new N().v; } int f(String s) { class N { int v = s.length() + 10; } return new N().v; }
+System.out.println(E.A.v() + F.A.v()); ## enum E { A { int v() { return 1; } }; abstract int v(); } enum F { A { int v() { return 2; } }; abstract int v(); }
+Object[] o = { E.A, X.E.A }; for (Object x : o) System.out.println(x.getClass() + " " + x + " " + ((Enum<?>) x).getDeclaringClass()); ## enum E { A { int v() { return 1; } }; abstract int v(); } static class X { enum E { A { } } }
+switch (X.E.valueOf("B")) { case A -> System.out.println("a"); case B -> System.out.println("b"); } ## enum E { A, C } static class X { enum E { A, B } }
+System.out.println(f(new X.C(2)) + f(new Y.C(3))); ## static class X { sealed interface S { } record C(int v) implements S { } } static class Y { sealed interface S { } record C(int v) implements S { } } static int f(X.S s) { return switch (s) { case X.C c -> c.v(); }; } static int f(Y.S s) { return switch (s) { case Y.C c -> 10 * c.v(); }; }
+Object p = new X.P(new Y.P(3)); if (p instanceof X.P(Y.P(int z))) System.out.println(z); System.out.println(p); ## static class X { record P(Object o) { } } static class Y { record P(int o) { } }
+X.I i = () -> 4; Y.I j = () -> "s"; System.out.println(i.get() + j.get()); Object o = i; System.out.println((o instanceof X.I) + " " + (o instanceof Y.I)); ## static class X { interface I { int get(); } } static class Y { interface I { String get(); } }
+X.T<Integer> a = new X.T<>(1); Y.T<String> b = new Y.T<>("k"); System.out.println(a.v + b.w); Map<X.T<Integer>, Y.T<String>> m = new HashMap<>(); m.put(a, b); System.out.println(m.get(a).w); ## static class X { static class T<V> { V v; T(V v) { this.v = v; } } } static class Y { static class T<W> { W w; T(W w) { this.w = w; } } }
+System.out.println(X.C.K + Y.C.K); ## static class X { static class C { static final int K = 1; } } static class Y { static class C { static final int K = 2; } }
+System.out.println(X.C.f() + Y.C.f()); ## static class X { static class C { static { System.out.println("X"); } static int f() { return 1; } } } static class Y { static class C { static { System.out.println("Y"); } static int f() { return 2; } } }
+new X.C(); ## static class X { static class C { C() { this(1); } C(int x) { throw new IllegalStateException("x" + x); } } } static class Y { static class C { } }
+throw new Y.E("why"); ## static class X { static class E extends Exception { } } static class Y { static class E extends RuntimeException { E(String m) { super(m); } } }
+try { throw new Y.E("why"); } catch (X.E e) { System.out.println("x"); } ## static class X { static class E extends RuntimeException { } } static class Y { static class E extends RuntimeException { E(String m) { super(m); } } }
+try { try { throw new X.E(); } finally { System.out.println("f"); } } catch (Y.E | X.E e) { System.out.println("x" + e); } ## static class X { static class E extends RuntimeException { } } static class Y { static class E extends RuntimeException { E(String m) { super(m); } } }
+System.out.println(new X.H().n + new Y.H().n); ## static class X { static class H extends Y.H { String n = "x" + super.n; } } static class Y { static class H { String n = "y"; } }
+X.H h = new X.H(); System.out.println(h.n + ((Y.H) h).n + h.m()); ## static class X { static class H extends Y.H { String n = "x"; String m() { return n + super.m(); } } } static class Y { static class H { String n = "y"; String m() { return "m" + n; } } }
+List<X.R> l = new ArrayList<>(List.of(new X.R(2), new X.R(1))); l.sort(Comparator.comparing(X.R::v)); System.out.println(l + " " + l.stream().map(r -> new Y.R(r.v())).collect(Collectors.groupingBy(Y.R::v)).keySet()); ## static class X { record R(int v) { } } static class Y { record R(int v) { } }
+System.out.println(Main.Node.x + Outer.Node.x + new Outer().g()); ## static class Node { static int x = 1; } ## class Outer { static class Node { static int x = 20; } int g() { return Node.x + Main.Node.x; } }
+Node n = new Node(5); System.out.println(n.v); ## ## class Node { int v; Node(int v) { this.v = v; } } class Tree { class Node { } Node root = new Node(); }
+Integer i = new Integer(); System.out.println(i.k + java.lang.Integer.parseInt("4")); ## static class Integer { int k = 1; }
+System.out.println(new Box.Item<>(1).get() + new Bag.Item().get()); ## static class Box { static class Item<T> { T t; Item(T t) { this.t = t; } T get() { return t; } } } static class Bag { static class Item { String get() { return "g"; } } }
+Object a = new X.L(), b = new ArrayList<Integer>(); System.out.println((a instanceof List) + " " + (b instanceof X.ArrayList) + (a instanceof X.ArrayList)); ## static class X { static class ArrayList { } static class L extends ArrayList { } }
+X.LinkedList l = new X.LinkedList(); l.add(1); java.util.LinkedList<Integer> m = new java.util.LinkedList<>(); m.add(2); System.out.println(l.size() + " " + m + l.getClass().getName() + m.getClass().getName()); ## static class X { static class LinkedList { int n; void add(int v) { n += 5; } int size() { return n; } } }
+System.out.println(new X.LRU<String, Integer>(1) + " " + new Y.LRU()); ## static class X { static class LRU<K, V> extends LinkedHashMap<K, V> { LRU(int n) { super(n); } } } static class Y { static class LRU { public String toString() { return "mine"; } } }
+Thread t = new Y.Worker(); t.start(); t.join(); new X.Worker().run(); System.out.println(t.getClass().getName()); ## static class X { static class Worker { void run() { System.out.println("xw"); } } } static class Y { static class Worker extends Thread { public void run() { System.out.println("yw"); } } }

@@ -13,6 +13,7 @@ import {
   type JavaObject,
   type JavaHeapEntry,
   type ThrowableState,
+  isBuiltinObject,
   isJavaObject,
   javaValueToString,
   javaString,
@@ -229,7 +230,8 @@ export function formatException(
 ): string | undefined {
   const m = message ?? throwableState(ref, heap)?.message;
   if (ref.kind !== 'objectRef' || !m) return undefined;
-  const name = binaryName(ref.className);
+  // The program may have a class of a library exception's name.
+  const name = (isBuiltinObject(heap.get(ref.heapId)) ? qualifiedExceptionName : binaryName)(ref.className);
   return m.kind === 'null' ? name : `${name}: ${javaValueToString(m, heap)}`;
 }
 

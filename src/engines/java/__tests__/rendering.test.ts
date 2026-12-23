@@ -182,3 +182,80 @@ public class Main {
     expect(heap.find(h => h.label === 'TreeSet')?.objectType).toBe('set');
   });
 });
+
+describe('classes that share a simple name (#140)', () => {
+  const labels = (heap: HeapObject[]) => heap.map(h => h.label);
+
+  it('labels each object with as much of its class\'s name as tells it apart', () => {
+    const result = run(`public class Main {
+  static class MyList {
+    static class Node { static int made; int v; Node next; Node(int v) { this.v = v; made++; } int twice() { return 2 * v; } }
+    Node head = new Node(1);
+  }
+  static class MyTree {
+    static class Node { String s; Node(String s) { this.s = s; } }
+    enum Color { RED }
+    Node root = new Node("r");
+  }
+  enum Color { RED }
+  static class Last extends MyList.Node { Last() { super(3); } }
+  public static void main(String[] args) {
+    MyList list = new MyList();
+    MyTree tree = new MyTree();
+    MyTree.Node[] row = { tree.root };
+    Object[] colors = { Color.RED, MyTree.Color.RED };
+    int k = new Last().twice();
+  }
+}`);
+    expect(result.error).toBeUndefined();
+    expect(labels(result.snapshots.at(-1)!.heap)).toEqual(['MyList', 'MyList.Node', 'MyTree', 'MyTree.Node', 'MyTree.Node[]', 'Main.Color.RED', 'MyTree.Color.RED', 'Object[]']);
+    // Their constructors' frames, an inherited method's and their static fields say which one too.
+    const frames = new Set(result.snapshots.flatMap(s => s.callStack.map(f => f.name)));
+    expect([...frames].filter(name => name.includes('Node'))).toEqual(['MyList.Node', 'MyTree.Node', 'MyList.Node.twice']);
+    expect(result.snapshots.at(-1)!.callStack[0].variables.map(v => v.name)).toEqual(['MyList.Node.made']);
+  });
+
+  it('goes further out only where it must, and leaves other classes their simple names', () => {
+    const heap = finalHeap(`public class Main {
+  static class A { static class Part { static class Node { } } static class Item { } }
+  static class B { static class Part { static class Node { } } static class Only { } }
+  public static void main(String[] args) {
+    Object[] all = { new A.Part.Node(), new B.Part.Node(), new A.Part(), new Node(), new A.Item(), new B.Only() };
+  }
+}
+class Node { }`);
+    expect(labels(heap)).toEqual(['A.Part.Node', 'B.Part.Node', 'A.Part', 'Node', 'Item', 'Only', 'Object[]']);
+  });
+
+  it('tells local classes apart by their binary names, as anonymous ones are', () => {
+    const heap = finalHeap(`public class Main {
+  static Object a() { class Node { int x = 1; } return new Node(); }
+  static Object b() { class Node { int y = 2; } return new Node(); }
+  static class T { static class Node { } }
+  public static void main(String[] args) { Object[] all = { a(), b(), new T.Node() }; }
+}`);
+    expect(labels(heap)).toEqual(['Main$1Node', 'Main$2Node', 'T.Node', 'Object[]']);
+    expect(heap[1].properties.map(p => p.key)).toEqual(['y']);
+  });
+
+  it('tells a nested class apart from a library class of its name that the program uses too', () => {
+    const source = (use: string) => `import java.util.*;
+public class Main {
+  static class MyMap { static class Entry { int k = 1; } Entry first = new Entry(); }
+  public static void main(String[] args) { MyMap m = new MyMap(); ${use} }
+}`;
+    expect(labels(finalHeap(source('Map.Entry<String, Integer> e = Map.entry("a", 1);')))).toContain('MyMap.Entry');
+    expect(labels(finalHeap(source('')))).toEqual(['MyMap', 'Entry']);
+  });
+
+  it('gives getSimpleName() and a record\'s text the simple name', () => {
+    const result = run(`public class Main {
+  static class A { record P(int v) { } enum E { X } }
+  static class B { record P(int v) { } enum E { X } }
+  public static void main(String[] args) {
+    System.out.println(new A.P(1) + new B.P(2).getClass().getSimpleName() + new B.P[1].getClass().getSimpleName() + B.E.X.getDeclaringClass().getSimpleName());
+  }
+}`);
+    expect(result.stdout).toBe('P[v=1]PP[]E');
+  });
+});

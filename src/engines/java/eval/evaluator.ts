@@ -409,7 +409,7 @@ export class Evaluator {
   private fileName = 'Main.java';
 
   private readonly classes = new Map<ClassSymbol, ClassRuntime>();
-  /** The program's classes by simple name (a runtime object's className). */
+  /** The program's classes by the name its objects know them by (`runtimeName`, an object's className). */
   private readonly byName = new Map<string, ClassSymbol>();
   private readonly methods = new Map<MethodSymbol, B.BMethod>();
   private readonly hasStatics: boolean;
@@ -458,7 +458,7 @@ export class Evaluator {
         if (f.isStatic) statics.set(f.name, { value: defaultValue(runtimeTypeName(f.type)), type: runtimeTypeName(f.type), field: f, constant: false });
       }
       this.classes.set(bc.symbol, { bound: bc, state: 'pending', statics });
-      this.byName.set(bc.symbol.name, bc.symbol);
+      this.byName.set(bc.symbol.runtimeName, bc.symbol);
       for (const m of [...bc.methods, ...bc.constructors]) this.methods.set(m.symbol, m);
     }
     // An enum's constants are static fields, but drawn as the objects they are, not in the "Static fields" frame.
@@ -763,7 +763,7 @@ export class Evaluator {
     for (const [cls, rt] of this.classes) {
       if (rt.state === 'pending') continue;
       for (const [name, slot] of rt.statics) {
-        if (slot.field.enumOrdinal === undefined) variables.push({ name: `${cls.name}.${name}`, value: javaToRuntime(slot.value, this.heap) });
+        if (slot.field.enumOrdinal === undefined) variables.push({ name: `${cls.runtimeName}.${name}`, value: javaToRuntime(slot.value, this.heap) });
       }
     }
     return { name: STATIC_FIELDS_FRAME, variables };
@@ -1133,9 +1133,9 @@ export class Evaluator {
     const enumCls = rt.bound.symbol;
     const fields = new Map<string, JavaValue>();
     for (const [f, key] of this.layout(item.cls)) fields.set(key, defaultValue(runtimeTypeName(f.type)));
-    const heapId = this.allocObject(item.cls.name, fields);
-    (this.heap.get(heapId) as JavaObject).enumConstant = { name: item.field.name, ordinal: item.ordinal, enumName: enumCls.name };
-    const self: JavaObjectRef = { kind: 'objectRef', heapId, className: item.cls.name };
+    const heapId = this.allocObject(item.cls.runtimeName, fields);
+    (this.heap.get(heapId) as JavaObject).enumConstant = { name: item.field.name, ordinal: item.ordinal, enumName: enumCls.runtimeName };
+    const self: JavaObjectRef = { kind: 'objectRef', heapId, className: item.cls.runtimeName };
     if (item.cls === enumCls) yield* this.construct(enumCls, item.ctor, self, args);
     else yield* this.constructAnonymous(item.cls, item.ctor, self, args);
     rt.statics.get(item.field.name)!.value = self;
@@ -1154,7 +1154,7 @@ export class Evaluator {
     if (!obj) return undefined;
     const simple = obj.enumConstant?.enumName ?? (value as JavaObjectRef).className;
     const name = obj.enumConstant ? simple : simple === 'Class' ? javaValueToString(obj.fields.get('name') ?? javaNull(), this.heap) : '';
-    const cls = [...this.classes.keys()].find(c => c.kind === 'enum' && (obj.enumConstant ? c.name === name : c.binaryName === name));
+    const cls = [...this.classes.keys()].find(c => c.kind === 'enum' && (obj.enumConstant ? c.runtimeName === name : c.binaryName === name));
     if (!cls) return enumValues(name.slice(name.lastIndexOf('.') + 1), this.ctx);
     this.drive(this.initClass(cls));
     return this.enumConstants(cls);
@@ -1177,9 +1177,26 @@ export class Evaluator {
       return unboxed ? isBoxedInstanceOf(unboxed, type) : isLibrarySubtype(cls, type);
     }
     seen.add(cls);
-    if (sym.interfaces.some(i => !seen.has(i.symbol.name) && this.isSubclass(i.symbol.name, type, seen))) return true;
+    if (sym.interfaces.some(i => !seen.has(i.symbol.runtimeName) && this.isSubclass(i.symbol.runtimeName, type, seen))) return true;
     const sup = sym.superclass?.symbol;
-    return sup !== undefined && sup.name !== 'Object' && this.isSubclass(sup.name, type, seen);
+    return sup !== undefined && sup.name !== 'Object' && this.isSubclass(sup.runtimeName, type, seen);
+  }
+
+  /**
+   * Is class `sym` the class `target` or a subtype? By the classes
+   * themselves, so a program's class named as a library's (a Stack beside
+   * java.util.Stack) isn't one of those (#140).
+   */
+  private extendsClass(sym: ClassSymbol, target: ClassSymbol): boolean {
+    if (sym === target || (target.isLibrary && target.name === 'Object')) return true;
+    if (sym.isLibrary) return target.isLibrary && isLibrarySubtype(sym.name, target.name);
+    return [sym.superclass, ...sym.interfaces].some(s => s !== undefined && this.extendsClass(s.symbol, target));
+  }
+
+  /** Does a catch clause's type take a thrown exception, whose class is `excClass` (exceptionClassOf)? */
+  private catches(type: ClassSymbol, e: unknown, excClass: string): boolean {
+    if (e instanceof JavaThrow) return this.instanceOf(e.value, classType(type));
+    return type.isLibrary && isLibrarySubtype(excClass, type.name);
   }
 
   private isThrowable(value: JavaValue): boolean {
@@ -1194,7 +1211,7 @@ export class Evaluator {
   private javaClassName(className: string): string {
     const sym = this.byName.get(className);
     if (sym) return sym.binaryName;
-    return isExceptionClass(className) ? qualifiedExceptionName(className) : qualifiedLibraryName(className);
+    return libraryBinaryName(className);
   }
 
   // ── Heap ──
@@ -1532,7 +1549,7 @@ export class Evaluator {
       const e = this.atFailureSite(thrown);
       const excClass = this.exceptionClassOf(e);
       if (excClass === undefined && !isControlSignal(e)) throw e;
-      const clause = excClass !== undefined ? s.catches.find(c => c.types.some(t => this.isSubclass(excClass, t.name))) : undefined;
+      const clause = excClass !== undefined ? s.catches.find(c => c.types.some(t => this.catches(t, e, excClass))) : undefined;
       if (!clause) {
         pending = e;
         hasPending = true;
@@ -1892,7 +1909,7 @@ export class Evaluator {
         const self = this.top().thisValue;
         let cls = self?.kind === 'objectRef' ? this.byName.get(self.className) : undefined;
         let path = 'this';
-        for (; cls?.outer && !this.isSubclass(cls.name, e.cls.name); cls = cls.outer) {
+        for (; cls?.outer && !this.extendsClass(cls, e.cls); cls = cls.outer) {
           let level = 0;
           for (let o = cls.outer.outer; o; o = o.outer) level++;
           path += `.this$${level}`;
@@ -2149,7 +2166,7 @@ export class Evaluator {
   /** `Outer.this`: from `this`, through each enclosing instance (`this$0`), to an object of class `cls`. */
   private outerThis(cls: ClassSymbol): JavaValue {
     let v = this.top()?.thisValue;
-    while (v?.kind === 'objectRef' && !this.isSubclass(v.className, cls.name)) {
+    while (v?.kind === 'objectRef' && !this.isSubclass(v.className, cls.runtimeName)) {
       v = (this.heap.get(v.heapId) as JavaObject | undefined)?.fields.get('this$0');
     }
     return v ?? javaNull();
@@ -2174,7 +2191,7 @@ export class Evaluator {
     const thisValue = node.usesThis ? this.top()?.thisValue : undefined;
     if (thisValue) fields.set('this', thisValue);
     if (receiver && (receiver.kind === 'objectRef' || receiver.kind === 'arrayRef') && this.heap.has(receiver.heapId)) fields.set('receiver', receiver);
-    const iface = node.type.tag === 'class' ? node.type.symbol.name : 'Lambda';
+    const iface = node.type.tag === 'class' ? node.type.symbol.runtimeName : 'Lambda';
     const heapId = this.allocObject(iface, fields);
     const run: LambdaRun = { node, captured, thisValue, receiver };
     (this.heap.get(heapId) as JavaObject).lambda = { text: node.text, run };
@@ -2270,7 +2287,7 @@ export class Evaluator {
     const fieldsOf = () => (this.heap.get((receiver as JavaObjectRef).heapId) as JavaObject).fields;
     const component = (f: FieldSymbol, of = receiver!) => (this.heap.get((of as JavaObjectRef).heapId) as JavaObject).fields.get(this.fieldKey(of, f)) ?? javaNull();
     switch (m.synthetic) {
-      case 'values': return { kind: 'arrayRef', heapId: this.allocArray(m.owner.name, this.enumConstants(m.owner)) };
+      case 'values': return { kind: 'arrayRef', heapId: this.allocArray(m.owner.runtimeName, this.enumConstants(m.owner)) };
       case 'valueOf': {
         if (args[0]?.kind !== 'string') throw nullPointer('Name is null', line);
         const name = args[0].value;
@@ -2372,7 +2389,7 @@ export class Evaluator {
     for (const c of chain) {
       for (const f of c.fields.values()) {
         if (f.isStatic) continue;
-        named.set(f, taken.has(f.name) ? `${c.name}.${f.name}` : f.name);
+        named.set(f, taken.has(f.name) ? `${c.runtimeName}.${f.name}` : f.name);
         taken.add(f.name);
       }
     }
@@ -2568,6 +2585,7 @@ export class Evaluator {
   private typeText(t: JType): string {
     const e = erasure(t);
     if (e.tag === 'class') return e.symbol.isLibrary ? qualifiedLibraryName(e.symbol.name) : e.symbol.binaryName;
+    if (e.tag === 'array') return arrayClassName(runtimeTypeName(e.component), name => this.javaClassName(name));
     return runtimeTypeName(e);
   }
 
@@ -2584,7 +2602,12 @@ export class Evaluator {
         const arr = this.heap.get(value.heapId);
         return arr && isJavaArray(arr) ? arrayClassName(arr.elementType, n => this.javaClassName(n)) : '[Ljava.lang.Object;';
       }
-      case 'objectRef': return this.libraryRuntimeClass(value) ?? this.javaClassName(value.className);
+      case 'objectRef': {
+        // A library object's class is the library's, though the program may have one of that name.
+        const library = this.libraryRuntimeClass(value);
+        if (library) return library;
+        return isBuiltinObject(this.heap.get(value.heapId)) ? libraryBinaryName(value.className) : this.javaClassName(value.className);
+      }
       case 'null': return 'null';
     }
   }
@@ -2614,6 +2637,10 @@ export class Evaluator {
     }
     if (t.tag !== 'class' && t.tag !== 'dynamic') return false;
     const name = t.tag === 'class' ? t.symbol.name : t.gap!;
+    const own = value.kind === 'objectRef' && !isBuiltinObject(this.heap.get(value.heapId)) ? this.byName.get(value.className) : undefined;
+    if (own && t.tag === 'class') return this.extendsClass(own, t.symbol);
+    // Only the program's own objects are of the program's classes.
+    if (t.tag === 'class' && !t.symbol.isLibrary) return false;
     switch (value.kind) {
       case 'string': return isStringType(name);
       case 'primitive': return isBoxedInstanceOf(value.javaType, name);
@@ -2740,8 +2767,8 @@ export class Evaluator {
     const bm = this.methods.get(method);
     if (!bm?.body) throw new InterpreterError(`${method.name}() is abstract, so it has no code to run`, line);
     // A method the receiver's class inherited is shown with its class: Animal.describe.
-    const inherited = !method.isStatic && receiver?.kind === 'objectRef' && receiver.className !== method.owner.name;
-    const frame = this.newFrame(inherited ? `${method.owner.name}.${method.name}` : method.name, 'method', method.owner,
+    const inherited = !method.isStatic && receiver?.kind === 'objectRef' && receiver.className !== method.owner.runtimeName;
+    const frame = this.newFrame(inherited ? `${method.owner.runtimeName}.${method.name}` : method.name, 'method', method.owner,
       method.isStatic ? undefined : receiver, method.name);
     bm.params.forEach((p, i) => this.declare(frame, frame.scope, p, args[i] ?? javaNull()));
     const decl = method.decl;
@@ -2786,7 +2813,7 @@ export class Evaluator {
   private overrideOf(value: JavaValue, method: MethodSymbol): MethodSymbol | undefined {
     if (value.kind !== 'objectRef' || isBuiltinObject(this.heap.get(value.heapId))) return undefined;
     const cls = this.byName.get(value.className);
-    if (!cls || !this.isSubclass(value.className, method.owner.name)) return undefined;
+    if (!cls || !this.extendsClass(cls, method.owner)) return undefined;
     return this.findOverride(cls, method);
   }
 
@@ -2814,11 +2841,17 @@ export class Evaluator {
       return result;
     }
     const constant = ref.kind === 'objectRef' ? (this.heap.get(ref.heapId) as JavaObject | undefined)?.enumConstant : undefined;
-    if (constant && name === 'compareTo' && args[0]?.kind === 'objectRef') {
-      const other = (this.heap.get(args[0].heapId) as JavaObject | undefined)?.enumConstant;
-      return javaInt(constant.ordinal - (other?.ordinal ?? 0));
-    }
+    if (constant && name === 'compareTo' && args.length === 1) return this.enumOrder(constant, args[0], this.top()?.line ?? 0);
     return undefined;
+  }
+
+  /** Enum.compareTo(): by ordinal, for constants of one enum only. */
+  private enumOrder(constant: NonNullable<JavaObject['enumConstant']>, other: JavaValue, line: number): JavaValue {
+    if (other.kind === 'null') throw nullPointer('', line);
+    const o = other.kind === 'objectRef' ? (this.heap.get(other.heapId) as JavaObject | undefined)?.enumConstant : undefined;
+    if (!o) throw new JavaRuntimeError('ClassCastException', classCastMessage(this.runtimeClassName(other), this.isProgramValue(other), 'java.lang.Enum'), line);
+    if (o.enumName !== constant.enumName) throw new JavaRuntimeError('ClassCastException', '', line);
+    return javaInt(constant.ordinal - o.ordinal);
   }
 
   /** A call of a library method from the generator: one the program provides (a class's compareTo, toString, …, or a lambda) runs as a frame. */
@@ -3119,11 +3152,8 @@ export class Evaluator {
         if ((name === 'name' || name === 'toString') && args.length === 0) return internedString(constant.name);
         if (name === 'ordinal' && args.length === 0) return javaInt(constant.ordinal);
         // The enum's own class, also for a constant with a body (an anonymous subclass, #75).
-        if (name === 'getDeclaringClass' && args.length === 0) return this.classObjectNamed(this.binaryName(constant.enumName), constant.enumName);
-        if (name === 'compareTo' && args.length === 1) {
-          if (args[0].kind === 'null') throw nullPointer('', line);
-          return javaInt(constant.ordinal - ((this.heap.get((args[0] as JavaObjectRef).heapId) as JavaObject).enumConstant?.ordinal ?? 0));
-        }
+        if (name === 'getDeclaringClass' && args.length === 0) return this.classObjectNamed(this.binaryName(constant.enumName), this.byName.get(constant.enumName)?.name ?? constant.enumName);
+        if (name === 'compareTo' && args.length === 1) return this.enumOrder(constant, args[0], line);
       }
       // Number's own byteValue() and shortValue(), for a program's class that extends it (#118).
       if ((name === 'byteValue' || name === 'shortValue') && args.length === 0 && this.isSubclass(target.className, 'Number')) {
@@ -3196,7 +3226,7 @@ export class Evaluator {
       case 'getPackageName': return javaString(isPrimitive ? 'java.lang' : /^\[*L?(?:(.*)\.)?/.exec(className)![1] ?? (isArray && !className.includes('L') ? 'java.lang' : ''));
       case 'getEnumConstants': {
         const constants = this.constantsOf(cls);
-        return constants && sym ? { kind: 'arrayRef', heapId: this.allocArray(sym.name, constants) } : javaNull();
+        return constants && sym ? { kind: 'arrayRef', heapId: this.allocArray(sym.runtimeName, constants) } : javaNull();
       }
       case 'getSuperclass': {
         if (isPrimitive || sym?.isInterface || className === 'java.lang.Object') return javaNull();
@@ -3239,12 +3269,13 @@ export class Evaluator {
       case 'primitive': return BOXES[value.javaType];
       case 'arrayRef': {
         const arr = this.heap.get(value.heapId);
-        return `${arr && isJavaArray(arr) ? arr.elementType : 'Object'}[]`;
+        const [element, dims] = arr && isJavaArray(arr) ? /^(.*?)((?:\[\])*)$/.exec(arr.elementType)!.slice(1) : ['Object', ''];
+        return `${this.byName.get(element)?.name ?? element}${dims}[]`;
       }
       case 'objectRef': {
         // An anonymous class has no simple name.
-        const sym = this.byName.get(value.className);
-        return sym?.isAnonymous ? '' : value.className;
+        const sym = isBuiltinObject(this.heap.get(value.heapId)) ? undefined : this.byName.get(value.className);
+        return sym?.isAnonymous ? '' : sym?.name ?? value.className;
       }
       case 'null': return 'null';
     }
@@ -3356,8 +3387,8 @@ export class Evaluator {
     const cls = e.cls;
     const fields = new Map<string, JavaValue>();
     for (const [f, key] of this.layout(cls)) fields.set(key, defaultValue(runtimeTypeName(f.type)));
-    const heapId = this.allocObject(cls.name, fields);
-    const self: JavaObjectRef = { kind: 'objectRef', heapId, className: cls.name };
+    const heapId = this.allocObject(cls.runtimeName, fields);
+    const self: JavaObjectRef = { kind: 'objectRef', heapId, className: cls.runtimeName };
     if (this.isThrowable(self)) {
       this.exceptionTraces.set(heapId, this.stackTrace(this.line(e)));
       throwableState(self, this.heap);
@@ -3387,7 +3418,7 @@ export class Evaluator {
       this.superConstructor(cls, self, args, superCtor);
       return;
     }
-    const frame = this.newFrame(cls.name, 'constructor', cls, self);
+    const frame = this.newFrame(cls.runtimeName, 'constructor', cls, self);
     frame.gen = this.runAnonymousConstructor(frame, rt, programSuper ? sup : undefined, superCtor, self, args);
     yield frame;
   }
@@ -3422,12 +3453,12 @@ export class Evaluator {
         if (call) this.superConstructor(cls, self, []);
         return;
       }
-      const frame = this.newFrame(cls.name, 'constructor', cls, self);
+      const frame = this.newFrame(cls.runtimeName, 'constructor', cls, self);
       frame.gen = this.runDefaultConstructor(frame, rt, call, self);
       yield frame;
       return;
     }
-    const frame = this.newFrame(cls.name, 'constructor', cls, self);
+    const frame = this.newFrame(cls.runtimeName, 'constructor', cls, self);
     bm.params.forEach((p, i) => this.declare(frame, frame.scope, p, args[i] ?? javaNull()));
     frame.gen = this.runConstructor(frame, rt, bm, self);
     yield frame;
@@ -3687,6 +3718,11 @@ const PRIMITIVE_CODES: Record<string, string> = { I: 'int', J: 'long', D: 'doubl
 /** Class.toString(): `class Main$Point`, or a primitive type's bare name (`int`). */
 function classText(name: string): string {
   return ['int', 'long', 'short', 'byte', 'char', 'float', 'double', 'boolean', 'void'].includes(name) ? name : `class ${name}`;
+}
+
+/** A library class's name with its package: `java.util.NoSuchElementException`. */
+function libraryBinaryName(name: string): string {
+  return isExceptionClass(name) ? qualifiedExceptionName(name) : qualifiedLibraryName(name);
 }
 
 /** Is `sym` the class or interface `target`, or a subtype of it? */

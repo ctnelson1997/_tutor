@@ -1,0 +1,11 @@
+{
+  "stdout": "theirs java.util.EmptyStackException java.util.EmptyStackException EmptyStackException\nmine Main$EmptyStackException\na=1 falsetrue\nb->2 truefalse Main$MyMap$Entry[LMain$MyMap$Entry;\ntrue false false trueMain$Stackjava.util.Stack\nclass java.util.Stack cannot be cast to class Main$Stack\nclass Main$Stack cannot be cast to class java.util.Stack\na\nfalse\n",
+  "stderr": "Exception in thread \"main\" java.util.EmptyStackException\n\tat java.base/java.util.Stack.peek(Stack.java:103)\n\tat Main.main(Main.java:26)\n",
+  "exitCode": 1,
+  "exception": {
+    "class": "java.util.EmptyStackException",
+    "message": null
+  },
+  "compileError": null,
+  "sourceSha256": "3c0503ebe336977abc028acdc110aea0ce5b0df16297775331a962d742677492"
+}
