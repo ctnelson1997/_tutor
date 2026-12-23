@@ -220,6 +220,11 @@ public class Object {
   public String toString();
   public final Class<?> getClass();
   protected Object clone() throws CloneNotSupportedException;
+  public final void wait() throws InterruptedException;
+  public final void wait(long ms) throws InterruptedException;
+  public final void wait(long ms, int nanos) throws InterruptedException;
+  public final void notify();
+  public final void notifyAll();
 }
 public final class Class<T> {
   public String getName();
@@ -284,6 +289,49 @@ public interface Iterable<T> {
 public interface AutoCloseable { void close() throws Exception; }
 public interface Cloneable {}
 public interface Runnable { void run(); }
+public class Thread implements Runnable {
+  public static final int MIN_PRIORITY = 1;
+  public static final int NORM_PRIORITY = 5;
+  public static final int MAX_PRIORITY = 10;
+  ${libraryEnum('State', ['NEW', 'RUNNABLE', 'BLOCKED', 'WAITING', 'TIMED_WAITING', 'TERMINATED'])}
+  public interface UncaughtExceptionHandler { void uncaughtException(Thread t, Throwable e); }
+  public Thread() {}
+  public Thread(Runnable task) {}
+  public Thread(Runnable task, String name) {}
+  public Thread(String name) {}
+  public static Thread currentThread();
+  public static void yield();
+  public static void onSpinWait();
+  public static void sleep(long ms) throws InterruptedException;
+  public static void sleep(long ms, int nanos) throws InterruptedException;
+  public static void sleep(java.time.Duration time) throws InterruptedException;
+  public static boolean interrupted();
+  public static boolean holdsLock(Object o);
+  public static Thread startVirtualThread(Runnable task);
+  public void start();
+  public void run();
+  public void interrupt();
+  public boolean isInterrupted();
+  public final boolean isAlive();
+  public final void setPriority(int priority);
+  public final int getPriority();
+  public final void setName(String name);
+  public final String getName();
+  public final void join() throws InterruptedException;
+  public final void join(long ms) throws InterruptedException;
+  public final void setDaemon(boolean on);
+  public final boolean isDaemon();
+  public final boolean isVirtual();
+  public long getId();
+  public final long threadId();
+  public State getState();
+  public void setUncaughtExceptionHandler(UncaughtExceptionHandler handler);
+}
+public class Runtime {
+  private Runtime() {}
+  public static Runtime getRuntime();
+  public int availableProcessors();
+}
 public final class String implements CharSequence, Comparable<String> {
   private byte[] value;
   public Stream<String> lines();
@@ -800,6 +848,160 @@ public final class Matcher implements MatchResult {
 
 const JAVA_CONCURRENT = `
 public interface Callable<V> { V call() throws Exception; }
+public interface Executor { void execute(Runnable task); }
+public interface ExecutorService extends Executor, AutoCloseable {
+  void shutdown();
+  java.util.List<Runnable> shutdownNow();
+  boolean isShutdown();
+  boolean isTerminated();
+  boolean awaitTermination(long n, TimeUnit unit) throws InterruptedException;
+  <T> Future<T> submit(Callable<T> task);
+  <T> Future<T> submit(Runnable task, T result);
+  Future<?> submit(Runnable task);
+  <T> java.util.List<Future<T>> invokeAll(java.util.Collection<? extends Callable<T>> tasks) throws InterruptedException;
+  <T> T invokeAny(java.util.Collection<? extends Callable<T>> tasks) throws InterruptedException, ExecutionException;
+  void close();
+}
+public final class Executors {
+  private Executors() {}
+  public static ExecutorService newFixedThreadPool(int threads);
+  public static ExecutorService newSingleThreadExecutor();
+  public static ExecutorService newCachedThreadPool();
+  public static ExecutorService newWorkStealingPool();
+  public static ExecutorService newWorkStealingPool(int threads);
+  public static ExecutorService newVirtualThreadPerTaskExecutor();
+}
+public interface Future<V> {
+  boolean cancel(boolean interrupt);
+  boolean isCancelled();
+  boolean isDone();
+  V get() throws InterruptedException, ExecutionException;
+  V get(long n, TimeUnit unit) throws InterruptedException, ExecutionException, TimeoutException;
+  V resultNow();
+}
+public interface RunnableFuture<V> extends Runnable, Future<V> { void run(); }
+public class FutureTask<V> implements RunnableFuture<V> {
+  public FutureTask(Callable<V> task) {}
+  public FutureTask(Runnable task, V result) {}
+  public boolean cancel(boolean interrupt);
+  public boolean isCancelled();
+  public boolean isDone();
+  public V get() throws InterruptedException, ExecutionException;
+  public V get(long n, TimeUnit unit) throws InterruptedException, ExecutionException, TimeoutException;
+  public void run();
+}
+${libraryEnum('TimeUnit', ['NANOSECONDS', 'MICROSECONDS', 'MILLISECONDS', 'SECONDS', 'MINUTES', 'HOURS', 'DAYS'], `  public long convert(long n, TimeUnit unit);
+  public long toNanos(long n);
+  public long toMicros(long n);
+  public long toMillis(long n);
+  public long toSeconds(long n);
+  public long toMinutes(long n);
+  public long toHours(long n);
+  public long toDays(long n);
+  public void sleep(long n) throws InterruptedException;`)}
+public interface ConcurrentMap<K, V> extends java.util.Map<K, V> {}
+public class ConcurrentHashMap<K, V> implements ConcurrentMap<K, V> {
+  public ConcurrentHashMap() {}
+  public ConcurrentHashMap(int capacity) {}
+  public ConcurrentHashMap(int capacity, float loadFactor) {}
+  public ConcurrentHashMap(java.util.Map<? extends K, ? extends V> m) {}
+  public static <T> java.util.Set<T> newKeySet();
+  public long mappingCount();
+  public boolean contains(Object value);
+  public java.util.Enumeration<K> keys();
+  public java.util.Enumeration<V> elements();
+  public void forEach(java.util.function.BiConsumer<? super K, ? super V> action);
+  public void forEach(long parallelism, java.util.function.BiConsumer<? super K, ? super V> action);
+  public <U> U search(long parallelism, java.util.function.BiFunction<? super K, ? super V, ? extends U> f);
+  public <U> U reduce(long parallelism, java.util.function.BiFunction<? super K, ? super V, ? extends U> f, java.util.function.BiFunction<? super U, ? super U, ? extends U> reducer);
+  public K reduceKeys(long parallelism, java.util.function.BiFunction<? super K, ? super K, ? extends K> reducer);
+  public V reduceValues(long parallelism, java.util.function.BiFunction<? super V, ? super V, ? extends V> reducer);
+}
+public class CopyOnWriteArrayList<E> implements java.util.List<E> {
+  public CopyOnWriteArrayList() {}
+  public CopyOnWriteArrayList(java.util.Collection<? extends E> c) {}
+  public CopyOnWriteArrayList(E[] elements) {}
+  public Object clone();
+  public boolean addIfAbsent(E e);
+  public int addAllAbsent(java.util.Collection<? extends E> c);
+}
+public interface BlockingQueue<E> extends java.util.Queue<E> {
+  void put(E e) throws InterruptedException;
+  E take() throws InterruptedException;
+  boolean offer(E e);
+  boolean offer(E e, long n, TimeUnit unit) throws InterruptedException;
+  E poll();
+  E poll(long n, TimeUnit unit) throws InterruptedException;
+  int remainingCapacity();
+  int drainTo(java.util.Collection<? super E> c);
+  int drainTo(java.util.Collection<? super E> c, int max);
+}
+public class ArrayBlockingQueue<E> implements BlockingQueue<E> {
+  public ArrayBlockingQueue(int capacity) {}
+  public ArrayBlockingQueue(int capacity, boolean fair) {}
+}
+public class LinkedBlockingQueue<E> implements BlockingQueue<E> {
+  public LinkedBlockingQueue() {}
+  public LinkedBlockingQueue(int capacity) {}
+  public LinkedBlockingQueue(java.util.Collection<? extends E> c) {}
+}
+public class ConcurrentLinkedQueue<E> implements java.util.Queue<E> {
+  public ConcurrentLinkedQueue() {}
+  public ConcurrentLinkedQueue(java.util.Collection<? extends E> c) {}
+}
+public class CountDownLatch {
+  public CountDownLatch(int count) {}
+  public void await() throws InterruptedException;
+  public boolean await(long n, TimeUnit unit) throws InterruptedException;
+  public void countDown();
+  public long getCount();
+}
+public class Semaphore {
+  public Semaphore(int permits) {}
+  public Semaphore(int permits, boolean fair) {}
+  public void acquire() throws InterruptedException;
+  public void acquire(int permits) throws InterruptedException;
+  public void acquireUninterruptibly();
+  public boolean tryAcquire();
+  public boolean tryAcquire(int permits);
+  public boolean tryAcquire(long n, TimeUnit unit) throws InterruptedException;
+  public boolean tryAcquire(int permits, long n, TimeUnit unit) throws InterruptedException;
+  public void release();
+  public void release(int permits);
+  public int availablePermits();
+  public int drainPermits();
+}
+`;
+
+const JAVA_LOCKS = `
+public interface Lock {
+  void lock();
+  void lockInterruptibly() throws InterruptedException;
+  boolean tryLock();
+  boolean tryLock(long n, java.util.concurrent.TimeUnit unit) throws InterruptedException;
+  void unlock();
+  Condition newCondition();
+}
+public interface Condition {
+  void await() throws InterruptedException;
+  void awaitUninterruptibly();
+  boolean await(long n, java.util.concurrent.TimeUnit unit) throws InterruptedException;
+  void signal();
+  void signalAll();
+}
+public class ReentrantLock implements Lock {
+  public ReentrantLock() {}
+  public ReentrantLock(boolean fair) {}
+  public void lock();
+  public void lockInterruptibly() throws InterruptedException;
+  public boolean tryLock();
+  public boolean tryLock(long n, java.util.concurrent.TimeUnit unit) throws InterruptedException;
+  public void unlock();
+  public Condition newCondition();
+  public int getHoldCount();
+  public boolean isHeldByCurrentThread();
+  public boolean isLocked();
+}
 `;
 
 /** java.util.concurrent.atomic (#118). */
@@ -2412,7 +2614,8 @@ export function libraryStubs(): { packageName: string; source: string }[] {
     { packageName: 'java.util.stream', source: JAVA_UTIL_STREAM },
     { packageName: 'java.math', source: JAVA_MATH },
     { packageName: 'java.text', source: JAVA_TEXT + exceptions('java.text') },
-    { packageName: 'java.util.concurrent', source: JAVA_CONCURRENT },
+    { packageName: 'java.util.concurrent', source: JAVA_CONCURRENT + exceptions('java.util.concurrent') },
+    { packageName: 'java.util.concurrent.locks', source: JAVA_LOCKS },
     { packageName: 'java.util.concurrent.atomic', source: JAVA_ATOMIC },
     { packageName: 'java.nio.charset', source: JAVA_NIO_CHARSET + exceptions('java.nio.charset') },
     { packageName: 'java.util.regex', source: JAVA_REGEX + exceptions('java.util.regex') },

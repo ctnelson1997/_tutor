@@ -16,6 +16,8 @@ import type { MethodSymbol } from './symbols';
 import { kindWord } from './symbols';
 
 const OPEN = '\uE000', CLOSE = '\uE001';
+/** What is around text that isn't shown, but whose types are explained. */
+const UNSEEN = '\uE002';
 const MARK = /\uE000([TI]\d+)\uE001/g;
 
 /** What each mark stands for, while a program is bound. */
@@ -55,11 +57,16 @@ export function typeText(t: JType): string {
   }
 }
 
-/** `f(int,T...)`: a method or constructor in a message; `declared` adds its type parameters, `<T>f(T)`; `types` are its parameters' as a receiver has them. */
-export function signatureText(m: MethodSymbol, declared = false, types: JType[] = m.params.map(p => p.type)): string {
+/**
+ * `<T>f(int,T...)`: a method or constructor in a message; `types` are its
+ * parameters' as a receiver has them. javac explains the type variables of
+ * its result too, though it doesn't show that.
+ */
+export function signatureText(m: MethodSymbol, types: JType[] = m.params.map(p => p.type)): string {
   const params = types.map((t, i) => (m.varargs && i === types.length - 1 && t.tag === 'array' ? `${typeText(t.component)}...` : typeText(t)));
-  const typeParams = declared && m.typeParams.length ? `<${m.typeParams.map(typeText).join(',')}>` : '';
-  return `${typeParams}${m.isConstructor ? m.owner.name : m.name}(${params.join(',')})`;
+  const typeParams = m.typeParams.length ? `<${m.typeParams.map(typeText).join(',')}>` : '';
+  const result = typeText(m.returnType);
+  return `${typeParams}${m.isConstructor ? m.owner.name : m.name}(${params.join(',')})${result.includes(OPEN) ? UNSEEN + result + UNSEEN : ''}`;
 }
 
 /** The parts of a bound or an intersection: `Number,Comparable<T>`. */
@@ -89,7 +96,7 @@ export function finishMessage(message: string): string {
       const v = variables.get(key)!;
       const owner = v.owner;
       const where = !owner ? '' : 'returnType' in owner
-        ? ` declared in ${owner.isConstructor ? 'constructor' : 'method'} ${signatureText(owner, true)}` : ` declared in ${kindWord(owner)} ${owner.name}`;
+        ? ` declared in ${owner.isConstructor ? 'constructor' : 'method'} ${signatureText(owner)}` : ` declared in ${kindWord(owner)} ${owner.name}`;
       varLines.push(see(`    ${OPEN}${key}${CLOSE} extends ${parts(v.bound, false)}${where}`));
     } else {
       const key = ints[intLines.length];
@@ -110,5 +117,5 @@ export function finishMessage(message: string): string {
     ...clause(vars, varLines, 'is a type-variable', 'are type-variables'),
     ...clause(ints, intLines, 'is an intersection type', 'are intersection types'),
   ].join('\n');
-  return text.replace(MARK, (_, key: string) => names.get(key)!);
+  return text.replace(/\uE002[^\uE002]*\uE002/g, '').replace(MARK, (_, key: string) => names.get(key)!);
 }

@@ -23,7 +23,7 @@
 
 import { type JavaValue, type JavaObjectRef, type HashTable, isBuiltinObject, isInterned, isLibraryObject, javaValueToNumber, identityHash, collectionElements, mapContents } from '../types';
 import { definedClass } from './registry';
-import type { StdlibContext } from './context';
+import { type StdlibContext, StdlibError } from './context';
 import { stringHashCode, boxedHashCode } from './strings';
 import { collectionKind, valuesEqual } from './util';
 import type { FormatHooks } from './format';
@@ -138,6 +138,7 @@ export function hashFind(table: HashTable, keys: JavaValue[], key: JavaValue, ha
  * its bucket, and treeify (on a small table, grow) a bucket one key sooner.
  */
 export function hashInsert(table: HashTable, arrays: JavaValue[][], items: JavaValue[], hash: number, bucketOrder: boolean, compute = false): void {
+  if (table.concurrent) { concurrentInsert(table, arrays, items, hash); return; }
   if (table.capacity === 0) table.capacity = table.initialCapacity || 16;
   let pos = table.hashes.length;
   if (bucketOrder) {
@@ -162,6 +163,7 @@ export function hashInsert(table: HashTable, arrays: JavaValue[][], items: JavaV
  * there (#134).
  */
 export function growForCompute(table: HashTable, arrays: JavaValue[][], bucketOrder: boolean): void {
+  if (table.concurrent) return;
   if (table.capacity === 0) table.capacity = table.initialCapacity || 16;
   else if (table.hashes.length > threshold(table.capacity)) resize(table, arrays, bucketOrder);
 }
@@ -193,6 +195,7 @@ function resize(table: HashTable, arrays: JavaValue[][], bucketOrder: boolean): 
  * `count` alone exceeds its threshold.
  */
 export function presize(table: HashTable, arrays: JavaValue[][], count: number, bucketOrder: boolean): void {
+  if (table.concurrent) { concurrentPresize(table, arrays, count); return; }
   if (count <= 0) return;
   if (table.capacity === 0) {
     const t = Math.min(Math.ceil(count / 0.75), MAXIMUM_CAPACITY);
@@ -200,6 +203,71 @@ export function presize(table: HashTable, arrays: JavaValue[][], count: number, 
     return;
   }
   while (count > threshold(table.capacity) && table.capacity < MAXIMUM_CAPACITY) resize(table, arrays, bucketOrder);
+}
+
+// ConcurrentHashMap's table (#118): HashMap's, but that a new key always goes to the end of its bucket, the table grows
+// once it is three quarters full (not past that), is made with more room than asked for, and that growing it turns part
+// of a bucket around.
+
+/** The table `new ConcurrentHashMap<>(requested, loadFactor)` makes; 16 buckets when nothing is asked. */
+export function newConcurrentTable(requested?: number, loadFactor = 0.75): HashTable {
+  return { capacity: 0, initialCapacity: requested === undefined ? 0 : tableSizeFor(Math.floor(1 + requested / loadFactor)), hashes: [], concurrent: true };
+}
+
+/** How many keys fill it: it grows with the one that makes it so many. */
+const concurrentThreshold = (capacity: number) => capacity - (capacity >>> 2);
+
+function concurrentInsert(table: HashTable, arrays: JavaValue[][], items: JavaValue[], hash: number): void {
+  if (table.capacity === 0) table.capacity = table.initialCapacity || 16;
+  const b = bucket(hash, table.capacity);
+  if (table.reserved?.has(b)) throw new StdlibError(RECURSIVE_UPDATE);
+  const next = table.hashes.findIndex(h => bucket(h, table.capacity) > b);
+  const at = next < 0 ? table.hashes.length : next;
+  table.hashes.splice(at, 0, hash);
+  arrays.forEach((arr, i) => arr.splice(at, 0, items[i]));
+  // A ninth key in a bucket of a small table makes the table bigger instead of the bucket a tree.
+  if (table.capacity < 64 && table.hashes.filter(h => bucket(h, table.capacity) === b).length > 8) concurrentPresize(table, arrays, table.capacity * 2);
+  while (table.hashes.length >= concurrentThreshold(table.capacity) && table.capacity < MAXIMUM_CAPACITY) split(table, arrays);
+}
+
+/** Room for `count` keys, as putAll() makes it before it puts them. */
+function concurrentPresize(table: HashTable, arrays: JavaValue[][], count: number): void {
+  const wanted = tableSizeFor(count + (count >>> 1) + 1);
+  if (table.capacity === 0) table.capacity = Math.max(table.initialCapacity, wanted);
+  while (wanted > concurrentThreshold(table.capacity) && table.capacity < MAXIMUM_CAPACITY) split(table, arrays);
+}
+
+/** What a key's function gets for changing the map where the key would go. */
+export const RECURSIVE_UPDATE = 'IllegalStateException: Recursive update';
+
+/**
+ * Double the table. Each bucket's keys part into two: those at its end that
+ * all go the same way stay in their order, and each one before them goes in
+ * front of the others going its way.
+ */
+function split(table: HashTable, arrays: JavaValue[][]): void {
+  if (table.reserved?.size) throw new StdlibError(RECURSIVE_UPDATE);
+  const old = table.capacity;
+  (table.past ??= []).push({ capacity: old, keys: [...arrays[0]], hashes: table.hashes });
+  const halves: [number[][], number[][]] = [[], []];
+  for (let i = 0; i < table.hashes.length;) {
+    const b = bucket(table.hashes[i], old);
+    let end = i;
+    while (end < table.hashes.length && bucket(table.hashes[end], old) === b) end++;
+    const way = (j: number) => (table.hashes[j] & old ? 1 : 0);
+    let run = end - 1;
+    while (run > i && way(run - 1) === way(end - 1)) run--;
+    const parts: [number[], number[]] = [[], []];
+    for (let j = run; j < end; j++) parts[way(j)].push(j);
+    for (let j = i; j < run; j++) parts[way(j)].unshift(j);
+    halves[0].push(parts[0]);
+    halves[1].push(parts[1]);
+    i = end;
+  }
+  const order = [...halves[0], ...halves[1]].flat();
+  table.capacity = old * 2;
+  table.hashes = order.map(i => table.hashes[i]);
+  for (const arr of arrays) arr.splice(0, arr.length, ...order.map(i => arr[i]));
 }
 
 /** What String.format needs to know of the program's values. */

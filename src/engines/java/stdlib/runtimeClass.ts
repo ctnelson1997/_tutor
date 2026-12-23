@@ -83,9 +83,9 @@ export function runtimeClass(className: string, obj: JavaObject, heap: Map<strin
     case 'HashMap': case 'LinkedHashMap': case 'TreeMap': return mapClass(className, obj, heap);
     case 'KeySet': case 'Values': case 'EntrySet': {
       const map = objectAt(obj.fields.get('__target__'), heap)?.className ?? 'HashMap';
-      const name = map === 'LinkedHashMap' ? LINKED_VIEWS[className] : className;
+      const name = map === 'LinkedHashMap' ? LINKED_VIEWS[className] : map === 'ConcurrentHashMap' ? `${className}View` : className;
       const sorted = map === 'TreeMap' && className === 'KeySet' ? ['NavigableSet'] : [];
-      return jdk(`${map}$${name}`, className === 'Values' ? 'AbstractCollection' : 'AbstractSet', ...sorted);
+      return jdk(`${map === 'ConcurrentHashMap' ? 'concurrent.' : ''}${map}$${name}`, className === 'Values' ? 'AbstractCollection' : 'AbstractSet', ...sorted);
     }
     case 'SubList': {
       const list = objectAt(obj.fields.get('__target__'), heap);

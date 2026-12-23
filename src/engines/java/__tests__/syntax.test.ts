@@ -46,9 +46,9 @@ describe('unsupported constructs stop the program with a clear message', () => {
     ['a lambda for a class JavaTutor lacks', program('java.awt.event.ActionListener c = e -> System.out.println(5);'), "Line 3: The ActionListener class isn't supported in JavaTutor yet"],
     ['an anonymous subclass of a library class that isn\'t a collection', program('Object o = new java.util.StringTokenizer("a b") { };'), "Line 3: Anonymous subclasses of library classes (StringTokenizer) aren't supported in JavaTutor yet"],
     ['extending a library class that isn\'t a collection', program('', '  static class Words extends java.util.StringTokenizer { Words() { super("a b"); } }'), "Line 5: Inheritance (class Words extends StringTokenizer) isn't supported in JavaTutor yet"],
-    ['extending a library class', program('', '  static class Worker extends Thread {}'), "Line 5: Inheritance (class Worker extends Thread) isn't supported in JavaTutor yet"],
+    ['extending a library class', program('', '  static class Worker extends java.util.TimerTask { public void run() {} }'), "Line 5: Inheritance (class Worker extends TimerTask) isn't supported in JavaTutor yet"],
     ['an annotation type', program('') + '\n@interface Tag {}', "Line 7: Annotation types (@interface) aren't supported in JavaTutor yet"],
-    ['a library class JavaTutor lacks', program('Thread t = new Thread();'), "Line 3: The Thread class isn't supported in JavaTutor yet"],
+    ['a library class JavaTutor lacks', program('java.util.Timer t = new java.util.Timer();'), "Line 3: The Timer class isn't supported in JavaTutor yet"],
     ['two nested classes with one name', 'public class Main {\n  static class A { static class Node {} }\n  static class B { static class Node {} }\n  public static void main(String[] args) {}\n}', "Line 3: Two classes named Node aren't supported in JavaTutor yet"],
   ])('rejects %s', (_name, source, message) => {
     expect(execute(source).error).toBe(message);
@@ -281,7 +281,7 @@ describe('library gaps say what JavaTutor lacks, never a javac error on valid co
   const run = (body: string, imports = '') => new JavaInterpreter().execute(parseJava(`import java.util.*;\n${imports}\npublic class Main {\n  public static void main(String[] args) {\n    ${body}\n  }\n}`));
 
   it('lets a catch for a checked exception stand around a call JavaTutor can\'t see the throws of', () => {
-    expect(run('try { Thread.sleep(5); } catch (InterruptedException e) {}').error).toBe("Line 5: The Thread class isn't supported in JavaTutor yet");
+    expect(run('try { new java.util.concurrent.CyclicBarrier(1).await(); } catch (InterruptedException e) {}').error).toBe("Line 5: The CyclicBarrier class isn't supported in JavaTutor yet");
     expect(run('java.io.FileReader fr = new java.io.FileReader("in.txt"); try { fr.read(); } catch (java.io.IOException e) {}').error).toBe("Line 5: The FileReader class isn't supported in JavaTutor yet");
   });
 

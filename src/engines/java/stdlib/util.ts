@@ -32,9 +32,10 @@ import { applyFunction } from './functional';
 /** Class names that store their contents in a `__data__` backing array. */
 export const LIST_LIKE = new Set([
   'ArrayList', 'LinkedList', 'Vector', 'Stack', 'ArrayDeque', 'PriorityQueue',
+  'CopyOnWriteArrayList', 'ArrayBlockingQueue', 'LinkedBlockingQueue', 'ConcurrentLinkedQueue',
 ]);
 export const SET_LIKE = new Set(['HashSet', 'LinkedHashSet', 'TreeSet', 'EnumSet']);
-export const MAP_LIKE = new Set(['HashMap', 'LinkedHashMap', 'TreeMap', 'EnumMap', 'Hashtable']);
+export const MAP_LIKE = new Set(['HashMap', 'LinkedHashMap', 'TreeMap', 'EnumMap', 'Hashtable', 'ConcurrentHashMap']);
 /**
  * Views of another collection (#21): a map's keySet(), values() and
  * entrySet(), and a list's subList(). The collection they show is their
@@ -43,7 +44,7 @@ export const MAP_LIKE = new Set(['HashMap', 'LinkedHashMap', 'TreeMap', 'EnumMap
 export const VIEW_CLASSES = new Set(['KeySet', 'Values', 'EntrySet', 'SubList']);
 
 /** Classes that are a java.util.List: their equals() compares elements in order. */
-const LIST_CLASSES = new Set(['ArrayList', 'LinkedList', 'Vector', 'Stack', 'SubList']);
+const LIST_CLASSES = new Set(['ArrayList', 'LinkedList', 'Vector', 'Stack', 'SubList', 'CopyOnWriteArrayList']);
 /** Classes that are a java.util.Set: their equals() compares contents. */
 const SET_CLASSES = new Set([...SET_LIKE, 'KeySet', 'EntrySet']);
 

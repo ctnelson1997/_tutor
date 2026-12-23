@@ -116,6 +116,7 @@ import {
   enumSet,
   enumeration,
   libraryIterator,
+  newKeySet,
 } from './collections';
 
 /** A numeric argument's type, or int for anything else (javac rejects that). */
@@ -220,6 +221,7 @@ export function callStaticMethod(
     case 'List': case 'Set': case 'Map':
       return factoryOf(className, method, args, ctx);
     case 'EnumSet': return enumSetOf(method, args, ctx);
+    case 'ConcurrentHashMap': return method === 'newKeySet' && !args.length ? newKeySet(ctx) : undefined;
     case 'Locale': return method === 'getDefault' ? getStaticField('Locale', 'US', ctx) : undefined;
     case 'Comparator':
       if (method === 'naturalOrder') return libraryComparator('natural', undefined, ctx);

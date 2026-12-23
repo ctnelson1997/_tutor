@@ -47,8 +47,9 @@ const POOLS: Record<string, readonly (string | number)[]> = {
   key: ['"a"', '"b"', '"Aa"', '"BB"', '"zeta"', '"k1"', '"k2"', '"key17"', '"C#"', '"Bb"', '"hello"', '""'],
   token: [12, -3, '+7', 4.5, '1e3', 'abc', 'true', 'FALSE', 9999999999, '1,234', '.5', '0x1F', '007', '-', 'a1', '3.', '12abc', '1_0', '99999999999999999999'],
   gap: [' ', ' ', '\\n', '\\n', '  ', '\\n\\n', '\\t', ' \\n'],
-  List: ['ArrayList', 'LinkedList', 'Vector'],
-  Map: ['HashMap', 'TreeMap', 'LinkedHashMap', 'Hashtable'],
+  List: ['ArrayList', 'LinkedList', 'Vector', 'CopyOnWriteArrayList'],
+  Map: ['HashMap', 'TreeMap', 'LinkedHashMap', 'Hashtable', 'ConcurrentHashMap', 'ConcurrentHashMap'],
+  Queue: ['ArrayBlockingQueue<>(5)', 'LinkedBlockingQueue<>()', 'ConcurrentLinkedQueue<>()', 'LinkedBlockingQueue<>(4)'],
   Deque: ['ArrayDeque', 'LinkedList'],
   big: ['BigInteger.ZERO', 'BigInteger.ONE', 'BigInteger.TEN', 'new BigInteger("123456789012345678901234567890")', 'BigInteger.valueOf({int})', 'BigInteger.valueOf({long})', 'BigInteger.TWO.pow({tens})', 'new BigInteger("-98765432109876543210")', 'BigInteger.valueOf({small})', 'BigInteger.valueOf(-{small})'],
   dec: ['new BigDecimal("{digits}")', 'new BigDecimal("-{digits}")', 'new BigDecimal("{digits}")', 'new BigDecimal("{digits}E{exp}")', 'BigDecimal.valueOf({double})', 'BigDecimal.valueOf({small})', 'BigDecimal.ZERO', 'new BigDecimal("0.00")', 'BigDecimal.TEN', 'new BigDecimal(0.1)', 'BigDecimal.valueOf({int}, {near})'],
@@ -167,6 +168,16 @@ const KINDS: Record<string, Kind> = {
       'System.out.println(m.computeIfAbsent({key}, z -> z.length()));', 'System.out.println(m.computeIfPresent({key}, (z, v) -> v > 4 ? null : v + 1));', 'm.compute({key}, (z, v) -> v == null ? 0 : v + 1);', 'System.out.println(m.getOrDefault({key}, -1) + " " + m.containsValue({small}));', 'm.putIfAbsent({key}, {small});',
       'm.replaceAll((z, v) -> v + z.length());', 'm.keySet().removeIf(z -> z.length() == {near});', 'm.values().remove({small});', 'System.out.println(m.keySet() + " " + m.values() + " " + m.hashCode());', 'for (String z : m.keySet()) if (z.length() > 3) m.remove(z);',
       'for (Map.Entry<String, Integer> e : m.entrySet()) if (e.getValue() == {small}) e.setValue(100);', 'm.putAll(Map.of({key}, {small}));', 'm = new HashMap<>(m);', 'm.put(null, {small});', 'System.out.println(new HashSet<>(m.values()));',
+    ],
+  },
+  queue: {
+    setup: 'Queue<Integer> a = new {Queue}; Iterator<Integer> it;',
+    state: 'a',
+    statements: [
+      'System.out.println(a.offer({small}));', 'a.add({small});', 'a.add({small});', 'System.out.println(a.poll());', 'System.out.println(a.remove());', 'System.out.println(a.remove({small}) + " " + a.peek());',
+      'it = a.iterator(); System.out.println(it.next()); a.offer({small}); System.out.println(it.next()); it.remove(); System.out.println(it.hasNext());', 'it = a.iterator(); it.next(); a.poll(); System.out.println(it.next()); it.remove(); it.remove();', 'it = a.iterator(); a.offer({small}); while (it.hasNext()) if (it.next() % 2 == 0) it.remove();',
+      'for (Integer q : a) { System.out.print(q + ","); if (q % 3 == {near}) a.remove(q); }', 'for (Integer q : a) { System.out.print(q + ","); if (a.size() < 7) a.offer(q + 1); }', 'a.removeIf(q -> q > {small});', 'a.addAll(List.of({small}, {small}));',
+      'System.out.println(a.contains({small}) + " " + a.size() + a.isEmpty());', 'a.retainAll(List.of(1, 2, 3, 5, 7, 8));', 'a.clear();', 'if (a instanceof BlockingQueue<Integer> b) { List<Integer> into = new ArrayList<>(); System.out.println(b.remainingCapacity() + " " + b.drainTo(into, {near}) + into); }',
     ],
   },
   cursor: {
@@ -333,7 +344,7 @@ function program(kind: string): Program {
   const { members, setup, state: shown, statements, expressions } = KINDS[kind];
   const filled = Array.from({ length: STATEMENTS }, () => (statements ? fill(pick(statements)) : `System.out.println(${fill(pick(expressions!))});`));
   const lines = filled.map((s, i) => `    System.out.print("#${i} "); try { ${s} } catch (Exception e) { System.out.println(e); } ${shown ? `System.out.print(${shown}); ` : ''}System.out.println("~");`);
-  return { kind, statements: filled, source: `import java.math.*;\nimport java.text.*;\nimport java.time.*;\nimport java.time.format.*;\nimport java.time.temporal.*;\nimport java.util.*;\nimport java.util.concurrent.atomic.*;\nimport java.util.regex.*;\nimport java.util.stream.*;\n\npublic class Main {\n${members ? `  ${members}\n` : ''}  public static void main(String[] args) {\n    ${fill(setup ?? '')}\n${lines.join('\n')}\n  }\n}\n` };
+  return { kind, statements: filled, source: `import java.math.*;\nimport java.text.*;\nimport java.time.*;\nimport java.time.format.*;\nimport java.time.temporal.*;\nimport java.util.*;\nimport java.util.concurrent.*;\nimport java.util.concurrent.atomic.*;\nimport java.util.regex.*;\nimport java.util.stream.*;\n\npublic class Main {\n${members ? `  ${members}\n` : ''}  public static void main(String[] args) {\n    ${fill(setup ?? '')}\n${lines.join('\n')}\n  }\n}\n` };
 }
 
 function outputs(stdout: string): Map<number, string> {

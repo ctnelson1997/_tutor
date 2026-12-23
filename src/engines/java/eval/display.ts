@@ -22,6 +22,7 @@ import {
 import { stringLiteral, charLiteral } from '../literals';
 import { primitiveText } from '../../../utils/valueDisplay';
 import { SET_LIKE, definedClass, scannerRemaining, tokenizerRemaining } from '../stdlib';
+import { type ThreadInfo, threadProperties } from '../stdlib/concurrent';
 
 type Heap = Map<string, JavaHeapEntry>;
 
@@ -127,6 +128,12 @@ export function serializeObject(id: string, entry: JavaObject, heap: Heap): Heap
   // An enum constant is labeled with its name.
   if (entry.enumConstant) return { id, objectType: 'object', label: `${entry.enumConstant.enumName}.${entry.enumConstant.name}`, properties: fields() };
   if (!entry.builtin && !entry.base) return { id, objectType: 'object', label: cls, properties: fields() };
+  // A program's Thread: its name and state, then the fields its own classes declare; one of the same name keeps it.
+  if (entry.base === 'Thread') {
+    const own = fields();
+    const drawn = threadProperties(entry.native as ThreadInfo).map(([key, v]) => ({ key: own.some(p => p.key === key) ? `Thread.${key}` : key, value: javaToRuntime(v, heap) }));
+    return { id, objectType: 'object', label: cls, properties: [...drawn, ...own] };
+  }
   const kind = libraryClass(entry);
   // A program's class that extends a collection (#118): its contents, then the fields its own classes declare, as `.name`.
   const own = entry.base ? fields().filter(p => !p.key.startsWith('__')).map(p => ({ ...p, key: `.${p.key}` })) : [];
@@ -147,7 +154,7 @@ export function serializeObject(id: string, entry: JavaObject, heap: Heap): Heap
   const label = defined?.label?.(entry) ?? cls;
   // System.out is its name.
   if (defined?.label && !draw && label !== cls) return { id, objectType: 'value', label, properties: [] };
-  if (defined?.value) return { id, objectType: 'value', label: `${cls} ${defined.text!(entry, { heap })}`, properties: [] };
+  if (defined?.value) return { id, objectType: 'value', label: `${cls} ${defined.text!(entry, { heap }, { kind: 'objectRef', heapId: id, className: cls })}`, properties: [] };
   if (draw) return { id, objectType: 'object', label, properties: draw(entry).map(([key, v]) => ({ key, value: javaToRuntime(v, heap) })) };
   if (cls === 'StringBuilder' || cls === 'StringBuffer') {
     return { id, objectType: 'object', label: cls, properties: [{ key: 'value', value: javaToRuntime(entry.fields.get('value') ?? javaNull(), heap) }] };

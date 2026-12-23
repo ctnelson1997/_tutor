@@ -450,8 +450,8 @@ describe('constructs JavaTutor can\'t run yet', () => {
   });
 
   it('leaves unsupported expressions for when they are reached', () => {
-    const calls = shapes('Object t = new Thread(); Object o = new java.util.StringTokenizer("a") {};');
-    expect(calls).toEqual(['t:Object = (unsupported The Thread class)', 'o:Object = (unsupported Anonymous subclasses of library classes (StringTokenizer))']);
+    const calls = shapes('Object t = new java.util.Timer(); Object o = new java.util.StringTokenizer("a") {};');
+    expect(calls).toEqual(['t:Object = (unsupported The Timer class)', 'o:Object = (unsupported Anonymous subclasses of library classes (StringTokenizer))']);
   });
 });
 

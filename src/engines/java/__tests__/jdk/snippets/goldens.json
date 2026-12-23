@@ -3056,6 +3056,177 @@
   },
   "Class<String> c = String.class; Class<Integer> d = c;": {
    "javac": "Main.java:9: error: incompatible types: Class<String> cannot be converted to Class<Integer>\n    Class<String> c = String.class; Class<Integer> d = c;\n                                                       ^\n1 error"
+  },
+  "new Thread(() -> { Thread.sleep(5); }).start(); ## ##": {
+   "javac": "Main.java:9: error: unreported exception InterruptedException; must be caught or declared to be thrown\n    new Thread(() -> { Thread.sleep(5); }).start();\n                                   ^\n1 error"
+  },
+  "try { System.out.println(1); } catch (InterruptedException e) { } ## ##": {
+   "javac": "Main.java:9: error: exception InterruptedException is never thrown in body of corresponding try statement\n    try { System.out.println(1); } catch (InterruptedException e) { }\n                                   ^\n1 error"
+  },
+  "new Thread(5).start(); ## ##": {
+   "javac": "Main.java:9: error: no suitable constructor found for Thread(int)\n    new Thread(5).start();\n    ^\n    constructor Thread.Thread(Runnable) is not applicable\n      (argument mismatch; int cannot be converted to Runnable)\n    constructor Thread.Thread(String) is not applicable\n      (argument mismatch; int cannot be converted to String)\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "Thread t = new Thread(() -> 5); ## ##": {
+   "javac": "Main.java:9: error: no suitable constructor found for Thread(()->5)\n    Thread t = new Thread(() -> 5);\n               ^\n    constructor Thread.Thread(Runnable) is not applicable\n      (argument mismatch; lambda body is not compatible with a void functional interface\n          (consider using a block lambda body, or use a statement expression instead))\n    constructor Thread.Thread(String) is not applicable\n      (argument mismatch; String is not a functional interface)\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "Runnable r = () -> { return 5; }; ## ##": {
+   "javac": "Main.java:9: error: incompatible types: bad return type in lambda expression\n    Runnable r = () -> { return 5; };\n                                ^\n    unexpected return value\n1 error"
+  },
+  "new T().start(); ## ## class T extends Thread { public void run() { throw new Exception(\"x\"); } }": {
+   "javac": "Main.java:5: error: unreported exception Exception; must be caught or declared to be thrown\nclass T extends Thread { public void run() { throw new Exception(\"x\"); } }\n                                             ^\n1 error"
+  },
+  "new T().start(); ## ## class T extends Thread { public void run() throws Exception { } }": {
+   "javac": "Main.java:5: error: run() in T cannot implement run() in Runnable\nclass T extends Thread { public void run() throws Exception { } }\n                                     ^\n  overridden method does not throw Exception\n1 error"
+  },
+  "new T().start(); ## ## class T extends Thread { void run() { } }": {
+   "javac": "Main.java:5: error: run() in T cannot implement run() in Runnable\nclass T extends Thread { void run() { } }\n                              ^\n  attempting to assign weaker access privileges; was public\n1 error"
+  },
+  "new Thread(new T()).start(); ## ## class T { public void run() { } }": {
+   "javac": "Main.java:9: error: no suitable constructor found for Thread(T)\n    new Thread(new T()).start();\n    ^\n    constructor Thread.Thread(Runnable) is not applicable\n      (argument mismatch; T cannot be converted to Runnable)\n    constructor Thread.Thread(String) is not applicable\n      (argument mismatch; T cannot be converted to String)\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "new Thread(new T()).start(); ## ## class T implements Runnable { }": {
+   "javac": "Main.java:5: error: T is not abstract and does not override abstract method run() in Runnable\nclass T implements Runnable { }\n^\n1 error"
+  },
+  "new Thread(new T()).start(); ## ## class T implements Runnable { void run() { } }": {
+   "javac": "Main.java:5: error: run() in T cannot implement run() in Runnable\nclass T implements Runnable { void run() { } }\n                                   ^\n  attempting to assign weaker access privileges; was public\n1 error"
+  },
+  "int x = 0; new Thread(() -> x++).start(); ## ##": {
+   "javac": "Main.java:9: error: local variables referenced from a lambda expression must be final or effectively final\n    int x = 0; new Thread(() -> x++).start();\n                                ^\n1 error"
+  },
+  "int x = 0; x++; new Thread(() -> System.out.println(x)).start(); ## ##": {
+   "javac": "Main.java:9: error: local variables referenced from a lambda expression must be final or effectively final\n    int x = 0; x++; new Thread(() -> System.out.println(x)).start();\n                                                        ^\n1 error"
+  },
+  "ExecutorService ex = Executors.newFixedThreadPool(2); int f = ex.submit(() -> 5); ## ## import java.util.concurrent.*;": {
+   "javac": "Main.java:9: error: incompatible types: no instance(s) of type variable(s) T exist so that Future<T> conforms to int\n    ExecutorService ex = Executors.newFixedThreadPool(2); int f = ex.submit(() -> 5);\n                                                                           ^\n  where T is a type-variable:\n    T extends Object declared in method <T>submit(Callable<T>)\n1 error"
+  },
+  "ExecutorService ex = new ExecutorService(); ## ## import java.util.concurrent.*;": {
+   "javac": "Main.java:9: error: ExecutorService is abstract; cannot be instantiated\n    ExecutorService ex = new ExecutorService();\n                         ^\n1 error"
+  },
+  "Lock l = new Lock(); ## ## import java.util.concurrent.locks.*;": {
+   "javac": "Main.java:9: error: Lock is abstract; cannot be instantiated\n    Lock l = new Lock();\n             ^\n1 error"
+  },
+  "CountDownLatch l = new CountDownLatch(); ## ## import java.util.concurrent.*;": {
+   "javac": "Main.java:9: error: constructor CountDownLatch in class CountDownLatch cannot be applied to given types;\n    CountDownLatch l = new CountDownLatch();\n                       ^\n  required: int\n  found:    no arguments\n  reason: actual and formal argument lists differ in length\n1 error"
+  },
+  "System.out.println(Thread.currentThread().getNam()); ## ##": {
+   "javac": "Main.java:9: error: cannot find symbol\n    System.out.println(Thread.currentThread().getNam());\n                                             ^\n  symbol:   method getNam()\n  location: class Thread\n1 error"
+  },
+  "synchronized (null) { } ## ##": {
+   "javac": "Main.java:9: error: unexpected type\n    synchronized (null) { }\n    ^\n  required: reference\n  found:    <null>\n1 error"
+  },
+  "ConcurrentHashMap<String, Integer> m = new HashMap<>(); ## ## import java.util.*; import java.util.concurrent.*;": {
+   "javac": "Main.java:9: error: incompatible types: cannot infer type arguments for HashMap<>\n    ConcurrentHashMap<String, Integer> m = new HashMap<>();\n                                                      ^\n    reason: no instance(s) of type variable(s) K,V exist so that HashMap<K,V> conforms to ConcurrentHashMap<String,Integer>\n  where K,V are type-variables:\n    K extends Object declared in class HashMap\n    V extends Object declared in class HashMap\n1 error"
+  },
+  "List<Integer> l = new CopyOnWriteArrayList<>(); l.add(1); l.add(\"a\"); ## ## import java.util.*; import java.util.concurrent.*;": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to Integer\n    List<Integer> l = new CopyOnWriteArrayList<>(); l.add(1); l.add(\"a\");\n                                                                    ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "BlockingQueue<Integer> q = new ArrayBlockingQueue<>(); ## ## import java.util.concurrent.*;": {
+   "javac": "Main.java:9: error: cannot infer type arguments for ArrayBlockingQueue<>\n    BlockingQueue<Integer> q = new ArrayBlockingQueue<>();\n                               ^\n1 error"
+  },
+  "BlockingQueue<Integer> q = new LinkedBlockingQueue<>(); g(q); ## static void g(BlockingQueue<Integer> q) { q.put(1); } ## import java.util.concurrent.*;": {
+   "javac": "Main.java:7: error: unreported exception InterruptedException; must be caught or declared to be thrown\n  static void g(BlockingQueue<Integer> q) { q.put(1); }\n                                                 ^\n1 error"
+  },
+  "; ## ## interface I { void f(); } class A implements I { public void f() { } } class B extends A { void f() { } }": {
+   "javac": "Main.java:5: error: f() in B cannot implement f() in I\ninterface I { void f(); } class A implements I { public void f() { } } class B extends A { void f() { } }\n                                                                                                ^\n  attempting to assign weaker access privileges; was public\n1 error"
+  },
+  "; ## ## class B extends Thread { protected void run() { } }": {
+   "javac": "Main.java:5: error: run() in B cannot implement run() in Runnable\nclass B extends Thread { protected void run() { } }\n                                        ^\n  attempting to assign weaker access privileges; was public\n1 error"
+  },
+  "; ## ## class B extends Thread { public int run() { return 1; } }": {
+   "javac": "Main.java:5: error: run() in B cannot implement run() in Runnable\nclass B extends Thread { public int run() { return 1; } }\n                                    ^\n  return type int is not compatible with void\n1 error"
+  },
+  "; ## ## class B extends Thread { public static void run() { } }": {
+   "javac": "Main.java:5: error: run() in B cannot implement run() in Runnable\nclass B extends Thread { public static void run() { } }\n                                            ^\n  overriding method is static\n1 error"
+  },
+  "; ## ## class B extends Thread { void start() { } }": {
+   "javac": "Main.java:5: error: start() in B cannot override start() in Thread\nclass B extends Thread { void start() { } }\n                              ^\n  attempting to assign weaker access privileges; was public\n1 error"
+  },
+  "; ## ## class B extends ArrayList<Integer> { int size() { return 1; } } ## import java.util.*;": {
+   "javac": "Main.java:5: error: size() in B cannot implement size() in List\nclass B extends ArrayList<Integer> { int size() { return 1; } }\n                                         ^\n  attempting to assign weaker access privileges; was public\n1 error"
+  },
+  "; ## ## class B extends ArrayList<Integer> { public long size() { return 1; } } ## import java.util.*;": {
+   "javac": "Main.java:5: error: size() in B cannot implement size() in List\nclass B extends ArrayList<Integer> { public long size() { return 1; } }\n                                                 ^\n  return type long is not compatible with int\n1 error"
+  },
+  "; ## ## class B extends HashMap<Integer, Integer> { Integer get(Object x) { return 1; } } ## import java.util.*;": {
+   "javac": "Main.java:5: error: get(Object) in B cannot implement get(Object) in Map\nclass B extends HashMap<Integer, Integer> { Integer get(Object x) { return 1; } }\n                                                    ^\n  attempting to assign weaker access privileges; was public\n  where V is a type-variable:\n    V extends Object declared in interface Map\n1 error"
+  },
+  "; ## ## class B extends LinkedList<Integer> { Integer poll() { return 1; } } ## import java.util.*;": {
+   "javac": "Main.java:5: error: poll() in B cannot implement poll() in Deque\nclass B extends LinkedList<Integer> { Integer poll() { return 1; } }\n                                              ^\n  attempting to assign weaker access privileges; was public\n  where E is a type-variable:\n    E extends Object declared in interface Deque\n1 error"
+  },
+  "; ## ## class B extends Exception { String getMessage() { return \"\"; } }": {
+   "javac": "Main.java:5: error: getMessage() in B cannot override getMessage() in Throwable\nclass B extends Exception { String getMessage() { return \"\"; } }\n                                   ^\n  attempting to assign weaker access privileges; was public\n1 error"
+  },
+  "; ## ## class B extends Number { public int intValue() { return 1; } public long longValue() { return 1; } public float floatValue() { return 1; } double doubleValue() { return 1; } }": {
+   "javac": "Main.java:5: error: doubleValue() in B cannot override doubleValue() in Number\nclass B extends Number { public int intValue() { return 1; } public long longValue() { return 1; } public float floatValue() { return 1; } double doubleValue() { return 1; } }\n                                                                                                                                                  ^\n  attempting to assign weaker access privileges; was public\n1 error"
+  },
+  "; ## ## interface I { void f(); } interface J extends I { void f(); } class B implements J { void f() { } }": {
+   "javac": "Main.java:5: error: f() in B cannot implement f() in J\ninterface I { void f(); } interface J extends I { void f(); } class B implements J { void f() { } }\n                                                                                          ^\n  attempting to assign weaker access privileges; was public\n1 error"
+  },
+  "; ## ## interface I { void f(); } abstract class A implements I { } class B extends A { void f() { } }": {
+   "javac": "Main.java:5: error: f() in B cannot implement f() in I\ninterface I { void f(); } abstract class A implements I { } class B extends A { void f() { } }\n                                                                                     ^\n  attempting to assign weaker access privileges; was public\n1 error"
+  },
+  "; ## ## interface I { void f(); } abstract class A implements I { public abstract void f(); } class B extends A { void f() { } }": {
+   "javac": "Main.java:5: error: f() in B cannot override f() in A\ninterface I { void f(); } abstract class A implements I { public abstract void f(); } class B extends A { void f() { } }\n                                                                                                               ^\n  attempting to assign weaker access privileges; was public\n1 error"
+  },
+  "g(() -> 5); ## static void g(Runnable r) { } ##": {
+   "javac": "Main.java:9: error: incompatible types: lambda body is not compatible with a void functional interface\n    g(() -> 5);\n            ^\n    (consider using a block lambda body, or use a statement expression instead)\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "g(() -> 5); ## static void g(Runnable r) { } static void g(String s) { } ##": {
+   "javac": "Main.java:9: error: no suitable method found for g(()->5)\n    g(() -> 5);\n    ^\n    method Main.g(Runnable) is not applicable\n      (argument mismatch; lambda body is not compatible with a void functional interface\n          (consider using a block lambda body, or use a statement expression instead))\n    method Main.g(String) is not applicable\n      (argument mismatch; String is not a functional interface)\n1 error"
+  },
+  "g(() -> { }); ## static void g(java.util.function.Supplier<Integer> r) { } static void g(String s) { } ##": {
+   "javac": "Main.java:9: error: no suitable method found for g(()->{ })\n    g(() -> { });\n    ^\n    method Main.g(Supplier<Integer>) is not applicable\n      (argument mismatch; bad return type in lambda expression\n          missing return value)\n    method Main.g(String) is not applicable\n      (argument mismatch; String is not a functional interface)\n1 error"
+  },
+  "g(() -> { return 1; }); ## static void g(Runnable r) { } static void g(int s) { } ##": {
+   "javac": "Main.java:9: error: no suitable method found for g(()->{ return 1; })\n    g(() -> { return 1; });\n    ^\n    method Main.g(Runnable) is not applicable\n      (argument mismatch; bad return type in lambda expression\n          unexpected return value)\n    method Main.g(int) is not applicable\n      (argument mismatch; int is not a functional interface)\n1 error"
+  },
+  "g(x -> 5); ## static void g(Runnable r) { } static void g(int s) { } ##": {
+   "javac": "Main.java:9: error: no suitable method found for g((x)->5)\n    g(x -> 5);\n    ^\n    method Main.g(Runnable) is not applicable\n      (argument mismatch; incompatible parameter types in lambda expression)\n    method Main.g(int) is not applicable\n      (argument mismatch; int is not a functional interface)\n1 error"
+  },
+  "g(() -> 5); ## static void g(Runnable r) { } static void g(String s, int n) { } ##": {
+   "javac": "Main.java:9: error: incompatible types: lambda body is not compatible with a void functional interface\n    g(() -> 5);\n            ^\n    (consider using a block lambda body, or use a statement expression instead)\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "new T(() -> 5); ## ## class T { T(Runnable r) { } T(String s) { } }": {
+   "javac": "Main.java:9: error: no suitable constructor found for T(()->5)\n    new T(() -> 5);\n    ^\n    constructor T.T(Runnable) is not applicable\n      (argument mismatch; lambda body is not compatible with a void functional interface\n          (consider using a block lambda body, or use a statement expression instead))\n    constructor T.T(String) is not applicable\n      (argument mismatch; String is not a functional interface)\n1 error"
+  },
+  "; ## ## class A<T> { public T f() { return null; } } class B extends A<String> { String f() { return \"\"; } }": {
+   "javac": "Main.java:5: error: f() in B cannot override f() in A\nclass A<T> { public T f() { return null; } } class B extends A<String> { String f() { return \"\"; } }\n                                                                                ^\n  attempting to assign weaker access privileges; was public\n  where T is a type-variable:\n    T extends Object declared in class A\n1 error"
+  },
+  "; ## ## interface A<T> { T f(int x); } class B implements A<String> { String f(int x) { return \"\"; } }": {
+   "javac": "Main.java:5: error: f(int) in B cannot implement f(int) in A\ninterface A<T> { T f(int x); } class B implements A<String> { String f(int x) { return \"\"; } }\n                                                                     ^\n  attempting to assign weaker access privileges; was public\n  where T is a type-variable:\n    T extends Object declared in interface A\n1 error"
+  },
+  "; ## ## class A<T> { public <U> T f(U x) { return null; } } class B extends A<String> { <U> String f(U x) { return \"\"; } }": {
+   "javac": "Main.java:5: error: <U#1>f(U#1) in B cannot override <U#2>f(U#2) in A\nclass A<T> { public <U> T f(U x) { return null; } } class B extends A<String> { <U> String f(U x) { return \"\"; } }\n                                                                                           ^\n  attempting to assign weaker access privileges; was public\n  where U#1,U#2,T are type-variables:\n    U#1 extends Object declared in method <U#1>f(U#1)\n    U#2 extends Object declared in method <U#2>f(U#2)\n    T extends Object declared in class A\n1 error"
+  },
+  "; ## ## class A<T> { public void f(T x) { } } class B extends A<String> { void f(String x) { } }": {
+   "javac": "Main.java:5: error: f(String) in B cannot override f(T) in A\nclass A<T> { public void f(T x) { } } class B extends A<String> { void f(String x) { } }\n                                                                       ^\n  attempting to assign weaker access privileges; was public\n  where T is a type-variable:\n    T extends Object declared in class A\n1 error"
+  },
+  "f(() -> \"a\"); ## static void f(Runnable r) { } static void f(Runnable r, int x) { } ##": {
+   "javac": "Main.java:9: error: incompatible types: lambda body is not compatible with a void functional interface\n    f(() -> \"a\");\n            ^\n    (consider using a block lambda body, or use a statement expression instead)\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "f(() -> \"a\", 1); ## static void f(java.util.function.IntSupplier r, int x) { } ##": {
+   "javac": "Main.java:9: error: incompatible types: bad return type in lambda expression\n    f(() -> \"a\", 1);\n            ^\n    String cannot be converted to int\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "f(\"a\", () -> { return; }); ## static void f(String s, java.util.function.IntSupplier r) { } ##": {
+   "javac": "Main.java:9: error: incompatible types: bad return type in lambda expression\n    f(\"a\", () -> { return; });\n           ^\n    missing return value\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "f(\"a\", () -> { return; }); ## static void f(int s, java.util.function.IntSupplier r) { } ##": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to int\n    f(\"a\", () -> { return; });\n      ^\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "f(1 > 2 ? 1 : \"a\"); ## static void f(int s) { } static void f(int s, int t) { } ##": {
+   "javac": "Main.java:9: error: incompatible types: bad type in conditional expression\n    f(1 > 2 ? 1 : \"a\");\n                  ^\n    String cannot be converted to int\nNote: Some messages have been simplified; recompile with -Xdiags:verbose to get full output\n1 error"
+  },
+  "f(1 > 2 ? 1 : \"a\"); ## static void f(int s) { } static void f(boolean t) { } ##": {
+   "javac": "Main.java:9: error: no suitable method found for f(1 > 2 ? 1 : \"a\")\n    f(1 > 2 ? 1 : \"a\");\n    ^\n    method Main.f(int) is not applicable\n      (argument mismatch; bad type in conditional expression\n          String cannot be converted to int)\n    method Main.f(boolean) is not applicable\n      (argument mismatch; bad type in conditional expression\n          int cannot be converted to boolean)\n1 error"
+  },
+  "f((a, b) -> { int c = a; return c + b; }); ## static void f(Runnable s) { } static void f(boolean t) { } ##": {
+   "javac": "Main.java:9: error: no suitable method found for f((a,b)->{ i[...] b; })\n    f((a, b) -> { int c = a; return c + b; });\n    ^\n    method Main.f(Runnable) is not applicable\n      (argument mismatch; incompatible parameter types in lambda expression)\n    method Main.f(boolean) is not applicable\n      (argument mismatch; boolean is not a functional interface)\n1 error"
+  },
+  "f(() -> { int c = 1; System.out.println(c); return c; }); ## static void f(Runnable s) { } static void f(boolean t) { } ##": {
+   "javac": "Main.java:9: error: no suitable method found for f(()->{ int [...] c; })\n    f(() -> { int c = 1; System.out.println(c); return c; });\n    ^\n    method Main.f(Runnable) is not applicable\n      (argument mismatch; bad return type in lambda expression\n          unexpected return value)\n    method Main.f(boolean) is not applicable\n      (argument mismatch; boolean is not a functional interface)\n1 error"
+  },
+  "f(() -> { if (true) { return 1; } else { return \"a\"; } }); ## static void f(Runnable s) { } static void f(boolean t) { } ##": {
+   "javac": "Main.java:9: error: no suitable method found for f(()->{ if ([...]; } })\n    f(() -> { if (true) { return 1; } else { return \"a\"; } });\n    ^\n    method Main.f(Runnable) is not applicable\n      (argument mismatch; bad return type in lambda expression\n          unexpected return value)\n    method Main.f(boolean) is not applicable\n      (argument mismatch; boolean is not a functional interface)\n1 error"
   }
  },
  "programs": {
@@ -5664,6 +5835,132 @@
   },
   "System.out.println(new ArrayList<String>().getClass() == new ArrayList<Integer>().getClass()); System.out.println(List.class + \" \" + List.class.isInterface() + Map.Entry.class.getName() + Comparable.class);": {
    "stdout": "true\ninterface java.util.List truejava.util.Map$Entryinterface java.lang.Comparable"
+  },
+  "Thread.sleep(5); ## ##": {
+   "stdout": ""
+  },
+  "Thread t = new Thread(() -> System.out.println(\"a\")); t.start(); t.join(); ## ##": {
+   "stdout": "a"
+  },
+  "try { Thread.sleep(5); } catch (InterruptedException e) { } System.out.println(\"ok\"); ## ##": {
+   "stdout": "ok"
+  },
+  "Object o = new Object(); o.wait(); ## ##": {
+   "stdout": "",
+   "exception": "java.lang.IllegalMonitorStateException"
+  },
+  "Object o = new Object(); synchronized (o) { o.wait(5); } ## ##": {
+   "stdout": ""
+  },
+  "Callable<Integer> c = () -> 5; System.out.println(c.call()); ## ## import java.util.concurrent.*;": {
+   "stdout": "5"
+  },
+  "ExecutorService ex = Executors.newFixedThreadPool(2); Future<Integer> f = ex.submit(() -> 5); System.out.println(f.get()); ex.shutdown(); ## ## import java.util.concurrent.*;": {
+   "stdout": "5"
+  },
+  "ExecutorService ex = Executors.newFixedThreadPool(2); Future<?> f = ex.submit(() -> { }); try { System.out.println(f.get()); } catch (Exception e) { } ex.shutdown(); ## ## import java.util.concurrent.*;": {
+   "stdout": "null"
+  },
+  "try (var ex = Executors.newFixedThreadPool(2)) { ex.execute(() -> System.out.println(\"x\")); } ## ## import java.util.concurrent.*;": {
+   "stdout": "x"
+  },
+  "Lock l = new ReentrantLock(); l.lock(); try { System.out.println(\"in\"); } finally { l.unlock(); } ## ## import java.util.concurrent.locks.*;": {
+   "stdout": "in"
+  },
+  "AtomicInteger n = new AtomicInteger(); Thread[] ts = new Thread[3]; for (int i = 0; i < 3; i++) { ts[i] = new Thread(n::incrementAndGet); ts[i].start(); } for (Thread t : ts) t.join(); System.out.println(n); ## ## import java.util.concurrent.atomic.*;": {
+   "stdout": "3"
+  },
+  "System.out.println(Thread.currentThread().getName()); ## ##": {
+   "stdout": "main"
+  },
+  "Thread t = new Thread(); t.run(); t.start(); t.start(); ## ##": {
+   "stdout": "",
+   "exception": "java.lang.IllegalThreadStateException"
+  },
+  "String s = null; synchronized (s) { } ## ##": {
+   "stdout": "",
+   "exception": "java.lang.NullPointerException"
+  },
+  "f(); ## static synchronized void f() { System.out.println(Thread.holdsLock(Main.class)); } ##": {
+   "stdout": "true"
+  },
+  "System.out.println(Thread.MAX_PRIORITY + Thread.State.NEW.name()); ## ##": {
+   "stdout": "10NEW"
+  },
+  "Map<String, Integer> m = new ConcurrentHashMap<>(); m.put(\"a\", 1); m.merge(\"a\", 5, Integer::sum); System.out.println(m); ## ## import java.util.*; import java.util.concurrent.*;": {
+   "stdout": "{a=6}"
+  },
+  "BlockingQueue<Integer> q = new LinkedBlockingQueue<>(); q.put(1); System.out.println(q.take()); ## ## import java.util.concurrent.*;": {
+   "stdout": "1"
+  },
+  "TimeUnit.SECONDS.sleep(1); System.out.println(TimeUnit.SECONDS.toMillis(3)); ## ## import java.util.concurrent.*;": {
+   "stdout": "3000"
+  },
+  "Future<Integer> f = new FutureTask<>(() -> 3); System.out.println(f.isDone()); ## ## import java.util.concurrent.*;": {
+   "stdout": "false"
+  },
+  "new Object().notify(); ## ##": {
+   "stdout": "",
+   "exception": "java.lang.IllegalMonitorStateException"
+  },
+  "Callable<String> c = () -> { throw new Exception(\"e\"); }; try { c.call(); } catch (Exception e) { System.out.println(e); } ## ## import java.util.concurrent.*;": {
+   "stdout": "java.lang.Exception: e"
+  },
+  "Set<String> s = ConcurrentHashMap.newKeySet(); s.add(\"a\"); System.out.println(s); ## ## import java.util.*; import java.util.concurrent.*;": {
+   "stdout": "[a]"
+  },
+  "var m = new ConcurrentHashMap<>(Map.of(\"a\", 1, \"bb\", 2)); int s = m.reduce(1, (k, x) -> x * 2, Integer::sum); System.out.println(s); ## ## import java.util.*; import java.util.concurrent.*;": {
+   "stdout": "6"
+  },
+  "var m = new ConcurrentHashMap<>(Map.of(\"a\", 1, \"bb\", 2)); Object s = m.reduce(1, (k, x) -> x * 2, Integer::sum); System.out.println(s); ## ## import java.util.*; import java.util.concurrent.*;": {
+   "stdout": "6"
+  },
+  "var m = new ConcurrentHashMap<>(Map.of(\"a\", 1, \"bb\", 2)); System.out.println(m.reduce(1, (k, x) -> x * 2, Integer::sum)); ## ## import java.util.*; import java.util.concurrent.*;": {
+   "stdout": "6"
+  },
+  "System.out.println(both(Integer::sum, () -> 4)); ## static <T> T both(BinaryOperator<T> f, Supplier<T> s) { return f.apply(s.get(), s.get()); } ## import java.util.function.*;": {
+   "stdout": "8"
+  },
+  "System.out.println(app(Integer::sum, s -> s.length(), \"four\")); ## static <T, R> R app(BinaryOperator<R> f, Function<T, R> g, T t) { return f.apply(g.apply(t), g.apply(t)); } ## import java.util.function.*;": {
+   "stdout": "8"
+  },
+  "Object o = app((a, b) -> a + b, s -> s.length(), \"four\"); System.out.println(o); ## static <T, R> R app(BinaryOperator<R> f, Function<T, R> g, T t) { return f.apply(g.apply(t), g.apply(t)); } ## import java.util.function.*;": {
+   "stdout": "8"
+  },
+  "Object o = Stream.of(1, 2, 3).collect(Collectors.reducing(0, x -> x * 2, Integer::sum)); System.out.println(o); ## ## import java.util.stream.*;": {
+   "stdout": "12"
+  },
+  "Object o = Stream.of(\"a\", \"bb\").reduce(0, (n, s) -> n + s.length(), Integer::sum); System.out.println(o); ## ## import java.util.stream.*;": {
+   "stdout": "3"
+  },
+  "Object o = Stream.of(\"a\", \"bb\").collect(Collectors.toMap(s -> s, s -> s.length(), Integer::sum)); System.out.println(o); ## ## import java.util.stream.*;": {
+   "stdout": "{bb=2, a=1}"
+  },
+  "var a = new LinkedList<>(List.of(1, 2, 3)); var v = a.subList(0, 2); var it = v.listIterator(); a.add(4); try { it.previous(); } catch (RuntimeException e) { System.out.println(e); } ## ## import java.util.*;": {
+   "stdout": "java.util.NoSuchElementException"
+  },
+  "var a = new ArrayList<>(List.of(1, 2, 3)); var v = a.subList(0, 2); var it = v.listIterator(); a.add(4); try { it.previous(); } catch (RuntimeException e) { System.out.println(e); } ## ## import java.util.*;": {
+   "stdout": "java.util.ConcurrentModificationException"
+  },
+  "var a = new LinkedList<>(List.of(1, 2, 3)); var v = a.subList(0, 2); var it = v.listIterator(); a.add(4); try { it.remove(); } catch (RuntimeException e) { System.out.println(e); } ## ## import java.util.*;": {
+   "stdout": "java.util.ConcurrentModificationException"
+  },
+  "var a = new LinkedList<>(List.of(1, 2, 3)); var v = a.subList(0, 2); a.add(4); try { v.listIterator(9); } catch (RuntimeException e) { System.out.println(e); } ## ## import java.util.*;": {
+   "stdout": "java.util.ConcurrentModificationException"
+  },
+  "var a = new CopyOnWriteArrayList<>(List.of(1, 2, 3)); var v = a.subList(0, 2); a.set(0, 9); System.out.println(v.size()); ## ## import java.util.*; import java.util.concurrent.*;": {
+   "stdout": "",
+   "exception": "java.util.ConcurrentModificationException"
+  },
+  "var a = new CopyOnWriteArrayList<>(List.of(1, 2, 3)); System.out.println(a.subList(2, 1)); ## ## import java.util.*; import java.util.concurrent.*;": {
+   "stdout": "",
+   "exception": "java.lang.IndexOutOfBoundsException"
+  },
+  "var q = new ArrayBlockingQueue<Integer>(5); q.add(1); q.add(2); for (int x : q) { System.out.print(x + \" \"); if (q.size() < 5) q.add(x + 1); } System.out.println(q); ## ## import java.util.*; import java.util.concurrent.*;": {
+   "stdout": "1 2 [1, 2, 2, 3]"
+  },
+  "var q = new LinkedBlockingQueue<Integer>(5); q.add(1); q.add(2); for (int x : q) { System.out.print(x + \" \"); if (q.size() < 5) q.add(x + 1); } System.out.println(q); ## ## import java.util.*; import java.util.concurrent.*;": {
+   "stdout": "1 2 2 3 3 [1, 2, 2, 3, 3]"
   }
  }
 }

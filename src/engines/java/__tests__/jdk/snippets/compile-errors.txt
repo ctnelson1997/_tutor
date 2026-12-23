@@ -1017,3 +1017,60 @@ LocalDate a = LocalDate.of(2024, 1, 1); LocalDate b = a.atStartOfDay(); ## ## im
 Duration d = Duration.ofMinutes(90); long m = d.toMinutes(); int h = d.toHours(); ## ## import java.time.*;
 Comparable<LocalDate> c = LocalDate.EPOCH; ## ## import java.time.*;
 Class<String> c = String.class; Class<Integer> d = c;
+new Thread(() -> { Thread.sleep(5); }).start(); ## ##
+try { System.out.println(1); } catch (InterruptedException e) { } ## ##
+new Thread(5).start(); ## ##
+Thread t = new Thread(() -> 5); ## ##
+Runnable r = () -> { return 5; }; ## ##
+new T().start(); ## ## class T extends Thread { public void run() { throw new Exception("x"); } }
+new T().start(); ## ## class T extends Thread { public void run() throws Exception { } }
+new T().start(); ## ## class T extends Thread { void run() { } }
+new Thread(new T()).start(); ## ## class T { public void run() { } }
+new Thread(new T()).start(); ## ## class T implements Runnable { }
+new Thread(new T()).start(); ## ## class T implements Runnable { void run() { } }
+int x = 0; new Thread(() -> x++).start(); ## ##
+int x = 0; x++; new Thread(() -> System.out.println(x)).start(); ## ##
+ExecutorService ex = Executors.newFixedThreadPool(2); int f = ex.submit(() -> 5); ## ## import java.util.concurrent.*;
+ExecutorService ex = new ExecutorService(); ## ## import java.util.concurrent.*;
+Lock l = new Lock(); ## ## import java.util.concurrent.locks.*;
+CountDownLatch l = new CountDownLatch(); ## ## import java.util.concurrent.*;
+System.out.println(Thread.currentThread().getNam()); ## ##
+synchronized (null) { } ## ##
+ConcurrentHashMap<String, Integer> m = new HashMap<>(); ## ## import java.util.*; import java.util.concurrent.*;
+List<Integer> l = new CopyOnWriteArrayList<>(); l.add(1); l.add("a"); ## ## import java.util.*; import java.util.concurrent.*;
+BlockingQueue<Integer> q = new ArrayBlockingQueue<>(); ## ## import java.util.concurrent.*;
+BlockingQueue<Integer> q = new LinkedBlockingQueue<>(); g(q); ## static void g(BlockingQueue<Integer> q) { q.put(1); } ## import java.util.concurrent.*;
+; ## ## interface I { void f(); } class A implements I { public void f() { } } class B extends A { void f() { } }
+; ## ## class B extends Thread { protected void run() { } }
+; ## ## class B extends Thread { public int run() { return 1; } }
+; ## ## class B extends Thread { public static void run() { } }
+; ## ## class B extends Thread { void start() { } }
+; ## ## class B extends ArrayList<Integer> { int size() { return 1; } } ## import java.util.*;
+; ## ## class B extends ArrayList<Integer> { public long size() { return 1; } } ## import java.util.*;
+; ## ## class B extends HashMap<Integer, Integer> { Integer get(Object x) { return 1; } } ## import java.util.*;
+; ## ## class B extends LinkedList<Integer> { Integer poll() { return 1; } } ## import java.util.*;
+; ## ## class B extends Exception { String getMessage() { return ""; } }
+; ## ## class B extends Number { public int intValue() { return 1; } public long longValue() { return 1; } public float floatValue() { return 1; } double doubleValue() { return 1; } }
+; ## ## interface I { void f(); } interface J extends I { void f(); } class B implements J { void f() { } }
+; ## ## interface I { void f(); } abstract class A implements I { } class B extends A { void f() { } }
+; ## ## interface I { void f(); } abstract class A implements I { public abstract void f(); } class B extends A { void f() { } }
+g(() -> 5); ## static void g(Runnable r) { } ##
+g(() -> 5); ## static void g(Runnable r) { } static void g(String s) { } ##
+g(() -> { }); ## static void g(java.util.function.Supplier<Integer> r) { } static void g(String s) { } ##
+g(() -> { return 1; }); ## static void g(Runnable r) { } static void g(int s) { } ##
+g(x -> 5); ## static void g(Runnable r) { } static void g(int s) { } ##
+g(() -> 5); ## static void g(Runnable r) { } static void g(String s, int n) { } ##
+new T(() -> 5); ## ## class T { T(Runnable r) { } T(String s) { } }
+; ## ## class A<T> { public T f() { return null; } } class B extends A<String> { String f() { return ""; } }
+; ## ## interface A<T> { T f(int x); } class B implements A<String> { String f(int x) { return ""; } }
+; ## ## class A<T> { public <U> T f(U x) { return null; } } class B extends A<String> { <U> String f(U x) { return ""; } }
+; ## ## class A<T> { public void f(T x) { } } class B extends A<String> { void f(String x) { } }
+f(() -> "a"); ## static void f(Runnable r) { } static void f(Runnable r, int x) { } ##
+f(() -> "a", 1); ## static void f(java.util.function.IntSupplier r, int x) { } ##
+f("a", () -> { return; }); ## static void f(String s, java.util.function.IntSupplier r) { } ##
+f("a", () -> { return; }); ## static void f(int s, java.util.function.IntSupplier r) { } ##
+f(1 > 2 ? 1 : "a"); ## static void f(int s) { } static void f(int s, int t) { } ##
+f(1 > 2 ? 1 : "a"); ## static void f(int s) { } static void f(boolean t) { } ##
+f((a, b) -> { int c = a; return c + b; }); ## static void f(Runnable s) { } static void f(boolean t) { } ##
+f(() -> { int c = 1; System.out.println(c); return c; }); ## static void f(Runnable s) { } static void f(boolean t) { } ##
+f(() -> { if (true) { return 1; } else { return "a"; } }); ## static void f(Runnable s) { } static void f(boolean t) { } ##

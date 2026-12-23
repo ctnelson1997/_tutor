@@ -18,6 +18,7 @@
 
 import type * as A from '../ast/ast';
 import { parseAst } from '../ast/convert';
+import { expr as printExpr, stmt as printStmt, type as printType } from '../ast/print';
 import { MASKED_PRIMITIVES } from '../parser';
 import { libraryStubs } from './stubs';
 import { checkFlow, completesNormally } from './flow';
@@ -31,6 +32,7 @@ import {
   castable, unaryPromote, binaryPromote, widensTo, BOX_OF,
   extendsInterface,
 } from './types';
+import { lambdaShape } from './lambdaShapes';
 import { covers, dominates, inferRecordType } from './patterns';
 import type * as B from './bound';
 import { typeText, signatureText, finishMessage, resetMessages } from './messages';
@@ -1640,6 +1642,10 @@ class Binder {
       }
     };
     visit(cls);
+    const height = (c: ClassSymbol): number => 1 + Math.max(0, ...[c.superclass?.symbol, ...c.interfaces.map(i => i.symbol)].map(s => (s ? height(s) : 0)));
+    // The abstract methods it implements come first, those of the class or interface with the most above it before others.
+    const byHeight = supertypes.map(s => ({ s, rank: height(s) })).sort((a, b) => b.rank - a.rank).map(x => x.s);
+    const isAbstract = (x: MethodSymbol) => x.modifiers.has('abstract') || (x.owner.isInterface && !x.isStatic && !x.modifiers.has('default') && !x.modifiers.has('private'));
     // public 3, protected 2, package 1, private 0; an interface's members are public.
     const access = (m: MethodSymbol) => (m.modifiers.has('public') || (m.owner.isInterface && !m.modifiers.has('private')) ? 3
       : m.modifiers.has('protected') ? 2 : m.modifiers.has('private') ? 0 : 1);
@@ -1649,9 +1655,9 @@ class Binder {
       for (const m of list) {
         if (m.synthetic) continue;
         const at = m.decl?.kind === 'MethodDecl' ? m.decl.nameRange : m.decl?.range ?? cls.decl!.range;
-        for (const s of supertypes) {
+        for (const [s, implementing] of [...byHeight.map(s => [s, true] as const), ...supertypes.map(s => [s, false] as const)]) {
           // An interface's static methods aren't inherited, nor are private methods.
-          const candidates = (s.methods.get(m.name) ?? []).filter(x => !x.modifiers.has('private') && !(x.isStatic && s.isInterface) && x.arity === m.arity);
+          const candidates = (s.methods.get(m.name) ?? []).filter(x => isAbstract(x) === implementing && !x.modifiers.has('private') && !(x.isStatic && s.isInterface) && x.arity === m.arity);
           const over = candidates.find(x => x.params.every((p, i) => sameType(erasure(seen(x, p.type)), erasure(m.params[i].type))));
           // Methods the JVM can't tell apart, of which neither overrides the other: f(List<Integer>) and f(List<String>).
           const clash = [over, ...candidates].find(x => x !== undefined && !isSubsignature(m, x, seen)
@@ -1664,7 +1670,12 @@ class Binder {
           if (!over) continue;
           const verb = !s.isInterface ? 'cannot override' : cls.isInterface ? 'clashes with' : 'cannot implement';
           const problem = this.overrideProblem(m, over, t => seen(over, t), access(m) < access(over) ? accessName[access(over)] : undefined);
-          if (problem) this.error(`${signatureText(m)} in ${name} ${problem.hides ? 'cannot hide' : verb} ${signatureText(over)} in ${s.name}\n  ${problem.reason}`, at);
+          if (!problem) continue;
+          // The interface javac names may declare it again where the stubs leave it to one above.
+          const named = implementing ? byHeight.find(t => t.isInterface && t !== over.owner && isSubclassSym(t, over.owner) && ` ${JDK_REDECLARED[t.binaryName] ?? ''} `.includes(` ${m.name} `)) ?? s : s;
+          const view = named === s ? undefined : asSuper(this.thisType(named), over.owner);
+          const shown = view ? { ...over, params: over.params.map(p => ({ ...p, type: substitute(p.type, typeArgMap(view)) })), returnType: substitute(over.returnType, typeArgMap(view)) } as MethodSymbol : over;
+          this.error(`${signatureText(m)} in ${name} ${problem.hides ? 'cannot hide' : verb} ${signatureText(shown)} in ${named.name}\n  ${problem.reason}`, at);
         }
         this.checkOverrideAnnotation(cls, m, supertypes, seen, at);
       }
@@ -2955,7 +2966,9 @@ class Binder {
         else if (a) applicable.push(a);
       }
       if (!applicable.length) continue;
-      const best = this.mostSpecific(this.takingAnything(applicable, argTypes, deferred, phase), phase);
+      // `new Thread(() -> 5)`: no Runnable's body, and there is another constructor it might have been for.
+      if (applicable.every(a => !this.lambdasFit(a, deferred, phase)) && candidates.filter(m => m.arity === args.length || m.varargs).length > 1) break;
+      const best = this.mostSpecific(this.byLambdas(this.takingAnything(applicable, argTypes, deferred, phase), deferred, phase), phase);
       if (best.length > 1 && !best.every(x => x.method.owner.isLibrary)) {
         const [a, b] = best;
         this.error(`reference to ${what} is ambiguous\n  both method ${signatureText(a.method)} in ${a.method.owner.name} and method ${signatureText(b.method)} in ${b.method.owner.name} match`, range);
@@ -3001,7 +3014,14 @@ class Binder {
     const { m, params, why } = left[0];
     const found = args.map(a => {
       const d = isDeferred(a) ? (a as unknown as Deferred) : undefined;
-      return d?.ast.kind === 'Lambda' || d?.ast.kind === 'MethodRef' ? this.sourceText(d.ast.range) : typeText(d ? d.first?.type ?? DYNAMIC : a.type);
+      const ast = d?.ast ?? this.exprAt.get(a.range), type = d ? d.first?.type ?? DYNAMIC : a.type;
+      // What takes its type from where it is has none to show: its text does, the middle left out.
+      const untyped = (d && (ast?.kind === 'Lambda' || ast?.kind === 'MethodRef')) || (ast?.kind === 'Conditional' && type.tag === 'class' && !primitiveOf(type));
+      if (!untyped) return typeText(type);
+      const typed = ast.kind === 'Lambda' && ast.params.some(p => p.type);
+      const text = (ast.kind !== 'Lambda' ? printExpr(ast)
+        : `(${ast.params.map(p => (p.type ? `${printType(p.type)} ` : '') + p.name).join(typed ? ', ' : ',')})->${ast.body.kind === 'Block' ? printStmt(ast.body, '') : printExpr(ast.body)}`).replace(/\s+/g, ' ').replace(/\{\}/g, '{ }');
+      return text.length > 20 ? `${text.slice(0, 10)}[...]${text.slice(-5)}` : text;
     }).join(',') || 'no arguments';
     const what = m.isConstructor ? 'constructor' : 'method', name = m.isConstructor ? m.owner.name : m.name;
     if (left.length > 1 || (m.owner.isLibrary && why.reason.includes(`(${FITS})`))) {
@@ -3010,7 +3030,7 @@ class Binder {
       const listed = left.some(v => v.m.owner.isLibrary) ? [] : owners.flatMap(owner => left.filter(v => v.m.owner === owner));
       return {
         kind: 'none', head: `no suitable ${what} found for ${name}(${found})`, simplified,
-        details: listed.map(v => `    ${what} ${v.m.owner.name}.${signatureText(v.m, true, v.params)} is not applicable\n      (${v.why.reason})`),
+        details: listed.map(v => `    ${what} ${v.m.owner.name}.${signatureText(v.m, v.params)} is not applicable\n      (${v.why.reason})`),
       };
     }
     if (why.argument) return { kind: 'argument', ...why.argument };
@@ -3040,7 +3060,7 @@ class Binder {
       const spread = i >= fixed;
       const param = spread && last.tag === 'array' ? last.component : params[i];
       const argument = this.argumentProblem(args[i], param, ids);
-      if (argument) return { reason: say(`${spread ? 'varargs' : 'argument'} mismatch; ${argument.problem}`), ...(spread || mentionsAny(param, ids) ? {} : { argument }) };
+      if (argument) return { reason: say(`${spread ? 'varargs' : 'argument'} mismatch; ${argument.problem.replace(/\n {4}(?! )/g, `\n${indent}  `)}`), ...(spread || mentionsAny(param, ids) ? {} : { argument }) };
     }
     if (args.length < fixed) return count;
     if (!vars.length) return { reason: FITS };
@@ -3237,6 +3257,8 @@ class Binder {
     this.lastConflict = false;
     const matchTarget = (expected: JType, open: (id: number) => boolean) => {
       const r = returnType;
+      // That it is an Object says nothing: what the arguments, functions among them, make of it does.
+      if (r.tag === 'typevar' && expected.tag === 'class' && expected.symbol === this.b.object) return;
       if (r.tag === 'typevar' && ids.has(r.id) && open(r.id)) add(r.id, expected, 'upper');
       else if (r.tag === 'array' && expected.tag === 'array' && r.component.tag === 'typevar' && !isPrimitive(expected.component) && ids.has(r.component.id) && open(r.component.id)) add(r.component.id, expected.component, 'upper');
       else if (r.tag === 'class' && expected.tag === 'class') {
@@ -3303,6 +3325,60 @@ class Binder {
       return p?.tag === 'dynamic' || (p?.tag === 'class' && p.symbol === this.b.object);
     }));
     return general.length ? general : applicable;
+  }
+
+  /** Could each lambda argument's body be its parameter's function, by its form: one with a result, or without? */
+  private lambdasFit(a: Applicable, deferred: (Deferred | undefined)[], phase: string): boolean {
+    return deferred.every((d, i) => {
+      const type = d?.ast.kind === 'Lambda' ? paramAt(a, i, phase) : undefined;
+      const result = type && !isLoose(type) ? this.functionType(type)?.returnType : undefined;
+      if (!result) return true;
+      const shape = lambdaShape(d!.ast as A.Lambda);
+      return (!shape.void && !shape.value) || (result.tag === 'void' ? shape.void : shape.value);
+    });
+  }
+
+  /**
+   * Of the applicable methods, those a lambda argument's body suits: with a
+   * result or without (JLS §15.12.2.1), and where it could be either, as
+   * `() -> { throw e; }` or `() -> f()`, the one with a result if there is
+   * one (§15.12.2.5: Callable rather than Runnable).
+   */
+  private byLambdas(applicable: Applicable[], deferred: (Deferred | undefined)[], phase: string): Applicable[] {
+    let left = applicable;
+    deferred.forEach((d, i) => {
+      if (left.length < 2 || d?.ast.kind !== 'Lambda') return;
+      const ast = d.ast;
+      const wants = new Map(left.map(a => {
+        const type = paramAt(a, i, phase);
+        const result = type && !isLoose(type) ? this.functionType(type)?.returnType : undefined;
+        return [a, result && { type: type!, isVoid: result.tag === 'void' }];
+      }));
+      const value = left.find(a => wants.get(a)?.isVoid === false);
+      if (!value || !left.some(a => wants.get(a)?.isVoid)) return;
+      const shape = lambdaShape(ast);
+      if (!shape.void && !shape.value) return;
+      let isVoid = !shape.value;
+      if (shape.void && shape.value) {
+        // One whose parameters have no types says no more.
+        if (ast.params.some(p => !p.type || p.type.kind === 'VarType')) return;
+        isVoid = ast.body.kind !== 'Block' && this.givesNothing(ast, wants.get(value)!.type);
+      }
+      left = left.filter(a => wants.get(a)?.isVoid === isVoid);
+    });
+    return left;
+  }
+
+  /** Is a lambda's expression a call without a result? It is bound to tell, and forgotten. */
+  private givesNothing(ast: A.Lambda, target: JType): boolean {
+    const before = this.diagnostics.length, { lambdaCount } = this.ctx.cls, failed = this.failedCall;
+    try {
+      return this.bindFunctional(ast, target, true).bodyType?.tag === 'void';
+    } finally {
+      this.diagnostics.length = before;
+      this.ctx.cls.lambdaCount = lambdaCount;
+      this.failedCall = failed;
+    }
   }
 
   /** The most specific of the applicable methods (JLS §15.12.2.5): each of its parameter types is a subtype of the others'. */
@@ -3400,9 +3476,18 @@ class Binder {
       argTypes[i] = out[i].type;
       reinfer();
     }
-    for (const i of order) {
-      const d = args[i] as unknown as Deferred;
-      if (d.ast.kind !== 'Lambda' && d.ast.kind !== 'MethodRef') continue;
+    // The functions in their order, but one whose parameters wait for what a later one gives goes after it (JLS §18.5.2.2:
+    // `map.reduce(1, (k, v) -> v * 2, Integer::sum)`).
+    const functions = order.filter(i => ['Lambda', 'MethodRef'].includes((args[i] as unknown as Deferred).ast.kind));
+    const waitsFor = (i: number, j: number) => {
+      const [mine, other] = [this.functionType(paramFor(i)), this.functionType(paramFor(j))];
+      if (!mine || !other || (!other.params.length && (args[j] as unknown as Deferred).ast.kind === 'MethodRef') || other.params.some(p => mentionsAny(p, open))) return false;
+      return mine.params.some(p => a.vars.some(v => open.has(v.id) && mentionsAny(p, new Set([v.id])) && mentionsAny(other.returnType, new Set([v.id]))));
+    };
+    while (functions.length) {
+      const later = functions.slice(1).find(j => waitsFor(functions[0], j));
+      const [i] = functions.splice(later === undefined ? 0 : functions.indexOf(later), 1);
+      const d = args[i] as unknown as Deferred & { ast: A.Lambda | A.MethodRef };
       const pattern = paramFor(i);
       // An explicitly typed lambda's parameters, and an exact `Type::method`'s receiver, fix type arguments too (JLS §18.2.1).
       const fnPattern0 = this.functionType(pattern);
@@ -3631,6 +3716,7 @@ class Binder {
     const bound = this.bindFunctional(ast, target, inferReturn, misfits);
     for (const d of misfits) {
       d.simplified = true;
+      if (ast.kind === 'Lambda' && d.message.endsWith('missing return value')) d.range = ast.range;
       if (!d.message.endsWith('unexpected return value') || ast.kind !== 'Lambda') continue;
       // What the block returns is no error of its own then; one whose parameters have no types was never tried further.
       d.range = ast.range;
@@ -4890,7 +4976,7 @@ function isLValue(e: B.BExpr): e is B.BLValue {
 }
 
 /** The library classes a program's class may extend besides Object and the exceptions (#118): the collections, whose contents its objects then have too, and Number. */
-const EXTENSIBLE = new Set([...LIST_LIKE, ...SET_LIKE, ...MAP_LIKE, 'Random', 'Number']);
+const EXTENSIBLE = new Set([...LIST_LIKE, ...SET_LIKE, ...MAP_LIKE, 'Random', 'Number', 'Thread']);
 
 /** May a program's class extend this one? Its own classes, and the library's that the stdlib can work on when extended. */
 function isExtensible(sym: ClassSymbol): boolean {

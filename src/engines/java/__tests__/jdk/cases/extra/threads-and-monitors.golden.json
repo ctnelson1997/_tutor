@@ -1,0 +1,8 @@
+{
+  "stdout": "main\nNEW false\nhello from greeter\nTERMINATED false\nworker-1 step 1\nworker-1 step 2\nworker-1 step 3\nworker-2 step 1\nworker-2 step 2\nworker-2 step 3\ntotal 18\ncounter 100\nconsumed 123456\nslept 100\nslept 200\nslept 300\nTIMED_WAITING\ninterrupted: sleep interrupted, false\nready\ncurrent thread is not owner\nBLOCKED\ngot the lock\nwaited\na thread starts once: null\nfailing ended with java.lang.IllegalStateException: oops\ntrue true\n",
+  "stderr": "",
+  "exitCode": 0,
+  "exception": null,
+  "compileError": null,
+  "sourceSha256": "66b8b777af548fe6e04bc374083cf009ad10abddf4db118b17ffa60476d171e6"
+}

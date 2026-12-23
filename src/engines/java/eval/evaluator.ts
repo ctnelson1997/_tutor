@@ -27,6 +27,8 @@ import type * as B from '../semantic/bound';
 import type { ClassSymbol, MethodSymbol, FieldSymbol, LocalSymbol, ConstValue } from '../semantic/symbols';
 import { type JType, runtimeTypeName, unboxedType, UNBOX_OF, erasure, asSuper, classType, substitute, typeArgMap, extendsInterface } from '../semantic/types';
 import { library } from '../semantic/binder';
+import { milliseconds } from '../stdlib/concurrent';
+import { CONCURRENT, type JavaThread, MONITOR_METHODS, Threads, type Wait, isConcurrent } from './threads';
 import { InterpreterError, JavaRuntimeError, UnsupportedFeatureError, nullPointer } from '../errors';
 import { type Reference, type VariableSlot, assignmentConversion, slotReference, fieldReference, arrayElementReference } from '../references';
 import { binaryOperation, unaryOperation, castPrimitive, stepped, numericValue } from '../numeric';
@@ -234,9 +236,11 @@ interface Scope {
   label?: string;
 }
 
-type Gen<T> = Generator<Frame, T, JavaValue | undefined>;
+export type Gen<T> = Generator<Frame | Wait, T, JavaValue | undefined>;
+/** A generator that runs, and the frame it is of. */
+export interface Running { gen: Gen<unknown>; frame?: Frame }
 
-interface Frame {
+export interface Frame {
   /** As shown: the method's name (`Animal.describe` for one a subclass inherited), a constructor's class name, or `<clinit>`. */
   name: string;
   /** The method's own name, for stack traces. */
@@ -375,7 +379,7 @@ export class Evaluator {
 
   readonly heap = new Map<string, JavaHeapEntry>();
   private nextHeapId = 1;
-  private frames: Frame[] = [];
+  private frames: Frame[];
   private snapshots: ExecutionSnapshot[] = [];
   private step = 0;
   private work = 0;
@@ -439,6 +443,9 @@ export class Evaluator {
   private readonly overrides = new Map<MethodSymbol, Map<ClassSymbol, MethodSymbol | undefined>>();
   private readonly constCache = new WeakMap<B.BConst, JavaValue>();
   private readonly ctx: StdlibContext;
+  /** The program's threads (#118), and the one whose frames are `frames`. */
+  private readonly threads: Threads;
+  private entered: JavaThread;
 
   constructor(program: B.BProgram, stdin = '', limits: Partial<RunLimits> = {}) {
     this.program = program;
@@ -477,6 +484,26 @@ export class Evaluator {
       enumConstants: value => this.constantsOf(value),
     };
     addStandardStreams(this.ctx);
+    this.threads = new Threads({
+      ctx: this.ctx,
+      advance: thread => this.advance(thread.stack),
+      enter: thread => {
+        this.entered.quietFrom = this.quietFrom;
+        this.entered = thread;
+        this.frames = thread.frames;
+        this.quietFrom = thread.quietFrom;
+      },
+      call: (target, name, args) => this.callAny(target, name, args),
+      methodOf: value => this.functionShape(value)?.name ?? (this.userMethod(value, 'call', 0) ? 'call' : 'run'),
+      exception: e => (this.exceptionClassOf(e) === undefined ? null : this.toExceptionValue(e)),
+      uncaught: (thread, e) => this.uncaughtIn(thread, e),
+      changed: () => { this.heapVersion++; },
+      raise: exception => { throw new JavaThrow(exception); },
+      stop: message => { throw new ExecutionLimit(message, this.top()?.line ?? this.snapshots.at(-1)?.line ?? 0); },
+      unsupported: what => { throw new UnsupportedFeatureError(what, this.top()?.line ?? 0); },
+    });
+    this.entered = this.threads.current;
+    this.frames = this.entered.frames;
   }
 
   // ── Running ──
@@ -488,7 +515,7 @@ export class Evaluator {
       if (!entry || !main) throw new InterpreterError('No main method found', 0);
       this.fileName = `${entry.name}.java`;
       this.initConstants();
-      this.drive(this.runProgram(entry, main));
+      this.threads.run(this.runProgram(entry, main));
       return { snapshots: this.snapshots };
     } catch (e) {
       return this.endedBy(e);
@@ -516,13 +543,21 @@ export class Evaluator {
    * callbacks run a nested drive, on the same frames.
    */
   private drive<T>(root: Gen<T>): T {
-    const stack: { gen: Gen<unknown>; frame?: Frame }[] = [{ gen: root as Gen<unknown> }];
+    const stack: Running[] = [{ gen: root as Gen<unknown> }];
+    const result: { value?: unknown } = {};
+    // A wait inside a library callback: the other threads run from here meanwhile.
+    for (let wait = this.advance(stack, result); wait; wait = this.advance(stack, result)) this.threads.block(wait);
+    return result.value as T;
+  }
+
+  /** Runs a stack of frames to its end, or to where its thread has to wait. */
+  private advance(stack: Running[], ended: { value?: unknown } = {}): Wait | undefined {
     let input: JavaValue | undefined;
     let error: unknown;
     let failed = false;
     for (;;) {
       const top = stack[stack.length - 1];
-      let result: IteratorResult<Frame, unknown>;
+      let result: IteratorResult<Frame | Wait, unknown>;
       try {
         result = failed ? top.gen.throw(error) : top.gen.next(input);
         failed = false;
@@ -539,10 +574,14 @@ export class Evaluator {
       if (result.done) {
         if (top.frame) this.popFrame();
         stack.pop();
-        if (stack.length === 0) return result.value as T;
+        if (stack.length === 0) {
+          ended.value = result.value;
+          return undefined;
+        }
         input = result.value as JavaValue | undefined;
         continue;
       }
+      if ('state' in result.value) return result.value;
       const callee = result.value;
       if (this.frames.length >= this.limits.maxDepth) {
         failed = true;
@@ -667,9 +706,10 @@ export class Evaluator {
     } else {
       for (const f of shown) this.pushFrame(callStack, f);
     }
-    const label = this.unshown.calls > 0
+    const deeper = this.unshown.calls > 0
       ? `${this.unshown.calls.toLocaleString('en-US')} deeper ${this.unshown.calls === 1 ? 'call' : 'calls'} ran without steps (${this.unshown.depth.toLocaleString('en-US')} frames deep)`
       : undefined;
+    const label = deeper ?? this.threads.label();
     this.unshown = { calls: 0, depth: 0 };
     this.ctx.drawing = true;
     const heap = this.drawing.reachable(callStack, this.heapVersion, this.written);
@@ -968,13 +1008,17 @@ export class Evaluator {
   private stackTrace(line: number): string[] {
     const trace: string[] = [];
     const innermost = this.frames.length - 1;
+    const { library } = this.threads.current;
+    const above = (frames: number) => { for (let k = library.length - 1; k >= 0; k--) if (library[k].above === frames) trace.push(library[k].text); };
     for (let i = innermost; i >= 0 && trace.length < MAX_TRACE_FRAMES; i--) {
       const frame = this.frames[i];
+      above(i + 1);
       if (frame.hidden) continue;
       const method = frame.kind === 'constructor' ? '<init>' : frame.kind === 'clinit' ? '<clinit>' : frame.method;
       trace.push(`${frame.cls.binaryName}.${method}(${this.fileName}:${i === innermost ? line : frame.line})`);
     }
     if (innermost + 1 > MAX_TRACE_FRAMES) trace.push(`... ${innermost + 1 - MAX_TRACE_FRAMES} more`);
+    else above(0);
     return trace;
   }
 
@@ -1223,6 +1267,7 @@ export class Evaluator {
         for (let first = true; ; first = false) {
           frame.current = outer;
           this.stepAt(line, !first);
+          if (!first && this.threads.several) yield* isEmptyBody(s.body) ? this.threads.spin() : this.othersTurn();
           const condScope = s.patterns ? this.pushScope('while') : outer;
           if (!javaValueToBoolean(this.isPure(s.cond) ? this.pv(s.cond) : yield* this.gv(s.cond))) break;
           try {
@@ -1241,6 +1286,7 @@ export class Evaluator {
         const outer = frame.current;
         for (let first = true; ; first = false) {
           this.tick(line);
+          if (!first && this.threads.several) yield* this.othersTurn();
           if (!first) frame.lastStepLine = undefined; // jumped back to the body
           try {
             yield* this.blockScoped(s.body, outer, 'do-while');
@@ -1268,6 +1314,7 @@ export class Evaluator {
           for (let first = true; ; first = false) {
             frame.current = forScope;
             this.stepAt(line, !first);
+            if (!first && this.threads.several) yield* !s.cond || !isEmptyBody(s.body) || s.update.length ? this.othersTurn() : this.threads.spin();
             if (s.cond && !javaValueToBoolean(this.isPure(s.cond) ? this.pv(s.cond) : yield* this.gv(s.cond))) break;
             try {
               yield* this.blockScoped(s.body, forScope, 'for');
@@ -1325,7 +1372,12 @@ export class Evaluator {
         this.stepAt(line);
         const lock = this.isPure(s.lock) ? this.pv(s.lock) : yield* this.gv(s.lock);
         if (lock.kind === 'null') throw nullPointer(`Cannot enter synchronized block${this.because(s.lock)}`, line);
-        yield* this.blockIn(s.body, frame.current, 'synchronized');
+        yield* this.threads.enter(lock);
+        try {
+          yield* this.blockIn(s.body, frame.current, 'synchronized');
+        } finally {
+          this.threads.exit(lock);
+        }
         return;
       }
       case 'Assert':
@@ -1693,7 +1745,7 @@ export class Evaluator {
       case 'ArrayLength': return p(e.array);
       case 'ArrayElement': return p(e.array) && p(e.index);
       case 'Call': {
-        if (!e.method.owner.isLibrary) return false;
+        if (!e.method.owner.isLibrary || waits(e.method)) return false;
         if (!e.method.isStatic && !this.libraryReceiver(e.target)) return false;
         // A call back into the program's toString, hashCode or equals runs as a frame (#98).
         if (this.callbackKind(e)) return false;
@@ -2693,7 +2745,18 @@ export class Evaluator {
     bm.params.forEach((p, i) => this.declare(frame, frame.scope, p, args[i] ?? javaNull()));
     const decl = method.decl;
     frame.gen = this.runBody(frame, bm.body, decl?.range.line);
+    if (method.modifiers.has('synchronized')) frame.gen = this.synchronized_(method.isStatic || !receiver ? this.classObjectOf(method.owner) : receiver, frame.gen);
     return frame;
+  }
+
+  /** A synchronized method's body: it has the object's monitor (a static one's, its Class object's) while it runs. */
+  private *synchronized_(lock: JavaValue, body: Gen<JavaValue | undefined>): Gen<JavaValue | undefined> {
+    yield* this.threads.enter(lock);
+    try {
+      return yield* body;
+    } finally {
+      this.threads.exit(lock);
+    }
   }
 
   /**
@@ -2763,7 +2826,50 @@ export class Evaluator {
       const code = this.programCode(target, e.method.name, args, this.line(e), e.method);
       if (code) return 'frame' in code ? ((yield code.frame) ?? javaNull()) : code.value;
     }
+    // Threads, and what they wait for each other with (#118).
+    const { owner, name } = e.method;
+    if (target?.kind === 'null' && waits(e.method)) throw nullPointer(`Cannot invoke "${this.methodText(e.method, e.target)}"${this.because(e.target)}`, this.line(e));
+    if (e.method.isStatic ? owner.name === 'Thread' : isConcurrent(target, this.ctx)) {
+      const result = yield* this.threads.call(name, target, args);
+      if (result) return this.toStatic(result, e.type);
+    }
+    if (target && owner.name === 'Object' && MONITOR_METHODS.has(name)) return yield* this.threads.monitorMethod(target, name, args);
+    if (target && owner.name === 'TimeUnit' && name === 'sleep') {
+      yield* this.threads.sleep(milliseconds(args[0], target, this.ctx));
+      return javaNull();
+    }
     return this.callLibraryNow(e, target, args);
+  }
+
+  /** The other threads' turn, if this one has had a long one. */
+  private *othersTurn(): Gen<void> {
+    if (this.threads.overdue(this.work)) yield* this.threads.pause();
+  }
+
+  /** A method by name, as frames where it is the program's: what a thread or a pool runs. */
+  private *callAny(target: JavaValue, name: string, args: JavaValue[]): Gen<JavaValue> {
+    const line = this.top()?.line ?? 0;
+    const code = this.programCode(target, name, args, line);
+    if (code) return 'frame' in code ? ((yield code.frame) ?? javaNull()) : code.value;
+    if (isConcurrent(target, this.ctx)) {
+      const result = yield* this.threads.call(name, target, args);
+      if (result) return result;
+    }
+    return this.instanceCall(target, name, args, line);
+  }
+
+  /** An exception that ends a thread but not the program: printed as the JVM prints it. */
+  private uncaughtIn(thread: JavaThread, e: unknown): void {
+    this.suppress++;
+    try {
+      const trace = (typeof e === 'object' && e !== null ? this.failureSites.get(e)?.trace : undefined) ?? [];
+      const text = e instanceof JavaThrow && e.value.kind === 'objectRef'
+        ? `${this.stackTraceText(e.value, trace)}`
+        : `${this.describeException(e)}\n${trace.map(t => `\tat ${t}\n`).join('')}`;
+      this.appendStderr(`Exception in thread "${thread.info.name}" ${text}`);
+    } finally {
+      this.suppress--;
+    }
   }
 
   /** A call of a library method (the stdlib runs it); a program class's implementation runs at once. */
@@ -2894,6 +3000,7 @@ export class Evaluator {
     if (!contents) throw new UnsupportedFeatureError(`The ${base} class`, line, true);
     for (const [k, v] of contents.fields) obj.fields.set(k, v);
     obj.state = contents.state;
+    if (contents.native !== undefined) obj.native = contents.native;
     if (fill !== undefined) this.callNow(self, fill, args, line);
   }
 
@@ -2932,6 +3039,7 @@ export class Evaluator {
     if (target.kind === 'null') throw nullPointer(`Cannot invoke ${missing()}`, line);
     const code = this.programCode(target, name, args, line);
     if (code) return 'frame' in code ? ((yield code.frame) ?? javaNull()) : code.value;
+    if (isConcurrent(target, this.ctx)) return yield* this.callAny(target, name, args);
     return this.instanceCall(target, name, args, line);
   }
 
@@ -3359,7 +3467,7 @@ export class Evaluator {
     if (!cls.superclass || cls.superclass.symbol.name === 'Object') return;
     if (!this.isThrowable(self)) {
       const { name } = cls.superclass.symbol;
-      if (LIST_LIKE.has(name) || SET_LIKE.has(name) || MAP_LIKE.has(name) || name === 'Random') this.extendLibrary(name, self, args, this.top().line);
+      if (LIST_LIKE.has(name) || SET_LIKE.has(name) || MAP_LIKE.has(name) || name === 'Random' || name === 'Thread') this.extendLibrary(name, self, args, this.top().line);
       return;
     }
     this.heapVersion++;
@@ -3436,7 +3544,7 @@ export class Evaluator {
       case 'getStackTrace/0': {
         // The frames it was made in (#75), each a StackTraceElement: Main.f(Main.java:10).
         const frames = (this.exceptionTraces.get(target.heapId) ?? []).flatMap(t => {
-          const m = /^(.*)\.([^.(]+)\((.*):(\d+)\)$/.exec(t);
+          const m = /^(?:java\.base\/)?(.*)\.([^.(]+)\((.*):(\d+)\)$/.exec(t);
           if (!m) return [];
           const fields = new Map<string, JavaValue>([
             ['declaringClass', javaString(m[1])], ['methodName', javaString(m[2])], ['fileName', javaString(m[3])], ['lineNumber', javaInt(Number(m[4]))],
@@ -3524,7 +3632,7 @@ export class Evaluator {
           const exc = formatException(value, this.heap, this.ctx.binaryName, this.localizedMessage(value));
           if (exc !== undefined) return exc;
         }
-        if (obj.enumConstant) return (obj.builtin && definedClass(value.className)?.text?.(obj, this.ctx)) || obj.enumConstant.name;
+        if (obj.enumConstant) return (obj.builtin && definedClass(value.className)?.text?.(obj, this.ctx, value)) || obj.enumConstant.name;
         if (obj.lambda) return `${(obj.lambda.run as LambdaRun).node.owner.binaryName}$$Lambda@${identityHash(value.heapId)}`;
         if (!isLibraryObject(obj)) return `${this.binaryName(value.className)}@${identityHash(value.heapId)}`;
         const element = (e: JavaValue, self: string) => (e.kind === 'objectRef' && e.heapId === value.heapId ? self : this.stringify(e));
@@ -3533,7 +3641,7 @@ export class Evaluator {
         const elements = this.libraryOverride(value, 'iterator', 0) ? this.iterated(value) : collectionElements(obj, this.heap);
         if (elements) return '[' + elements.map(e => element(e, '(this Collection)')).join(', ') + ']';
         const text = definedClass(value.className)?.text;
-        if (text) return text(obj, this.ctx);
+        if (text) return text(obj, this.ctx, value);
         if (value.className === 'MapEntry') return this.stringify(obj.fields.get('key')!) + '=' + this.stringify(obj.fields.get('value')!);
         if (isOptionalClass(value.className)) return optionalText(obj, v => this.stringify(v));
         if (value.className === 'Class') {
@@ -3543,7 +3651,7 @@ export class Evaluator {
         if (value.className === 'Locale') return javaValueToString(obj.fields.get('tag') ?? javaNull(), this.heap);
         if (value.className === 'StackTraceElement') {
           const f = (k: string) => javaValueToString(obj.fields.get(k) ?? javaNull(), this.heap);
-          return `${f('declaringClass')}.${f('methodName')}(${f('fileName')}:${f('lineNumber')})`;
+          return `${/^java\./.test(f('declaringClass')) ? 'java.base/' : ''}${f('declaringClass')}.${f('methodName')}(${f('fileName')}:${f('lineNumber')})`;
         }
       }
     }
@@ -3594,6 +3702,16 @@ function* immediately<T>(value: T): Gen<T> {
 }
 
 /** A generator that runs one frame and returns its result (for a nested drive). */
+/** A loop's body that does nothing: `while (!done) {}`. */
+function isEmptyBody(s: B.BStmt): boolean {
+  return s.kind === 'Empty' || (s.kind === 'Block' && s.statements.every(isEmptyBody));
+}
+
+/** May a library method make its thread wait, or run the program's code as a thread (threads.ts)? */
+function waits(m: MethodSymbol): boolean {
+  return CONCURRENT.has(m.owner.name) || (m.owner.name === 'Object' && MONITOR_METHODS.has(m.name)) || (m.owner.name === 'TimeUnit' && m.name === 'sleep');
+}
+
 function* callFrame(frame: Frame): Gen<JavaValue | undefined> {
   return yield frame;
 }

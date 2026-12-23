@@ -45,6 +45,13 @@ const LIBRARY_SUPERTYPES: Record<string, readonly string[]> = {
   EnumSet: ['AbstractSet', 'Cloneable', 'Serializable'],
   EnumMap: ['AbstractMap', 'Cloneable', 'Serializable'],
   Hashtable: ['Map', 'Cloneable', 'Serializable'],
+  ConcurrentMap: ['Map'],
+  ConcurrentHashMap: ['AbstractMap', 'ConcurrentMap', 'Serializable'],
+  CopyOnWriteArrayList: ['List', 'RandomAccess', 'Cloneable', 'Serializable'],
+  BlockingQueue: ['Queue'],
+  ArrayBlockingQueue: ['AbstractQueue', 'BlockingQueue', 'Serializable'],
+  LinkedBlockingQueue: ['AbstractQueue', 'BlockingQueue', 'Serializable'],
+  ConcurrentLinkedQueue: ['AbstractQueue', 'Serializable'],
   ListIterator: ['Iterator'],
   // The views (#21): a map's keySet(), values() and entrySet(), and a list's subList().
   KeySet: ['AbstractSet'],

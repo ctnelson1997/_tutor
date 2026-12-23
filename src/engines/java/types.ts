@@ -152,6 +152,8 @@ export interface LibraryState {
   madeBy?: string;
   /** An Iterator's position, see stdlib/iteration.ts. */
   iteration?: IterationState;
+  /** The iterators under way over a concurrent queue (#118), which its changes move along. */
+  iterators?: IterationState[];
 }
 
 /**
@@ -179,6 +181,12 @@ export interface HashTable {
   capacity: number;
   initialCapacity: number;
   hashes: number[];
+  /** A ConcurrentHashMap's (#118). */
+  concurrent?: boolean;
+  /** What it held each time before it grew, which an iterator in the middle of a bucket goes on with. */
+  past?: { capacity: number; keys: readonly JavaValue[]; hashes: readonly number[] }[];
+  /** Its empty buckets that a key goes into once its function (computeIfAbsent's, compute's) has made its value. */
+  reserved?: Set<number>;
 }
 
 /**
@@ -202,6 +210,14 @@ export interface IterationState {
   snapshot?: readonly JavaValue[];
   /** For an iterator that never fails (EnumMap's, #118): the element it last gave, which it goes on from. */
   lastKey?: JavaValue;
+  /**
+   * For an iterator over a ConcurrentHashMap or a concurrent queue (#118),
+   * which settles what it gives next as it moves on, whatever happens to the
+   * collection meanwhile: that, undefined at the end.
+   */
+  ahead?: { value: JavaValue; key?: JavaValue; bucket: number; capacity: number; rest: readonly JavaValue[] };
+  /** The size of the map's table when its iterator was made, which it walks the buckets of. */
+  buckets?: number;
 }
 
 /** Is this heap entry a standard-library object (see JavaObject.builtin)? */
@@ -329,12 +345,13 @@ export function identityHash(heapId: string): string {
 }
 
 const JAVA_LANG = new Set(['Object', 'String', 'Integer', 'Long', 'Short', 'Byte', 'Double', 'Float', 'Character', 'Boolean', 'Number', 'StringBuilder', 'StringBuffer', 'CharSequence', 'Comparable', 'Iterable']);
+const JAVA_CONCURRENT = new Set(['ConcurrentHashMap', 'CopyOnWriteArrayList', 'ArrayBlockingQueue', 'LinkedBlockingQueue', 'ConcurrentLinkedQueue', 'ConcurrentMap', 'BlockingQueue']);
 const JAVA_UTIL = new Set(['ArrayList', 'LinkedList', 'Vector', 'Stack', 'ArrayDeque', 'PriorityQueue', 'HashSet', 'LinkedHashSet', 'TreeSet', 'HashMap', 'LinkedHashMap', 'TreeMap', 'List', 'Set', 'Map', 'Queue', 'Deque', 'Collection', 'Scanner', 'Random', 'Iterator', 'Comparator', 'Hashtable', 'EnumMap', 'EnumSet', 'ListIterator', 'Optional', 'OptionalInt', 'OptionalLong', 'OptionalDouble', 'StringTokenizer', 'Locale', 'Collections', 'Arrays', 'Objects']);
 
 /** A library class's full name, `java.lang.String`; any other name is returned as it is. */
 export function qualifiedLibraryName(name: string): string {
   const defined = definedClass(name);
-  return defined ? `${defined.package}.${name}` : JAVA_LANG.has(name) ? `java.lang.${name}` : JAVA_UTIL.has(name) ? `java.util.${name}` : name;
+  return defined ? `${defined.package}.${name}` : JAVA_LANG.has(name) ? `java.lang.${name}` : JAVA_UTIL.has(name) ? `java.util.${name}` : JAVA_CONCURRENT.has(name) ? `java.util.concurrent.${name}` : name;
 }
 
 /**
@@ -388,7 +405,7 @@ export function javaValueToString(val: JavaValue, heap: Map<string, JavaHeapEntr
           if (v && v.kind === 'string') return v.value;
         }
         const text = definedClass(val.className)?.text;
-        if (text) return text(obj, { heap });
+        if (text) return text(obj, { heap }, val);
         if (obj.enumConstant) return obj.enumConstant.name;
         // Map.Entry -> key=value
         if (val.className === 'MapEntry') {

@@ -46,6 +46,7 @@ import {
   javaValueToBoolean,
   javaValueToString,
   javaInt,
+  javaLong,
   javaBool,
   javaString,
   javaNull,
@@ -57,7 +58,7 @@ import {
   compareWith, compareValues, comparatorOf, isComparator, libraryComparator,
   valuesEqual, backingArray, mapArrays, allocCollection, allocMap, builtinObject,
 } from './util';
-import { hashCodeOf, spreadHash, newTable, hashFind, hashInsert, growForCompute, hashRemove, presize } from './hashing';
+import { RECURSIVE_UPDATE, hashCodeOf, spreadHash, newConcurrentTable, newTable, hashFind, hashInsert, growForCompute, hashRemove, presize } from './hashing';
 import { timSort } from './timsort';
 import { isExceptionClass, newException, exceptionMethod } from './exceptions';
 import { newScanner, scannerMethod, newStringTokenizer, tokenizerMethod } from './scanner';
@@ -121,14 +122,16 @@ function collArg(value: JavaValue | undefined, ctx: StdlibContext): Coll {
 const stateOf = (obj: JavaObject) => (obj.state ??= {});
 
 /** The collections whose iterators never fail, going on from where they are whatever changed (#118). */
-const WEAKLY_CONSISTENT = new Set(['EnumMap', 'EnumSet']);
+const WEAKLY_CONSISTENT = new Set(['EnumMap', 'EnumSet', 'ConcurrentHashMap', 'CopyOnWriteArrayList', 'ArrayBlockingQueue', 'LinkedBlockingQueue', 'ConcurrentLinkedQueue']);
+/** The queues several threads may use at a time, which refuse null. The first two have room for so many elements and no more. */
+const CONCURRENT_QUEUES = new Set(['ArrayBlockingQueue', 'LinkedBlockingQueue', 'ConcurrentLinkedQueue']);
 
 /** What an iterator goes through: the collection as it is now, or for an EnumSet as it was. */
 const iterated = (c: Coll, it: IterationState): readonly JavaValue[] => it.snapshot ?? collectionElements(c.obj, c.ctx.heap) ?? [];
 
 /** Count a structural change (Java's modCount++), so iterators over the collection fail fast. */
 function modified(obj: JavaObject): void {
-  if (WEAKLY_CONSISTENT.has(libraryClass(obj))) return;
+  if (WEAKLY_CONSISTENT.has(libraryClass(obj)) && libraryClass(obj) !== 'CopyOnWriteArrayList') return; // that one's subLists count
   const state = stateOf(obj);
   state.modCount = (state.modCount ?? 0) + 1;
 }
@@ -202,13 +205,16 @@ export function newBuiltin(className: string, args: JavaValue[], ctx: StdlibCont
   if (LIST_LIKE.has(className)) {
     if (args[0]?.kind === 'null') throw nullPointer();
     if (args[0]?.kind === 'primitive' && javaValueToNumber(args[0]) < 0 && className !== 'ArrayDeque') {
-      throw failure('IllegalArgumentException', `Illegal Capacity: ${javaValueToNumber(args[0])}`);
+      throw CONCURRENT_QUEUES.has(className) ? failure('IllegalArgumentException') : failure('IllegalArgumentException', `Illegal Capacity: ${javaValueToNumber(args[0])}`);
     }
     const source = collOf(args[0], ctx);
-    const items = source ? elements(source).slice() : [];
-    if (className === 'ArrayDeque' && items.some(e => e.kind === 'null')) throw nullPointer();
+    const array = args[0]?.kind === 'arrayRef' ? ctx.heap.get(args[0].heapId) : undefined; // new CopyOnWriteArrayList<>(array)
+    const items = source ? elements(source).slice() : array && isJavaArray(array) ? [...array.elements] : [];
+    if ((className === 'ArrayDeque' || CONCURRENT_QUEUES.has(className)) && items.some(e => e.kind === 'null')) throw nullPointer();
+    if (className.endsWith('BlockingQueue') && args[0]?.kind === 'primitive' && javaValueToNumber(args[0]) === 0) throw failure('IllegalArgumentException');
     const list = allocCollection(className, items, 'Object', ctx);
     if (className === 'Vector' && args.length) stateOf(collOf(list, ctx)!.obj).capacity = source ? items.length : javaValueToNumber(args[0]);
+    if (className.endsWith('BlockingQueue') && args.length && !source) stateOf(collOf(list, ctx)!.obj).capacity = javaValueToNumber(args[0]);
     return list;
   }
   if (SET_LIKE.has(className)) {
@@ -235,6 +241,11 @@ export function newBuiltin(className: string, args: JavaValue[], ctx: StdlibCont
     if (className === 'EnumMap') {
       // new EnumMap<>(Day.class), or a copy of a map of enum keys.
       if (source && source.cls !== 'EnumMap' && !Object.hasOwn(mapContents(source.obj, ctx.heap)?.keys ?? [], 0) && mapContents(source.obj, ctx.heap)) throw failure('IllegalArgumentException', 'Specified map is empty');
+    } else if (className === 'ConcurrentHashMap') {
+      const requested = args[0]?.kind === 'primitive' ? javaValueToNumber(args[0]) : undefined;
+      if (requested !== undefined && requested < 0) throw failure('IllegalArgumentException');
+      stateOf(map.obj).table = newConcurrentTable(requested, args[1] ? javaValueToNumber(args[1]) : undefined);
+      if (source) stateOf(map.obj).table!.initialCapacity = 16;
     } else if (className === 'Hashtable') {
       const requested = args[0]?.kind === 'primitive' ? javaValueToNumber(args[0]) : source ? Math.max(2 * (mapContents(source.obj, ctx.heap)?.keys.length ?? 0), 11) : 11;
       if (requested < 0) throw failure('IllegalArgumentException', `Illegal Capacity: ${requested}`);
@@ -385,6 +396,13 @@ export function callInstanceMethod(
     case 'PriorityQueue': return priorityQueueMethod(c, method, args);
     case 'ArrayDeque': return dequeMethod(c, method, args) ?? collectionMethod(c, method, args);
     case 'LinkedList': return dequeMethod(c, method, args) ?? listMethod(c, method, args);
+    case 'ArrayBlockingQueue': case 'LinkedBlockingQueue': case 'ConcurrentLinkedQueue': return queueMethod(c, method, args);
+    case 'CopyOnWriteArrayList': {
+      if (method !== 'addIfAbsent' && method !== 'addAllAbsent') break;
+      const before = data(c).length;
+      for (const e of method === 'addIfAbsent' ? args : elements(collArg(args[0], ctx)).slice()) if (indexOfValue(data(c), e, ctx) < 0) data(c).push(e);
+      return method === 'addIfAbsent' ? javaBool(data(c).length > before) : javaInt(data(c).length - before);
+    }
     case 'Stack': return stackMethod(c, method, args) ?? listMethod(c, method, args);
   }
   if (LIST_LIKE.has(cls)) return listMethod(c, method, args);
@@ -396,7 +414,7 @@ export function callInstanceMethod(
 /** What every object of a class from registry.ts has, from how it prints and compares. */
 function definedMethod(cls: LibraryClass, ref: JavaObjectRef, obj: JavaObject, method: string, args: JavaValue[], ctx: StdlibContext): JavaValue | undefined {
   switch (`${method}/${args.length}`) {
-    case 'toString/0': return cls.text ? javaString(cls.text(obj, ctx)) : undefined;
+    case 'toString/0': return cls.text ? javaString(cls.text(obj, ctx, ref)) : undefined;
     case 'equals/1': return javaBool(valuesEqual(ref, args[0], ctx));
     case 'hashCode/0': return cls.hash ? javaInt(cls.hash(obj, ctx)) : undefined;
     case 'compareTo/1': return cls.compare ? javaInt(compareValues(ref, args[0], ctx)) : undefined;
@@ -405,7 +423,7 @@ function definedMethod(cls: LibraryClass, ref: JavaObjectRef, obj: JavaObject, m
 }
 
 /** The collection classes with a public clone(). */
-const CLONEABLE = new Set(['ArrayList', 'LinkedList', 'Vector', 'Stack', 'ArrayDeque', ...SET_LIKE, ...MAP_LIKE]);
+const CLONEABLE = new Set(['ArrayList', 'LinkedList', 'Vector', 'Stack', 'ArrayDeque', 'CopyOnWriteArrayList', ...SET_LIKE, ...[...MAP_LIKE].filter(m => m !== 'ConcurrentHashMap')]);
 
 /** clone(): another collection of the class with the same elements (a shallow copy), order and comparator. */
 function cloneOf(c: Coll): JavaValue {
@@ -457,6 +475,8 @@ function addValue(c: Coll, v: JavaValue): boolean {
   if (SET_LIKE.has(c.cls)) return setAdd(c, v);
   if (c.cls === 'PriorityQueue') { priorityQueueOffer(c, v); return true; }
   if (c.cls === 'ArrayDeque') { if (v.kind === 'null') throw nullPointer(); data(c).push(v); modified(c.obj); return true; }
+  if (CONCURRENT_QUEUES.has(c.cls)) return javaValueToBoolean(queueMethod(c, 'add', [v])!);
+  if (isNewKeySet(c)) return mapPut(parentOf(c), v, javaBool(true)).kind === 'null';
   if (c.cls === 'KeySet' || c.cls === 'Values' || c.cls === 'EntrySet') throw unsupported();
   requireChangeable(c, true);
   listInsert(c, listSize(c), v);
@@ -473,6 +493,7 @@ function removeAtIndex(c: Coll, i: number): JavaValue | undefined {
   switch (c.cls) {
     case 'PriorityQueue': return priorityQueueRemoveAt(c, i);
     case 'ArrayDeque': data(c).splice(i, 1); modified(c.obj); return undefined;
+    case 'ArrayBlockingQueue': case 'LinkedBlockingQueue': case 'ConcurrentLinkedQueue': queueRemoveAt(c, i); return undefined;
     case 'KeySet': case 'Values': mapRemoveAt(parentOf(c), i); return undefined;
     case 'EntrySet': {
       const map = parentOf(c);
@@ -511,7 +532,7 @@ function clearAll(c: Coll): void {
 }
 
 /** The classes whose bulk removals test every element before they remove one (their bulkRemove or removeIf); the others remove as they go, as AbstractCollection does. */
-const TESTS_FIRST = new Set(['ArrayList', 'Vector', 'Stack', 'ArrayDeque', 'PriorityQueue']);
+const TESTS_FIRST = new Set(['ArrayList', 'Vector', 'Stack', 'ArrayDeque', 'PriorityQueue', 'CopyOnWriteArrayList']);
 
 /**
  * Remove the elements a test picks (removeIf, removeAll, retainAll): true if
@@ -631,6 +652,7 @@ function listSet(c: Coll, i: number, v: JavaValue): void {
     const array = backingArray(c.ref, c.ctx)!;
     const refused = c.ctx.storeCheck?.(v, array.elementType);
     if (refused !== undefined) throw new StdlibError(`ArrayStoreException: ${refused}`);
+    if (c.cls === 'CopyOnWriteArrayList' && array.elements[i] !== v) modified(c.obj); // another array, which its subLists notice
     array.elements[i] = v;
     return;
   }
@@ -678,8 +700,8 @@ function indexError(c: Coll, i: number, n: number, adding: boolean): StdlibError
     // List.of keeps one or two elements in fields, more in an array.
     if (!madeBy && (n === 1 || n === 2)) return failure('IndexOutOfBoundsException', `Index: ${i} Size: ${n}`);
   }
-  // Arrays.asList, a longer List.of and a stream's toList() index their array directly.
-  const direct = restriction !== undefined && c.cls !== 'SubList' && (!madeBy || madeBy === 'toList');
+  // Arrays.asList, a longer List.of, a stream's toList() and a CopyOnWriteArrayList index their array directly.
+  const direct = c.cls === 'CopyOnWriteArrayList' || (restriction !== undefined && c.cls !== 'SubList' && (!madeBy || madeBy === 'toList'));
   return failure(direct ? 'ArrayIndexOutOfBoundsException' : 'IndexOutOfBoundsException', `Index ${i} out of bounds for length ${n}`);
 }
 
@@ -782,7 +804,9 @@ function listMethod(c: Coll, method: string, args: JavaValue[]): JavaValue | und
       return javaInt(-1);
     }
     case 'removeAllElements': clearAll(c); return javaNull();
-    case 'listIterator': return makeListIterator(c, args.length ? checkCursor(c, index(args[0])) : 0);
+    case 'listIterator':
+      if (c.cls === 'SubList') checkSubList(c);
+      return makeListIterator(c, args.length ? checkCursor(c, index(args[0])) : 0);
     case 'elements': return enumeration(() => elements(c), 'Vector Enumeration', ctx);
     case 'copyInto': {
       const into = args[0].kind === 'arrayRef' ? ctx.heap.get(args[0].heapId) : undefined;
@@ -801,6 +825,7 @@ function listMethod(c: Coll, method: string, args: JavaValue[]): JavaValue | und
     }
     case 'subList': {
       const from = index(args[0]), to = index(args[1]), n = listSize(c);
+      if (c.cls === 'CopyOnWriteArrayList' && (from < 0 || to > n || from > to)) throw failure('IndexOutOfBoundsException');
       if (from < 0) throw failure('IndexOutOfBoundsException', `fromIndex = ${from}`);
       if (to > n) throw failure('IndexOutOfBoundsException', `toIndex = ${to}`);
       if (from > to) throw failure('IllegalArgumentException', `fromIndex(${from}) > toIndex(${to})`);
@@ -901,6 +926,64 @@ function dequeMethod(c: Coll, method: string, args: JavaValue[]): JavaValue | un
     case 'descendingIterator': return makeIterator(c, true);
   }
   return undefined;
+}
+
+// ── The concurrent queues (#118). What waits (put, take) is eval/threads.ts's ──
+
+/** The iterators under way over a queue, which its changes move along. */
+const walkers = (c: Coll): IterationState[] => (stateOf(c.obj).iterators ??= []);
+
+function queueRemoveAt(c: Coll, i: number): JavaValue {
+  for (const it of walkers(c)) {
+    if (i < it.cursor) it.cursor--;
+    if (i === it.lastRet) it.lastRet = -2;
+    else if (i < it.lastRet) it.lastRet--;
+  }
+  const [removed] = data(c).splice(i, 1);
+  // An ArrayBlockingQueue that has become empty ends its iterators, but for what they have settled on.
+  if (c.cls === 'ArrayBlockingQueue' && !data(c).length) for (const it of walkers(c)) [it.nextExists, it.lastRet] = [false, it.lastRet >= 0 ? -2 : it.lastRet];
+  return removed;
+}
+
+/** Has a queue room for another element, or an element to give? */
+export function queueHas(what: 'room' | 'element', ref: JavaValue, ctx: StdlibContext): boolean {
+  const c = collArg(ref, ctx);
+  return what === 'element' ? data(c).length > 0 : data(c).length < (c.obj.state?.capacity ?? Infinity);
+}
+
+function queueMethod(c: Coll, method: string, args: JavaValue[]): JavaValue | undefined {
+  const { ctx } = c, els = data(c), blocking = c.cls !== 'ConcurrentLinkedQueue';
+  const required = <T>(v: T | undefined): T => { if (v === undefined) throw noSuchElement(); return v; };
+  switch (`${method}/${args.length}`) {
+    case 'add/1': case 'offer/1': case 'put/1': {
+      if (args[0].kind === 'null') throw nullPointer();
+      const room = queueHas('room', c.ref, ctx);
+      if (!room && method === 'add') throw failure('IllegalStateException', 'Queue full');
+      if (room) els.push(args[0]);
+      return method === 'put' ? javaNull() : javaBool(room);
+    }
+    case 'poll/0': case 'take/0': return els.length ? queueRemoveAt(c, 0) : javaNull();
+    case 'peek/0': return els[0] ?? javaNull();
+    case 'element/0': return required(els[0]);
+    case 'remove/0': required(els[0]); return queueRemoveAt(c, 0);
+    case 'remove/1': {
+      const i = args[0].kind === 'null' ? -1 : indexOfValue(els, args[0], ctx);
+      if (i >= 0) queueRemoveAt(c, i);
+      return javaBool(i >= 0);
+    }
+    case 'addAll/1': if (args[0].kind === 'objectRef' && args[0].heapId === c.ref.heapId) throw failure('IllegalArgumentException'); break;
+    case 'clear/0': while (els.length) queueRemoveAt(c, 0); return javaNull();
+    case 'remainingCapacity/0': return blocking ? javaInt((c.obj.state?.capacity ?? 0x7fffffff) - els.length) : undefined;
+    case 'drainTo/1': case 'drainTo/2': {
+      if (!blocking) return undefined;
+      const into = collArg(args[0], ctx);
+      if (into.obj === c.obj) throw failure('IllegalArgumentException');
+      const n = Math.max(0, Math.min(els.length, args[1] ? javaValueToNumber(args[1]) : Infinity));
+      for (let i = 0; i < n; i++) callInstanceMethod(into.ref, 'add', [queueRemoveAt(c, 0)], ctx);
+      return javaInt(n);
+    }
+  }
+  return collectionMethod(c, method, args);
 }
 
 // ── PriorityQueue: a binary heap, as java.util.PriorityQueue keeps it ──
@@ -1011,7 +1094,7 @@ function priorityQueueMethod(c: Coll, method: string, args: JavaValue[]): JavaVa
 /** Is it kept sorted? EnumMap and EnumSet are, by their constants' order. */
 const isTree = (cls: string) => cls === 'TreeSet' || cls === 'TreeMap' || cls === 'EnumMap' || cls === 'EnumSet';
 const isEnumKeyed = (cls: string) => cls === 'EnumMap' || cls === 'EnumSet';
-const bucketOrdered = (cls: string) => cls === 'HashSet' || cls === 'HashMap';
+const bucketOrdered = (cls: string) => cls === 'HashSet' || cls === 'HashMap' || cls === 'ConcurrentHashMap';
 /** A hash set's or map's table. Contents that came without one (none should) are hashed where they are. */
 function tableOf(c: Coll): HashTable {
   const state = stateOf(c.obj);
@@ -1489,6 +1572,7 @@ function mapPut(c: Coll, key: JavaValue, value: JavaValue, compute = false): Jav
   const ks = keysOf(c), vs = valuesOf(c);
   if (isEnumKeyed(c.cls) && key.kind === 'null') throw nullPointer('Cannot invoke "Object.getClass()" because "key" is null');
   if (c.cls === 'Hashtable') return hashtablePut(c, key, value);
+  if (c.cls === 'ConcurrentHashMap' && (key.kind === 'null' || value.kind === 'null')) throw nullPointer();
   if (isTree(c.cls)) {
     if (ks.length === 0) checkFirstTreeKey(c, key);
     const i = treeSearch(c, ks, key);
@@ -1562,11 +1646,36 @@ function beforeCompute(c: Coll): void {
  * `memo.computeIfAbsent(n, k -> fib(k - 1) + fib(k - 2))`), a
  * ConcurrentModificationException, as HashMap and TreeMap check.
  */
-function computed(c: Coll, fn: JavaValue, args: JavaValue[]): JavaValue {
+function computed(c: Coll, fn: JavaValue, args: JavaValue[], key: JavaValue): JavaValue {
+  if (c.cls === 'ConcurrentHashMap') return concurrentlyComputed(c, fn, args, key);
   const before = modCountOf(c.obj, c.ctx);
   const value = applyFunction(fn, 'apply', args, c.ctx);
   if (modCountOf(c.obj, c.ctx) !== before) throw concurrentModification();
   return value;
+}
+
+/**
+ * The same for a ConcurrentHashMap (#118), whose function may change the map,
+ * but for the bucket its key goes into, and may not make its table grow while
+ * that bucket is empty: an IllegalStateException, `Recursive update`.
+ */
+function concurrentlyComputed(c: Coll, fn: JavaValue, args: JavaValue[], key: JavaValue): JavaValue {
+  const table = tableOf(c), hash = spreadHash(key, c.ctx);
+  if (mapFind(c, key) >= 0) return applyFunction(fn, 'apply', args, c.ctx);
+  const bucket = () => hash & ((table.capacity || table.initialCapacity || 16) - 1);
+  const inBucket = () => table.hashes.filter(h => (h & ((table.capacity || 16) - 1)) === bucket()).length;
+  const reserved = (table.reserved ??= new Set()), b = bucket(), before = inBucket(), size = table.capacity;
+  if (!before) {
+    if (reserved.has(b)) throw new StdlibError(RECURSIVE_UPDATE);
+    reserved.add(b);
+  }
+  try {
+    const value = applyFunction(fn, 'apply', args, c.ctx);
+    if (before && value.kind !== 'null' && size === table.capacity && inBucket() > before) throw new StdlibError(RECURSIVE_UPDATE);
+    return value;
+  } finally {
+    if (!before) reserved.delete(b);
+  }
 }
 
 /** Map.computeIfAbsent for the library's own code (Collectors.groupingBy, #68): the key's value, or the one `make` gives, put as computeIfAbsent puts it. */
@@ -1628,6 +1737,10 @@ function putAll(c: Coll, keys: JavaValue[], values: JavaValue[]): void {
 function mapMethod(c: Coll, method: string, args: JavaValue[]): JavaValue | undefined {
   const { ctx } = c;
   const vs = valuesOf(c);
+  if (c.cls === 'ConcurrentHashMap') {
+    const result = concurrentMapMethod(c, method, args);
+    if (result) return result;
+  }
   switch (method) {
     case 'put': return mapPut(c, args[0], args[1]);
     case 'get': case 'getOrDefault': {
@@ -1693,6 +1806,45 @@ function mapMethod(c: Coll, method: string, args: JavaValue[]): JavaValue | unde
     }
   }
   return c.cls === 'TreeMap' ? treeMapMethod(c, method, args) : undefined;
+}
+
+/** What a ConcurrentHashMap does its own way (#118): null refused, and methods of its own. */
+function concurrentMapMethod(c: Coll, method: string, args: JavaValue[]): JavaValue | undefined {
+  const { ctx } = c, [key, value] = args;
+  switch (method) {
+    case 'get': case 'getOrDefault': case 'containsKey': if (key.kind === 'null') throw nullPointer(NULL_KEY_HASH); return undefined;
+    case 'remove':
+      if (key.kind === 'null') throw nullPointer(args.length === 1 ? NULL_KEY_HASH : undefined);
+      return value?.kind === 'null' ? javaBool(false) : undefined;
+    case 'put': case 'putIfAbsent': case 'replace': case 'containsValue': case 'contains':
+      if (args.some(a => a.kind === 'null')) throw nullPointer();
+      return method === 'contains' ? javaBool(indexOfValue(valuesOf(c), key, ctx) >= 0) : undefined;
+    case 'mappingCount': return javaLong(BigInt(keysOf(c).length));
+    case 'keys': case 'elements': {
+      const view = collOf(mapView(c, method === 'keys' ? 'KeySet' : 'Values'), ctx)!, it = startIteration(view);
+      return enumeration({ hasNext: () => hasNext(view, it), next: () => next(view, it) }, undefined, ctx);
+    }
+    case 'search': case 'reduce': case 'reduceKeys': case 'reduceValues': {
+      let result: JavaValue = javaNull();
+      const apply = (fn: JavaValue, ...a: JavaValue[]) => applyFunction(fn, 'apply', a, ctx);
+      walkMap(c, (k, v) => {
+        const each = method === 'reduceKeys' ? k : method === 'reduceValues' ? v : apply(args[1], k, v);
+        result = result.kind === 'null' ? each : each.kind === 'null' ? result : apply(args[args.length - 1], result, each);
+        return method === 'search' && result.kind !== 'null';
+      });
+      return result;
+    }
+  }
+  return undefined;
+}
+
+/** Each entry of a ConcurrentHashMap, as its iterators find them, until `each` says to stop. */
+function walkMap(c: Coll, each: (key: JavaValue, value: JavaValue) => boolean | void): void {
+  const values = collOf(mapView(c, 'Values'), c.ctx)!, it = startIteration(values);
+  while (it.ahead) {
+    const { key } = it.ahead;
+    if (each(key!, next(values, it))) return;
+  }
 }
 
 /** NavigableMap's methods (TreeMap). Entries it returns are snapshots, whose setValue() is refused. */
@@ -1770,7 +1922,7 @@ function refreshEntries(view: Coll): void {
   const byKey = new Map(entries.map(e => [entryField(e, 'key', view.ctx), e]));
   const fresh = ks.map((k, i) => {
     const existing = byKey.get(k);
-    if (!existing) return newEntry(k, vs[i], map.ref, view.ctx);
+    if (!existing || (map.cls === 'ConcurrentHashMap' && entryField(existing, 'value', view.ctx) !== vs[i])) return newEntry(k, vs[i], map.ref, view.ctx);
     builtinObject(existing, view.ctx)!.fields.set('value', vs[i]);
     return existing;
   });
@@ -1785,12 +1937,23 @@ function entryIndex(map: Coll, entry: JavaValue): number {
   return i >= 0 && sameValue(valuesOf(map)[i], e.fields.get('value')!, map.ctx) ? i : -1;
 }
 
+/** ConcurrentHashMap.newKeySet() (#118): a set, the keys of a map of its own. */
+export function newKeySet(ctx: StdlibContext): JavaValue {
+  const set = mapView(collOf(newBuiltin('ConcurrentHashMap', [], ctx), ctx)!, 'KeySet');
+  stateOf(collOf(set, ctx)!.obj).madeBy = 'newKeySet';
+  return set;
+}
+const isNewKeySet = (c: Coll) => c.obj.state?.madeBy === 'newKeySet';
+
 function mapViewMethod(c: Coll, method: string, args: JavaValue[]): JavaValue | undefined {
   const map = parentOf(c);
   if (c.cls === 'EntrySet') refreshEntries(c);
   switch (method) {
-    case 'add': case 'addAll': throw unsupported();
+    case 'add': case 'addAll':
+      if (isNewKeySet(c)) return method === 'add' ? javaBool(addValue(c, args[0])) : collectionMethod(c, method, args);
+      throw unsupported();
     case 'remove': {
+      if (map.cls === 'ConcurrentHashMap' && c.cls === 'KeySet' && args[0].kind === 'null') throw nullPointer(NULL_KEY_HASH);
       const i = c.cls === 'KeySet' ? mapFind(map, args[0])
         : c.cls === 'Values' ? indexOfValue(valuesOf(map), args[0], c.ctx)
         : entryIndex(map, args[0]);
@@ -1815,7 +1978,9 @@ function entryMethod(c: Coll, method: string, args: JavaValue[]): JavaValue | un
   // An entry of a map's entrySet() shows the map's current value.
   const map = collOf(fields.get('__map__'), c.ctx);
   const index = map ? keysOf(map).indexOf(key) : -1;
-  if (map && index >= 0) fields.set('value', valuesOf(map)[index]);
+  const own = map?.cls === 'ConcurrentHashMap'; // its entries keep the value they were given with
+  if (map && index >= 0 && !own) fields.set('value', valuesOf(map)[index]);
+  if (own && method === 'setValue' && args[0].kind === 'null') throw nullPointer();
   switch (method) {
     case 'getKey': return key;
     case 'getValue': return fields.get('value')!;
@@ -1864,7 +2029,86 @@ function iterationStyle(c: Coll): 'index' | 'lessThan' | 'linked' {
   return root === 'LinkedList' || root === 'PriorityQueue' || root === 'ArrayDeque' ? 'lessThan' : 'index';
 }
 
+/** The ConcurrentHashMap a view shows, if it is one's. */
+function concurrentMapOf(c: Coll): Coll | undefined {
+  for (let at: Coll | undefined = c; at; at = collOf(at.obj.fields.get('__target__') ?? at.obj.fields.get('__unmodifiable__'), c.ctx)) {
+    if (at.cls === 'ConcurrentHashMap') return at;
+  }
+  return undefined;
+}
+
+/**
+ * An iterator over a ConcurrentHashMap (#118) settles on what it gives next as
+ * it moves on: the next key of the bucket it is in, else the first of the next
+ * bucket. It walks the buckets the table had when it was made: where the table
+ * grew since, each is several.
+ */
+function lookAhead(c: Coll, map: Coll, it: IterationState): void {
+  const keys = keysOf(map), { hashes, capacity } = tableOf(map), last = it.ahead;
+  const base = it.buckets!;
+  const bucket = (i: number) => hashes[i] & (capacity - 1);
+  const settle = (i: number) => {
+    if (c.cls === 'EntrySet') refreshEntries(c);
+    const rest: JavaValue[] = [];
+    for (let j = i + 1; j < keys.length && bucket(j) === bucket(i); j++) rest.push(keys[j]);
+    it.ahead = { key: keys[i], value: elements(c)[i], bucket: bucket(i), capacity, rest };
+  };
+  it.ahead = undefined;
+  if (!keys.length || !base) return;
+  if (last) {
+    // The rest of its bucket: as it is now if the key is still there, as it was if not, or before the table grew.
+    const then = capacity === last.capacity ? { keys, hashes } : tableOf(map).past!.find(p => p.capacity === last.capacity)!;
+    const at = then.keys.indexOf(last.key!);
+    const rest = at < 0 ? last.rest : then.keys.filter((_, i) => i > at && (then.hashes[i] & (last.capacity - 1)) === last.bucket);
+    const next = rest.map(k => keys.indexOf(k)).find(i => i >= 0);
+    if (next !== undefined) {
+      settle(next);
+      it.ahead = { ...it.ahead!, bucket: last.bucket, capacity: last.capacity, rest: rest.slice(rest.indexOf(keys[next]) + 1) };
+      return;
+    }
+  }
+  // Then the buckets after that one, in the order of the table it walks: each bucket became two where the table grew, which
+  // come one after the other, and so on for each of those.
+  const place = (b: number, size: number) => {
+    let at = b & (base - 1), width = 1;
+    for (let bit = base; bit < size; bit *= 2) {
+      width /= 2;
+      if (b & bit) at += width;
+    }
+    return { at, end: at + width };
+  };
+  const seen = last ? place(last.bucket, last.capacity).end : 0;
+  let best = -1, bestAt = Infinity;
+  for (let i = 0; i < keys.length; i++) {
+    const { at } = place(bucket(i), capacity);
+    if (at >= seen && at < bestAt) [best, bestAt] = [i, at];
+  }
+  if (best >= 0) settle(best);
+}
+
+/** The same over a concurrent queue: the element after the one it has just settled on, which `cursor` is the place of. An ArrayBlockingQueue's settles one element earlier whether there is one. */
+function lookAheadInQueue(c: Coll, it: IterationState): void {
+  const els = data(c), value = c.cls === 'ArrayBlockingQueue' && it.nextExists === false ? undefined : els[it.cursor];
+  it.ahead = value && { value, bucket: 0, capacity: 0, rest: [] };
+  if (value) it.cursor++;
+  it.nextExists = it.cursor < els.length;
+}
+
 function startIteration(c: Coll, descending = false): IterationState {
+  const it = newIteration(c, descending), map = concurrentMapOf(c);
+  if (map) {
+    it.buckets = tableOf(map).capacity;
+    lookAhead(c, map, it);
+  } else if (CONCURRENT_QUEUES.has(c.cls)) {
+    lookAheadInQueue(c, it);
+    stateOf(c.obj).iterators = [...walkers(c).filter(other => other.ahead), it];
+  } else if (libraryClass(rootOf(c.obj, c.ctx)) === 'CopyOnWriteArrayList') {
+    it.snapshot = [...elements(c)];
+  }
+  return it;
+}
+
+function newIteration(c: Coll, descending: boolean): IterationState {
   if (c.cls === 'EntrySet') refreshEntries(c);
   return { cursor: 0, lastRet: -1, expectedModCount: modCountOf(c.obj, c.ctx), nextExists: elements(c).length > 0, descending, ...(c.cls === 'EnumSet' ? { snapshot: [...data(c)] } : {}) };
 }
@@ -1876,18 +2120,28 @@ function after(it: IterationState, els: readonly JavaValue[]): number {
 }
 
 function hasNext(c: Coll, it: IterationState): boolean {
-  if (it.forgetMeNot?.length) return true;
+  if (it.forgetMeNot?.length || it.ahead) return true;
+  if (it.buckets !== undefined || CONCURRENT_QUEUES.has(c.cls)) return false;
   const style = iterationStyle(c);
   if (it.lastKey) return after(it, iterated(c, it)) < iterated(c, it).length;
   if (style === 'linked') return it.nextExists === true;
-  const n = c.cls === 'SubList' ? fieldInt(c.obj, '__size__') : (collectionElements(c.obj, c.ctx.heap) ?? []).length;
+  const n = c.cls === 'SubList' && !it.snapshot ? fieldInt(c.obj, '__size__') : iterated(c, it).length;
   return style === 'index' ? it.cursor !== n : it.cursor < n;
 }
 
 function next(c: Coll, it: IterationState): JavaValue {
   // A subList of any list but an ArrayList asks where it is before the list itself does.
   if (c.cls === 'SubList' && parentOf(c).cls !== 'ArrayList' && !hasNext(c, it)) throw noSuchElement();
-  if (modCountOf(c.obj, c.ctx) !== it.expectedModCount) throw concurrentModification();
+  const map = concurrentMapOf(c);
+  if (map || CONCURRENT_QUEUES.has(c.cls)) {
+    const { ahead } = it;
+    if (!ahead) throw noSuchElement();
+    it.lastRetElement = map ? ahead.key : ahead.value;
+    if (map) { it.cursor++; lookAhead(c, map, it); }
+    else { it.lastRet = it.cursor - 1; lookAheadInQueue(c, it); }
+    return ahead.value;
+  }
+  if (!it.snapshot && modCountOf(c.obj, c.ctx) !== it.expectedModCount) throw concurrentModification();
   const els = iterated(c, it);
   const n = els.length;
   if (it.lastKey) {
@@ -1903,7 +2157,7 @@ function next(c: Coll, it: IterationState): JavaValue {
     return moved;
   }
   const value = els[it.descending ? n - 1 - it.cursor : it.cursor];
-  if (WEAKLY_CONSISTENT.has(libraryClass(rootOf(c.obj, c.ctx)))) it.lastKey = value;
+  if (isEnumKeyed(libraryClass(rootOf(c.obj, c.ctx)))) it.lastKey = value;
   it.lastRet = it.cursor;
   it.lastRetElement = undefined;
   it.cursor++;
@@ -1914,7 +2168,16 @@ function next(c: Coll, it: IterationState): JavaValue {
 /** Iterator.remove(): removes what next() returned, and the iteration goes on from the element after it. */
 function removeCurrent(c: Coll, it: IterationState): void {
   if (c.cls === 'LinkedList' && modCountOf(c.obj, c.ctx) !== it.expectedModCount) throw concurrentModification();
+  if (it.snapshot && c.cls !== 'EnumSet') throw unsupported();
   if (it.lastRet < 0 && !it.lastRetElement) throw failure('IllegalStateException');
+  const map = concurrentMapOf(c);
+  if (map || CONCURRENT_QUEUES.has(c.cls)) {
+    if (map) { const i = mapFind(map, it.lastRetElement!); if (i >= 0) mapRemoveAt(map, i); }
+    else if (it.lastRet >= 0) queueRemoveAt(c, it.lastRet);
+    it.lastRet = -1;
+    it.lastRetElement = undefined;
+    return;
+  }
   if (modCountOf(c.obj, c.ctx) !== it.expectedModCount) throw concurrentModification();
   if (it.lastRet < 0) {
     // A PriorityQueue element the iterator came back for (see priorityQueueRemoveAt).
@@ -1962,7 +2225,7 @@ export function libraryIterator(source: Iterator<JavaValue>, ctx: StdlibContext)
 interface Generated { source: Iterator<JavaValue>; ahead?: IteratorResult<JavaValue> }
 
 /** Enumeration (Vector.elements(), Hashtable.keys(), #118): the elements as they are when each is asked for. */
-export function enumeration(items: () => readonly JavaValue[], name: string | undefined, ctx: StdlibContext): JavaValue {
+export function enumeration(items: (() => readonly JavaValue[]) | { hasNext(): boolean; next(): JavaValue }, name: string | undefined, ctx: StdlibContext): JavaValue {
   return makeObject('Enumeration', { items, name, at: 0 }, ctx, [['next', javaInt(0)]]);
 }
 
@@ -1970,6 +2233,10 @@ defineClass('Enumeration', {
   package: 'java.util',
   call({ obj, ref }, method, args, ctx) {
     const e = obj.native as { items: () => readonly JavaValue[]; name?: string; at: number };
+    if (typeof e.items !== 'function' && method !== 'asIterator') {
+      const walk = e.items as { hasNext(): boolean; next(): JavaValue };
+      return /^has(MoreElements|Next)$/.test(method) ? javaBool(walk.hasNext()) : /^next(Element)?$/.test(method) ? walk.next() : undefined;
+    }
     switch (method) {
       case 'hasMoreElements': case 'hasNext': return javaBool(e.at < e.items().length);
       case 'nextElement': case 'next': {
@@ -2010,7 +2277,7 @@ function makeListIterator(c: Coll, cursor: number): JavaValue {
 function listIteratorMethod(iterator: Coll, method: string, args: JavaValue[]): JavaValue | undefined {
   const it = iterator.obj.state!.iteration!;
   const c = collOf(iterator.obj.fields.get('collection'), iterator.ctx)!;
-  const checkUnchanged = () => { if (modCountOf(c.obj, c.ctx) !== it.expectedModCount) throw concurrentModification(); };
+  const checkUnchanged = () => { if (!it.snapshot && modCountOf(c.obj, c.ctx) !== it.expectedModCount) throw concurrentModification(); };
   const lastReturned = () => { if (it.lastRet < 0) throw failure('IllegalStateException'); return it.lastRet; };
   const moved = <T>(value: T): T => {
     iterator.obj.fields.set('cursor', javaInt(it.cursor));
@@ -2027,6 +2294,8 @@ function listIteratorMethod(iterator: Coll, method: string, args: JavaValue[]): 
     case 'nextIndex': return javaInt(it.cursor);
     case 'previousIndex': return javaInt(it.cursor - 1);
     case 'previous': {
+      // A subList of any list but an ArrayList asks where it is first.
+      if (it.cursor <= 0 && c.cls === 'SubList' && parentOf(c).cls !== 'ArrayList') throw noSuchElement();
       checkUnchanged();
       if (it.cursor <= 0) {
         // Arrays.asList's is AbstractList's, which passes on what the list says.
@@ -2034,10 +2303,10 @@ function listIteratorMethod(iterator: Coll, method: string, args: JavaValue[]): 
         throw noSuchElement();
       }
       it.lastRet = --it.cursor;
-      return moved(listGet(c, it.cursor));
+      return moved(it.snapshot?.[it.cursor] ?? listGet(c, it.cursor));
     }
     case 'set': case 'add': case 'remove': {
-      if (c.obj.fields.has('__unmodifiable__')) throw unsupported();
+      if (c.obj.fields.has('__unmodifiable__') || it.snapshot) throw unsupported();
       if (c.obj.state?.restriction === 'immutable') throw unsupported();
       if (method === 'set') {
         const i = lastReturned();
@@ -2051,7 +2320,7 @@ function listIteratorMethod(iterator: Coll, method: string, args: JavaValue[]): 
         listInsert(c, it.cursor, args[0]);
         return changed(it.cursor + 1);
       }
-      if (c.cls === 'LinkedList') checkUnchanged();
+      if (libraryClass(rootOf(c.obj, c.ctx)) === 'LinkedList') checkUnchanged();
       const i = lastReturned();
       checkUnchanged();
       requireChangeable(c, true);
@@ -2141,9 +2410,15 @@ export function collectionFunctional(ref: JavaValue, method: string, args: JavaV
   const obj = ctx.heap.get((ref as JavaObjectRef).heapId) as JavaObject;
   if (isMap) {
     const map = collArg(ref, ctx);
+    if (map.cls === 'ConcurrentHashMap' && method !== 'forEach' && args.some(a => a.kind === 'null')) throw nullPointer();
     switch (method) {
       case 'forEach': {
         if (args[0]?.kind === 'null') throw nullPointer();
+        if (map.cls === 'ConcurrentHashMap') {
+          // Its forEach(parallelism, action) too; both walk the map as its iterators do.
+          walkMap(map, (k, v) => { applyFunction(args[args.length - 1], 'accept', [k, v], ctx); });
+          return javaNull();
+        }
         const { keys, values } = mapContents(obj, ctx.heap)!;
         [...keys].forEach((k, i) => applyFunction(args[0], 'accept', [k, values[i]], ctx));
         return javaNull();
@@ -2153,7 +2428,7 @@ export function collectionFunctional(ref: JavaValue, method: string, args: JavaV
         beforeCompute(map);
         const old = isTree(map.cls) && !keysOf(map).length ? javaNull() : call('get', [args[0]]);
         if (old.kind !== 'null') return old;
-        const value = computed(map, args[1], [args[0]]);
+        const value = computed(map, args[1], [args[0]], args[0]);
         if (value.kind !== 'null') mapPut(map, args[0], value, true);
         return value;
       }
@@ -2161,7 +2436,7 @@ export function collectionFunctional(ref: JavaValue, method: string, args: JavaV
         if (args[1]?.kind === 'null') throw nullPointer();
         const old = isTree(map.cls) && !keysOf(map).length ? javaNull() : call('get', [args[0]]);
         if (old.kind === 'null') return javaNull();
-        const value = computed(map, args[1], [args[0], old]);
+        const value = computed(map, args[1], [args[0], old], args[0]);
         call(value.kind === 'null' ? 'remove' : 'put', value.kind === 'null' ? [args[0]] : [args[0], value]);
         return value;
       }
@@ -2169,7 +2444,7 @@ export function collectionFunctional(ref: JavaValue, method: string, args: JavaV
         if (args[1]?.kind === 'null') throw nullPointer();
         beforeCompute(map);
         const old = isTree(map.cls) && !keysOf(map).length ? javaNull() : call('get', [args[0]]);
-        const value = computed(map, args[1], [args[0], old]);
+        const value = computed(map, args[1], [args[0], old], args[0]);
         if (value.kind === 'null') {
           if (old.kind !== 'null' || javaValueToBoolean(call('containsKey', [args[0]]))) call('remove', [args[0]]);
         } else {
@@ -2181,7 +2456,7 @@ export function collectionFunctional(ref: JavaValue, method: string, args: JavaV
         if (args[1]?.kind === 'null' || args[2]?.kind === 'null') throw nullPointer();
         beforeCompute(map);
         const old = isTree(map.cls) && !keysOf(map).length ? javaNull() : call('get', [args[0]]);
-        const value = old.kind === 'null' ? args[1] : computed(map, args[2], [old, args[1]]);
+        const value = old.kind === 'null' ? args[1] : computed(map, args[2], [old, args[1]], args[0]);
         if (value.kind === 'null') call('remove', [args[0]]);
         else mapPut(map, args[0], value, true);
         return value;

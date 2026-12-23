@@ -1,0 +1,8 @@
+{
+  "stdout": "{a=1, hay=1, green=1, old=1, saw=1, cow=1, trees=1, the=4, red=1, barn=1, and=2, cat=1, bird=1, by=1, near=1, tall=1, under=1, dog=1}\n18 4 22\n{a=1, green=1, trees=1, barn=1, bird=1, by=1, near=1, tall=1, under=1}\n{0=v0, 67=v10, 3=v11, 37=v1, 40=v12, 74=v2, 10=v3, 77=v13, 47=v4, 84=v5, 20=v6, 57=v7, 94=v8, 30=v9}\n0 67 3 37 870 230 871 231 200 40 872 232 201 873 233 74 10 202 874 234 203 875 235 204 876 236 77 205 877 237 206 878 238 207 47 208 84 20 57 94 30\nnull key: java.lang.NullPointerException\nnull value: java.lang.NullPointerException\nget null: java.lang.NullPointerException: Cannot invoke \"Object.hashCode()\" because \"key\" is null\nfib 12: 144\nfib 30: java.lang.IllegalStateException: Recursive update\nkey set: true true false [ann, bob]\n[10, 20, 30]\nremove: java.lang.UnsupportedOperationException\nindex: java.lang.ArrayIndexOutOfBoundsException: Index 9 out of bounds for length 3\na b d e [a, b, d, e]\noffer: true true false 0\nadd: java.lang.IllegalStateException: Queue full\ntimed: false 1 2 null\n36 true\n{0=0, 1=1, 2=4, 3=9, 4=16, 5=25, 6=36, 7=49, 8=64, 9=81, 10=100, 11=121}\n",
+  "stderr": "",
+  "exitCode": 0,
+  "exception": null,
+  "compileError": null,
+  "sourceSha256": "1fee315fc3034765a9758d0948eba60e5e4f93da9722b328fda24939b60fff4b"
+}

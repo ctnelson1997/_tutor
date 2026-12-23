@@ -109,7 +109,7 @@ Scanner sc = new Scanner("1 2\n3"); int s = 0; while (sc.hasNextInt()) s += sc.n
 List<? super Integer> l = new ArrayList<Number>(); l.add(1); Object o = l.get(0); System.out.println(o);
 List<?> l = List.of(1, "a"); for (Object o : l) System.out.println(o); System.out.println(l.size());
 Class<?> c = "a".getClass(); System.out.println(c.getName()); Class<String> d = String.class; System.out.println(c == d);
-[#118] Thread t = new Thread(() -> System.out.println("t")); t.start(); t.join(); ## ## import java.lang.*;
+Thread t = new Thread(() -> System.out.println("t")); t.start(); t.join(); ## ## import java.lang.*;
 System.out.println(Objects.requireNonNullElse(null, "d")); System.out.println(Optional.ofNullable((String) null).map(String::length).orElseGet(() -> -1));
 try { throw new Exception("a"); } catch (RuntimeException e) { } catch (Exception e) { System.out.println(e.getMessage()); }
 try (AutoCloseable a = () -> System.out.println("closed")) { System.out.println("in"); } catch (Exception e) { }
@@ -159,7 +159,7 @@ BigInteger b = BigInteger.ONE; for (int i = 1; i <= 25; i++) b = b.multiply(BigI
 BigDecimal b = new BigDecimal("1.10"); System.out.println(b.add(new BigDecimal("2.2")).setScale(1, RoundingMode.HALF_UP)); ## ## import java.math.*;
 System.out.println(LocalDate.of(2024, 2, 28).plusDays(2)); ## ## import java.time.*;
 AtomicInteger c = new AtomicInteger(); List.of(1, 2).forEach(x -> c.addAndGet(x)); System.out.println(c.get()); ## ## import java.util.concurrent.atomic.*;
-[#118] ExecutorService ex = Executors.newFixedThreadPool(2); System.out.println(ex.submit(() -> 5).get()); ex.shutdown(); ## ## import java.util.concurrent.*;
+ExecutorService ex = Executors.newFixedThreadPool(2); System.out.println(ex.submit(() -> 5).get()); ex.shutdown(); ## ## import java.util.concurrent.*;
 Pattern p = Pattern.compile("(\\w)(\\d)"); Matcher m = p.matcher("a1 b2"); while (m.find()) System.out.println(m.group(1) + m.start()); ## ## import java.util.regex.*;
 StringWriter w = new StringWriter(); new PrintWriter(w).printf("%d", 5); System.out.println(w); ## ## import java.io.*;
 BufferedReader br = new BufferedReader(new StringReader("a\nb")); String l; while ((l = br.readLine()) != null) System.out.println(l); ## ## import java.io.*;
@@ -167,7 +167,7 @@ StringJoiner j = new StringJoiner(", ", "{", "}"); j.add("a").add("b"); System.o
 EnumMap<E, Integer> m = new EnumMap<>(E.class); m.put(E.B, 1); m.put(E.A, 2); System.out.println(m); ## enum E { A, B }
 UUID u = UUID.nameUUIDFromBytes("a".getBytes()); System.out.println(u);
 Iterable<Integer> it = () -> List.of(1, 2).iterator(); for (int x : it) System.out.println(x);
-[#118] Thread.sleep(1); System.out.println("ok");
+Thread.sleep(1); System.out.println("ok");
 Object lock = new Object(); synchronized (lock) { System.out.println("in"); }
 int x = 7; System.out.println(x > 5 && x < 10 ? "mid" : "out"); System.out.println(!(x > 5) || x == 7); System.out.println((x & 1) == 1);
 String day = "TUE"; int n = switch (day) { case "MON", "TUE" -> 1; default -> 0; }; System.out.println(n);
@@ -848,3 +848,43 @@ try { UUID.fromString("xxxxxxxx-0000-0001-0000-000000000002"); } catch (IllegalA
 Map<UUID, String> m = new HashMap<>(); m.put(new UUID(0, 5), "a"); m.put(new UUID(0, 3), "b"); m.put(new UUID(7, 3), "c"); System.out.println(m + " " + new TreeMap<>(m));
 Class<? extends Number> c = Integer.valueOf(5).getClass(); System.out.println(c == Integer.class); System.out.println(c.equals(Integer.class) + c.getName());
 System.out.println(new ArrayList<String>().getClass() == new ArrayList<Integer>().getClass()); System.out.println(List.class + " " + List.class.isInterface() + Map.Entry.class.getName() + Comparable.class);
+Thread.sleep(5); ## ##
+Thread t = new Thread(() -> System.out.println("a")); t.start(); t.join(); ## ##
+try { Thread.sleep(5); } catch (InterruptedException e) { } System.out.println("ok"); ## ##
+Object o = new Object(); o.wait(); ## ##
+Object o = new Object(); synchronized (o) { o.wait(5); } ## ##
+Callable<Integer> c = () -> 5; System.out.println(c.call()); ## ## import java.util.concurrent.*;
+ExecutorService ex = Executors.newFixedThreadPool(2); Future<Integer> f = ex.submit(() -> 5); System.out.println(f.get()); ex.shutdown(); ## ## import java.util.concurrent.*;
+ExecutorService ex = Executors.newFixedThreadPool(2); Future<?> f = ex.submit(() -> { }); try { System.out.println(f.get()); } catch (Exception e) { } ex.shutdown(); ## ## import java.util.concurrent.*;
+try (var ex = Executors.newFixedThreadPool(2)) { ex.execute(() -> System.out.println("x")); } ## ## import java.util.concurrent.*;
+Lock l = new ReentrantLock(); l.lock(); try { System.out.println("in"); } finally { l.unlock(); } ## ## import java.util.concurrent.locks.*;
+AtomicInteger n = new AtomicInteger(); Thread[] ts = new Thread[3]; for (int i = 0; i < 3; i++) { ts[i] = new Thread(n::incrementAndGet); ts[i].start(); } for (Thread t : ts) t.join(); System.out.println(n); ## ## import java.util.concurrent.atomic.*;
+System.out.println(Thread.currentThread().getName()); ## ##
+Thread t = new Thread(); t.run(); t.start(); t.start(); ## ##
+String s = null; synchronized (s) { } ## ##
+f(); ## static synchronized void f() { System.out.println(Thread.holdsLock(Main.class)); } ##
+System.out.println(Thread.MAX_PRIORITY + Thread.State.NEW.name()); ## ##
+Map<String, Integer> m = new ConcurrentHashMap<>(); m.put("a", 1); m.merge("a", 5, Integer::sum); System.out.println(m); ## ## import java.util.*; import java.util.concurrent.*;
+BlockingQueue<Integer> q = new LinkedBlockingQueue<>(); q.put(1); System.out.println(q.take()); ## ## import java.util.concurrent.*;
+TimeUnit.SECONDS.sleep(1); System.out.println(TimeUnit.SECONDS.toMillis(3)); ## ## import java.util.concurrent.*;
+Future<Integer> f = new FutureTask<>(() -> 3); System.out.println(f.isDone()); ## ## import java.util.concurrent.*;
+new Object().notify(); ## ##
+Callable<String> c = () -> { throw new Exception("e"); }; try { c.call(); } catch (Exception e) { System.out.println(e); } ## ## import java.util.concurrent.*;
+Set<String> s = ConcurrentHashMap.newKeySet(); s.add("a"); System.out.println(s); ## ## import java.util.*; import java.util.concurrent.*;
+var m = new ConcurrentHashMap<>(Map.of("a", 1, "bb", 2)); int s = m.reduce(1, (k, x) -> x * 2, Integer::sum); System.out.println(s); ## ## import java.util.*; import java.util.concurrent.*;
+var m = new ConcurrentHashMap<>(Map.of("a", 1, "bb", 2)); Object s = m.reduce(1, (k, x) -> x * 2, Integer::sum); System.out.println(s); ## ## import java.util.*; import java.util.concurrent.*;
+var m = new ConcurrentHashMap<>(Map.of("a", 1, "bb", 2)); System.out.println(m.reduce(1, (k, x) -> x * 2, Integer::sum)); ## ## import java.util.*; import java.util.concurrent.*;
+System.out.println(both(Integer::sum, () -> 4)); ## static <T> T both(BinaryOperator<T> f, Supplier<T> s) { return f.apply(s.get(), s.get()); } ## import java.util.function.*;
+System.out.println(app(Integer::sum, s -> s.length(), "four")); ## static <T, R> R app(BinaryOperator<R> f, Function<T, R> g, T t) { return f.apply(g.apply(t), g.apply(t)); } ## import java.util.function.*;
+Object o = app((a, b) -> a + b, s -> s.length(), "four"); System.out.println(o); ## static <T, R> R app(BinaryOperator<R> f, Function<T, R> g, T t) { return f.apply(g.apply(t), g.apply(t)); } ## import java.util.function.*;
+Object o = Stream.of(1, 2, 3).collect(Collectors.reducing(0, x -> x * 2, Integer::sum)); System.out.println(o); ## ## import java.util.stream.*;
+Object o = Stream.of("a", "bb").reduce(0, (n, s) -> n + s.length(), Integer::sum); System.out.println(o); ## ## import java.util.stream.*;
+Object o = Stream.of("a", "bb").collect(Collectors.toMap(s -> s, s -> s.length(), Integer::sum)); System.out.println(o); ## ## import java.util.stream.*;
+var a = new LinkedList<>(List.of(1, 2, 3)); var v = a.subList(0, 2); var it = v.listIterator(); a.add(4); try { it.previous(); } catch (RuntimeException e) { System.out.println(e); } ## ## import java.util.*;
+var a = new ArrayList<>(List.of(1, 2, 3)); var v = a.subList(0, 2); var it = v.listIterator(); a.add(4); try { it.previous(); } catch (RuntimeException e) { System.out.println(e); } ## ## import java.util.*;
+var a = new LinkedList<>(List.of(1, 2, 3)); var v = a.subList(0, 2); var it = v.listIterator(); a.add(4); try { it.remove(); } catch (RuntimeException e) { System.out.println(e); } ## ## import java.util.*;
+var a = new LinkedList<>(List.of(1, 2, 3)); var v = a.subList(0, 2); a.add(4); try { v.listIterator(9); } catch (RuntimeException e) { System.out.println(e); } ## ## import java.util.*;
+var a = new CopyOnWriteArrayList<>(List.of(1, 2, 3)); var v = a.subList(0, 2); a.set(0, 9); System.out.println(v.size()); ## ## import java.util.*; import java.util.concurrent.*;
+var a = new CopyOnWriteArrayList<>(List.of(1, 2, 3)); System.out.println(a.subList(2, 1)); ## ## import java.util.*; import java.util.concurrent.*;
+var q = new ArrayBlockingQueue<Integer>(5); q.add(1); q.add(2); for (int x : q) { System.out.print(x + " "); if (q.size() < 5) q.add(x + 1); } System.out.println(q); ## ## import java.util.*; import java.util.concurrent.*;
+var q = new LinkedBlockingQueue<Integer>(5); q.add(1); q.add(2); for (int x : q) { System.out.print(x + " "); if (q.size() < 5) q.add(x + 1); } System.out.println(q); ## ## import java.util.*; import java.util.concurrent.*;

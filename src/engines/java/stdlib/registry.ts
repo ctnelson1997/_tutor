@@ -25,7 +25,7 @@ export interface LibraryClass {
   constants?: Record<string, (ctx: StdlibContext) => JavaValue>;
   /** An instance method; undefined for one JavaTutor lacks. `toString`, `equals`, `hashCode` and `compareTo` come from the functions below. */
   call?(self: { ref: JavaObjectRef; obj: JavaObject }, method: string, args: JavaValue[], ctx: StdlibContext): JavaValue | undefined;
-  text?(obj: JavaObject, ctx: TextContext): string;
+  text?(obj: JavaObject, ctx: TextContext, ref: JavaObjectRef): string;
   /** equals() to another object of the class; identity unless given. */
   equals?(a: JavaObject, b: JavaObject, ctx: StdlibContext): boolean;
   hash?(obj: JavaObject, ctx: StdlibContext): number;
