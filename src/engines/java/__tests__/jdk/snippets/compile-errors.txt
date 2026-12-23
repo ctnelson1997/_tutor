@@ -870,3 +870,103 @@ Optional<String> o = Optional.of(5);
 List<String> q = Collections.emptyMap();
 TreeSet<Integer> t = new TreeSet<>(List.of(1, 2, 3, 4, 5, 6)); NavigableSet<Integer> s = t.subSet(2, true, 5, true), i = s.headSet(4), r = s.descendingSet(); System.out.println(s + "" + i + r + s.ceiling(6) + s.floor(9) + i.higher(2)); t.remove(3); System.out.println(s + "" + i + r); try { s.headSet(9); } catch (RuntimeException e) { System.out.println(e); } try { s.tailSet(1); } catch (RuntimeException e) { System.out.println(e); } try { t.subSet(5, 2); } catch (RuntimeException e) { System.out.println(e); } try { s.subSet(5, 2); } catch (RuntimeException e) { System.out.println(e); } System.out.println(s.headSet(5) + "" + t.subSet(2, false, 5, false) + t.subSet(4, 4) + s.tailSet(5, false));
 TreeMap<Integer, Integer> m = new TreeMap<>(); for (int i = 0; i < 10; i++) m.put(i, i * i); m.headMap(3).clear(); m.tailMap(7, false).clear(); System.out.println(m); int s = 0; for (int v : m.subMap(4, 7).values()) s += v; System.out.println(s + " " + m.subMap(4, 7).entrySet().iterator().next() + Collections.max(m.headMap(6).values()) + m.headMap(5).equals(Map.of(3, 9, 4, 16)) + m.tailMap(6).keySet().stream().map(k -> k + 1).toList()); NavigableSet<Integer> k = m.navigableKeySet(), hs = k.headSet(5); m.remove(3); System.out.println(k + "" + hs + hs.pollFirst() + m); try { hs.add(1); } catch (RuntimeException e) { System.out.println(e); } SortedSet<Integer> un = Collections.unmodifiableSortedSet(k); try { un.headSet(6).clear(); } catch (RuntimeException e) { System.out.println(e); } System.out.println(un.headSet(7));
+Pair<Shape> p = new Pair<>(new C(1), new S(2)); System.out.println(switch (p) { case Pair<Shape>(C a, C b) -> "cc"; case Pair<Shape>(C a, S b) -> "cs"; case Pair<Shape>(S a, C b) -> "sc"; }); ## sealed interface Shape permits C, S {} record C(int r) implements Shape {} record S(int w) implements Shape {} record Pair<T>(T a, T b) {}
+Object o = new P(1, null); if (o instanceof P(int a)) System.out.println(a); ## record P(int x, P n) {}
+Object o = new P(1, null); if (o instanceof P(long a, var b)) System.out.println(a); ## record P(int x, P n) {}
+Object o = new P(1, null); if (o instanceof P(Integer a, var b)) System.out.println(a); ## record P(int x, P n) {}
+Object o = new P(1, null); if (o instanceof P(String a, var b)) System.out.println(a); ## record P(int x, P n) {}
+Object o = new Q("s"); if (o instanceof Q(int a)) System.out.println(a); ## record Q(String s) {}
+Object o = "x"; if (o instanceof String(int a)) System.out.println(a);
+String o = "x"; if (o instanceof P(int a, var b)) System.out.println(a); ## record P(int x, P n) {}
+Object o = new P(1, null); if (o instanceof P(int a, var a)) System.out.println(a); ## record P(int x, P n) {}
+int a = 3; Object o = new P(1, null); if (o instanceof P(int a, var b)) System.out.println(a); ## record P(int x, P n) {}
+Object o = new P(1, null); if (o instanceof P(var a, _)) System.out.println(a); ## record P(int x, P n) {}
+Object o = new P(1, null); System.out.println(switch (o) { case P(int a, var b) -> "p"; case P(int a, P(var c, var d)) -> "pp"; default -> "d"; }); ## record P(int x, P n) {}
+Object o = new P(1, null); System.out.println(switch (o) { case P p -> "p"; case P(int a, var b) -> "pp"; default -> "d"; }); ## record P(int x, P n) {}
+Object o = new P(1, null); boolean r = o instanceof P(int a, var b) || a > 0; ## record P(int x, P n) {}
+Object o = new P(1, null); if (o instanceof P(int a, var b) p) System.out.println(a); ## record P(int x, P n) {}
+for (P(int a, var b) : List.of(new P(1, null))) System.out.println(a); ## record P(int x, P n) {}
+Object o = 3; switch (o) { case Number n -> System.out.println("n"); case Integer i -> System.out.println("i"); default -> {} }
+Object o = 3; switch (o) { case Object x -> System.out.println("x"); default -> System.out.println("d"); }
+Object o = 3; switch (o) { default -> System.out.println("d"); case Object x -> System.out.println("x"); }
+Object o = 3; switch (o) { case Object x -> System.out.println("x"); case Object y -> System.out.println("y"); }
+Object o = 3; switch (o) { case Integer x -> System.out.println("x"); case Integer y -> System.out.println("y"); default -> {} }
+Integer o = 3; switch (o) { case Integer x -> System.out.println("x"); case 3 -> System.out.println("three"); }
+String o = "a"; switch (o) { case String x -> System.out.println("x"); case "a" -> System.out.println("three"); }
+Object o = "a"; switch (o) { default -> System.out.println("d"); case String x -> System.out.println("x"); }
+Object o = "a"; switch (o) { case String x: System.out.println("x"); case Integer y: System.out.println("y"); default: System.out.println("d"); }
+Object o = "a"; switch (o) { case Integer y: System.out.println("y"); break; default: System.out.println("d"); case String x: System.out.println("x"); }
+Object o = "a"; switch (o) { case String x when true -> System.out.println("x"); case String y -> System.out.println("y"); default -> {} }
+Object o = "a"; switch (o) { case String x when false -> System.out.println("x"); default -> {} }
+Object o = "a"; switch (o) { case "a" -> System.out.println("x"); default -> {} }
+Object o = 1; switch (o) { case 1 -> System.out.println("x"); default -> {} }
+Number o = 1; switch (o) { case String s -> System.out.println("x"); default -> {} }
+int o = 1; switch (o) { case Integer s -> System.out.println("x"); }
+int o = 1; switch (o) { case int s -> System.out.println("x"); }
+Object o = 1; switch (o) { case int s -> System.out.println("x"); default -> {} }
+Object o = List.of("a"); switch (o) { case List<String> s -> System.out.println("x"); default -> System.out.println("d"); }
+Object o = "a"; switch (o) { case var s -> System.out.println("x"); }
+C o = C.G; switch (o) { case C c -> System.out.println(c); case R -> System.out.println("r"); } ## enum C { R, G }
+C o = null; switch (o) { case null, default -> System.out.println("n"); case R -> System.out.println("r"); } ## enum C { R, G }
+C o = null; switch (o) { case null -> System.out.println("n"); case R -> System.out.println("r"); } ## enum C { R, G }
+Object o = null; switch (o) { case null, String s -> System.out.println("n"); case Object x -> System.out.println("r"); }
+Object o = "a"; switch (o) { case String s, Integer i -> System.out.println("n"); case Object x -> System.out.println("r"); }
+int o = 7; switch (o) { case 1 -> System.out.println("a"); case null -> System.out.println("b"); default -> {} }
+Object o = 7; int k = 2; String r = switch (o) { case Integer i when i > k -> "big"; default -> "?"; }; k++; System.out.println(r);
+Object o = 7; String r = switch (o) { case Integer i when (i = 3) > 1 -> "big"; default -> "?"; }; System.out.println(r);
+int o = 7; String r = switch (o) { case 7 when o > 2 -> "big"; default -> "?"; }; System.out.println(r);
+S s = new A(); System.out.println(switch (s) { case A a -> 1; }); ## sealed interface S permits A, B {} record A() implements S {} record B() implements S {}
+S s = new A(); switch (s) { case A a -> System.out.println(1); } ## sealed interface S permits A, B {} record A() implements S {} record B() implements S {}
+N w = new N(4); if (w instanceof N(Integer q)) System.out.println(q); if (w instanceof N(Number q)) System.out.println(q); if (w instanceof N(int q)) System.out.println(q); ## record N(Integer o) {}
+Object o = "abc"; if (o instanceof String s || s.isEmpty()) System.out.println("x");
+Object o = "abc"; if (!(o instanceof String s) && s.isEmpty()) System.out.println("x");
+Object o = "abc"; if (o instanceof String s) System.out.println(s); else System.out.println(s);
+Object o = "abc"; if (!(o instanceof String s)) System.out.println(s);
+Object o = "abc"; if (o instanceof String s) { } System.out.println(s);
+Object o = "abc"; System.out.println(o instanceof String s ? 0 : s.length());
+Object o = "abc"; boolean b = o instanceof String s && s.length() == 3; System.out.println(b + s);
+Object o = "abc", p = "d"; if (o instanceof String s && p instanceof String s) System.out.println(s);
+Object o = "abc", p = "d"; if (o instanceof String s || p instanceof String s) System.out.println("either");
+Object o = "abc"; if (o instanceof String s) return; else System.out.println("n"); System.out.println(s);
+Object o = 5; while (!(o instanceof String s)) { if (o.equals(6)) break; o = "now"; } System.out.println(s);
+String s = "k"; Object o = "abc"; if (o instanceof String s) System.out.println(s);
+Object o = "abc"; if (!(o instanceof String s)) return; String s = "d";
+Object o = "abc"; if (!(o instanceof String s)) return; if (o instanceof String s) System.out.println(s);
+Object o = "abc"; if ((o instanceof String s) == true) System.out.println(s);
+Object o = "abc"; boolean b; if (b = o instanceof String s) System.out.println(s);
+Object o = "abc"; if (o instanceof final String s) { s = "d"; System.out.println(s); }
+Object o = "s"; { if (!(o instanceof String t)) return; } System.out.println(t);
+Object o = "s"; assert o instanceof String t; System.out.println(t);
+C c = new C(); System.out.println(c.hi()); ## ## interface A { static String hi() { return "A"; } } class C implements A {}
+A c = new C(); System.out.println(c.hi()); ## ## interface A { static String hi() { return "A"; } } class C implements A {}
+System.out.println(C.hi()); ## ## interface A { static String hi() { return "A"; } } class C implements A {}
+System.out.println(new C().go()); ## ## interface A { static String hi() { return "A"; } } class C implements A { String go() { return hi(); } }
+Comparator<String> c = Comparator.naturalOrder(); System.out.println(c.reverseOrder());
+List<Integer> l = new ArrayList<>(); System.out.println(l.of(1));
+new C().new D().go(); ## class C { class D { void go() {} } }
+Object q = nope.new D(); ## class C { class D { void go() {} } }
+System.out.println(new C().hi()); ## ## interface A { default String hi() { return "A"; } } static class C implements A { public String hi() { return A.super.hi() + "C"; } }
+System.out.println(new C().hi()); ## ## interface A { default String hi() { return "A" + n(); } int n(); } interface B { default String hi() { return "B"; } } static class C implements A, B { public int n() { return 7; } public String hi() { return A.super.hi() + B.super.hi(); } }
+System.out.println(new C().hi()); ## ## interface A { default String hi() { return "A"; } } interface B extends A { default String hi() { return A.super.hi() + "B"; } } static class C implements B { public String hi() { return B.super.hi() + "C"; } }
+System.out.println(new C().hi()); ## ## interface A { default String hi() { return "A"; } } interface B extends A { } static class C implements B { public String hi() { return B.super.hi() + "C"; } }
+System.out.println(new C().hi()); ## ## interface A { default String hi() { return "A"; } } interface B extends A { default String hi() { return "B"; } } static class C implements B { public String hi() { return A.super.hi() + "C"; } }
+System.out.println(new C().hi()); ## ## interface A { default String hi() { return "A"; } } interface B extends A { default String hi() { return "B"; } } static class C implements A, B { public String hi() { return A.super.hi() + "C"; } }
+System.out.println(new C().hi()); ## ## interface A { String hi(); } static class C implements A { public String hi() { return A.super.hi() + "C"; } }
+System.out.println(new C().hi()); ## ## interface A { default String hi() { return "A"; } } static class C { public String hi() { return A.super.hi() + "C"; } }
+System.out.println(new C().hi()); ## ## interface A { default String hi() { return "A"; } } static class C implements A { public String hi() { return A.super.ho() + "C"; } }
+System.out.println(new C().hi()); ## ## interface A { static String hi() { return "A"; } } static class C implements A { public String hi() { return A.super.hi() + "C"; } }
+new C().go(); ## ## interface A<T> { default T id(T t) { return t; } } static class C implements A<String> { void go() { String s = A.super.id("x"); System.out.println(s.length()); } }
+new C().go(); ## ## interface A { default void f() { System.out.println("f"); } } static class C implements A { void go() { Runnable r = A.super::f; r.run(); } public void f() { System.out.println("C.f"); } }
+new C().new D().go(); ## class C extends B { String hi() { return "C"; } class D { void go() { System.out.println(C.super.hi() + C.this.hi() + C.super.toString().startsWith("Main$C")); } } } static class B { String hi() { return "B"; } } ##
+A a = new C(); a.f(1); ## ## interface A { default void f(int x) { System.out.println("int " + x); } default void f(Object x) { System.out.println("obj " + x); } } static class C implements A { public void f(int x) { A.super.f("s"); A.super.f(x + 1); } }
+new C().go(); ## ## class B { int x = 3; } static class C extends B { int x = 4; class D { int g() { return C.super.x; } } void go() { System.out.println(new D().g()); } }
+static void f() { A.super.g(); } ## ## interface A { default void g() {} }
+float f = 0x1p3; System.out.println(f);
+double d = 0x1p2000; System.out.println(d);
+double d = 0x1p-2000; System.out.println(d);
+float f = 0x1p200f; System.out.println(f);
+double d = 0x1.8; System.out.println(d);
+double d = 0x1p; System.out.println(d);
+System.out.println(new C().hi()); ## ## interface A { default String hi() { return "A"; } } class B implements A {} class C extends B implements A { public String hi() { return A.super.hi() + "C"; } }
+System.out.println(new C().hi()); ## ## interface A { default String hi() { return "A"; } } class B implements A { public String hi() { return "B"; } } class C extends B implements A { public String hi() { return A.super.hi() + "C"; } }
+System.out.println(new C().hi()); ## ## interface A { default String hi() { return "A"; } } class C implements A { static String x() { return A.super.hi(); } }

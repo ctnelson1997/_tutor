@@ -59,6 +59,17 @@ describe('integerLiteralValue', () => {
 });
 
 describe('floatingLiteralValue', () => {
+  it('reads hexadecimal literals, rounding once (#118)', () => {
+    const table: [string, 'double' | 'float', number][] = [
+      ['0x1p3', 'double', 8], ['0X1.8P+1', 'double', 3], ['0xA.p-1', 'double', 5], ['0x.8p0d', 'double', 0.5], ['0x1p-1074', 'double', Number.MIN_VALUE],
+      ['0x1.fffffffffffffp1023', 'double', Number.MAX_VALUE], ['0x1.00000000000008p0', 'double', 1], ['0x1.00000000000018p0', 'double', 1 + 2 ** -51],
+      ['0x1.99999ap-4f', 'float', Math.fround(0.1)], ['0x1.000001p0f', 'float', 1], ['0x1.0000010000001p0f', 'float', 1 + 2 ** -23],
+    ];
+    for (const [text, type, value] of table) expect([text, floatingLiteralValue(text)]).toEqual([text, { type, value }]);
+    // Too large, and a nonzero literal that rounds to zero.
+    for (const text of ['0x1p1024', '0x1p128f', '0x1p-1076', '0x1p-151f']) expect([text, floatingLiteralValue(text)]).toEqual([text, undefined]);
+  });
+
   it('reads doubles and floats, with underscores and suffixes', () => {
     expect(floatingLiteralValue('1.5')).toEqual({ type: 'double', value: 1.5 });
     expect(floatingLiteralValue('1_000.25d')).toEqual({ type: 'double', value: 1000.25 });

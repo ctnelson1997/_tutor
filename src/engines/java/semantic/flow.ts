@@ -442,7 +442,7 @@ class Flow {
     }
     if (!sw.arrow) ends.push(fall);
     // Without a default (a statement over an enum or int, say), no case may run.
-    const exhaustive = hasDefault || isExpression;
+    const exhaustive = hasDefault || sw.exhaustive;
     return { state: join(...ends, ...jump.breaks, ...(exhaustive ? [] : [after])) };
   }
 

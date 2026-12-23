@@ -203,6 +203,8 @@ export class LocalSymbol {
   constant?: ConstValue;
   /** Declared with an initializer (or a parameter, catch or for-each variable, which always has a value). */
   hasInit = false;
+  /** A pattern's variable in scope after its statement (`if (!(o instanceof String s)) return;`), as a declared local is. */
+  introduced = false;
   /** Assignments to it after its declaration: a captured local must be effectively final (#16). */
   assignments = 0;
 

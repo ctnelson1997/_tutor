@@ -1,0 +1,8 @@
+{
+  "stdout": "-10.0 Bin[op=+, left=Num[value=2.0], right=Bin[op=*, left=Neg[inner=Num[value=3.0]], right=Neg[inner=Neg[inner=Num[value=4.0]]]]]\nNum[value=3.5] Num[value=7.0]\nop /\ncentered 3\ncircle at Point[x=1, y=0] 4\nrect 15\ncircles 2; circle, rect; rect, Circle\nnothing\nababab\nab/1\nk/null\n1,2,c\npair Pair[first=1, second=2]\nints 2\nbox of s\nbox of null\nother\n12 null\nPoint[x=3, y=4] null\nnull is no String\nn() is read\n40\njava.lang.IllegalStateException: no way | no way\nunmatched null\n",
+  "stderr": "",
+  "exitCode": 0,
+  "exception": null,
+  "compileError": null,
+  "sourceSha256": "022115e6c61dad4495397b5c406e237cad2f8d3dc76ab91f0c576e3396c8f0fe"
+}

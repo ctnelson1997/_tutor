@@ -2615,6 +2615,306 @@
   },
   "TreeMap<Integer, Integer> m = new TreeMap<>(); for (int i = 0; i < 10; i++) m.put(i, i * i); m.headMap(3).clear(); m.tailMap(7, false).clear(); System.out.println(m); int s = 0; for (int v : m.subMap(4, 7).values()) s += v; System.out.println(s + \" \" + m.subMap(4, 7).entrySet().iterator().next() + Collections.max(m.headMap(6).values()) + m.headMap(5).equals(Map.of(3, 9, 4, 16)) + m.tailMap(6).keySet().stream().map(k -> k + 1).toList()); NavigableSet<Integer> k = m.navigableKeySet(), hs = k.headSet(5); m.remove(3); System.out.println(k + \"\" + hs + hs.pollFirst() + m); try { hs.add(1); } catch (RuntimeException e) { System.out.println(e); } SortedSet<Integer> un = Collections.unmodifiableSortedSet(k); try { un.headSet(6).clear(); } catch (RuntimeException e) { System.out.println(e); } System.out.println(un.headSet(7));": {
    "javac": "Main.java:9: error: incompatible types: SortedSet<Integer> cannot be converted to NavigableSet<Integer>\n    TreeMap<Integer, Integer> m = new TreeMap<>(); for (int i = 0; i < 10; i++) m.put(i, i * i); m.headMap(3).clear(); m.tailMap(7, false).clear(); System.out.println(m); int s = 0; for (int v : m.subMap(4, 7).values()) s += v; System.out.println(s + \" \" + m.subMap(4, 7).entrySet().iterator().next() + Collections.max(m.headMap(6).values()) + m.headMap(5).equals(Map.of(3, 9, 4, 16)) + m.tailMap(6).keySet().stream().map(k -> k + 1).toList()); NavigableSet<Integer> k = m.navigableKeySet(), hs = k.headSet(5); m.remove(3); System.out.println(k + \"\" + hs + hs.pollFirst() + m); try { hs.add(1); } catch (RuntimeException e) { System.out.println(e); } SortedSet<Integer> un = Collections.unmodifiableSortedSet(k); try { un.headSet(6).clear(); } catch (RuntimeException e) { System.out.println(e); } System.out.println(un.headSet(7));\n                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          ^\n1 error"
+  },
+  "Pair<Shape> p = new Pair<>(new C(1), new S(2)); System.out.println(switch (p) { case Pair<Shape>(C a, C b) -> \"cc\"; case Pair<Shape>(C a, S b) -> \"cs\"; case Pair<Shape>(S a, C b) -> \"sc\"; }); ## sealed interface Shape permits C, S {} record C(int r) implements Shape {} record S(int w) implements Shape {} record Pair<T>(T a, T b) {}": {
+   "javac": "Main.java:9: error: the switch expression does not cover all possible input values\n    Pair<Shape> p = new Pair<>(new C(1), new S(2)); System.out.println(switch (p) { case Pair<Shape>(C a, C b) -> \"cc\"; case Pair<Shape>(C a, S b) -> \"cs\"; case Pair<Shape>(S a, C b) -> \"sc\"; });\n                                                                       ^\n1 error"
+  },
+  "Object o = new P(1, null); if (o instanceof P(int a)) System.out.println(a); ## record P(int x, P n) {}": {
+   "javac": "Main.java:9: error: incorrect number of nested patterns\n    Object o = new P(1, null); if (o instanceof P(int a)) System.out.println(a);\n                                                ^\n  required: int,P\n  found: int\n1 error"
+  },
+  "Object o = new P(1, null); if (o instanceof P(long a, var b)) System.out.println(a); ## record P(int x, P n) {}": {
+   "javac": "Main.java:9: error: incompatible types: pattern of type long is not applicable at int\n    Object o = new P(1, null); if (o instanceof P(long a, var b)) System.out.println(a);\n                                                  ^\n1 error"
+  },
+  "Object o = new P(1, null); if (o instanceof P(Integer a, var b)) System.out.println(a); ## record P(int x, P n) {}": {
+   "javac": "Main.java:9: error: incompatible types: pattern of type Integer is not applicable at int\n    Object o = new P(1, null); if (o instanceof P(Integer a, var b)) System.out.println(a);\n                                                  ^\n1 error"
+  },
+  "Object o = new P(1, null); if (o instanceof P(String a, var b)) System.out.println(a); ## record P(int x, P n) {}": {
+   "javac": "Main.java:9: error: incompatible types: int cannot be converted to String\n    Object o = new P(1, null); if (o instanceof P(String a, var b)) System.out.println(a);\n                                                  ^\n1 error"
+  },
+  "Object o = new Q(\"s\"); if (o instanceof Q(int a)) System.out.println(a); ## record Q(String s) {}": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to int\n    Object o = new Q(\"s\"); if (o instanceof Q(int a)) System.out.println(a);\n                                              ^\n1 error"
+  },
+  "Object o = \"x\"; if (o instanceof String(int a)) System.out.println(a);": {
+   "javac": "Main.java:9: error: deconstruction patterns can only be applied to records, String is not a record\n    Object o = \"x\"; if (o instanceof String(int a)) System.out.println(a);\n                                     ^\n1 error"
+  },
+  "String o = \"x\"; if (o instanceof P(int a, var b)) System.out.println(a); ## record P(int x, P n) {}": {
+   "javac": "Main.java:9: error: incompatible types: String cannot be converted to P\n    String o = \"x\"; if (o instanceof P(int a, var b)) System.out.println(a);\n                        ^\n1 error"
+  },
+  "Object o = new P(1, null); if (o instanceof P(int a, var a)) System.out.println(a); ## record P(int x, P n) {}": {
+   "javac": "Main.java:9: error: illegal attempt to redefine an existing match binding\n    Object o = new P(1, null); if (o instanceof P(int a, var a)) System.out.println(a);\n                                                             ^\n1 error"
+  },
+  "int a = 3; Object o = new P(1, null); if (o instanceof P(int a, var b)) System.out.println(a); ## record P(int x, P n) {}": {
+   "javac": "Main.java:9: error: variable a is already defined in method main(String[])\n    int a = 3; Object o = new P(1, null); if (o instanceof P(int a, var b)) System.out.println(a);\n                                                                 ^\n1 error"
+  },
+  "Object o = new P(1, null); if (o instanceof P(var a, _)) System.out.println(a); ## record P(int x, P n) {}": {
+   "javac": "Main.java:9: error: unnamed variables are a preview feature and are disabled by default.\n    Object o = new P(1, null); if (o instanceof P(var a, _)) System.out.println(a);\n                                                          ^\n  (use --enable-preview to enable unnamed variables)\n1 error"
+  },
+  "Object o = new P(1, null); System.out.println(switch (o) { case P(int a, var b) -> \"p\"; case P(int a, P(var c, var d)) -> \"pp\"; default -> \"d\"; }); ## record P(int x, P n) {}": {
+   "javac": "Main.java:9: error: this case label is dominated by a preceding case label\n    Object o = new P(1, null); System.out.println(switch (o) { case P(int a, var b) -> \"p\"; case P(int a, P(var c, var d)) -> \"pp\"; default -> \"d\"; });\n                                                                                                 ^\n1 error"
+  },
+  "Object o = new P(1, null); System.out.println(switch (o) { case P p -> \"p\"; case P(int a, var b) -> \"pp\"; default -> \"d\"; }); ## record P(int x, P n) {}": {
+   "javac": "Main.java:9: error: this case label is dominated by a preceding case label\n    Object o = new P(1, null); System.out.println(switch (o) { case P p -> \"p\"; case P(int a, var b) -> \"pp\"; default -> \"d\"; });\n                                                                                     ^\n1 error"
+  },
+  "Object o = new P(1, null); boolean r = o instanceof P(int a, var b) || a > 0; ## record P(int x, P n) {}": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Object o = new P(1, null); boolean r = o instanceof P(int a, var b) || a > 0;\n                                                                           ^\n  symbol:   variable a\n  location: class Main\n1 error"
+  },
+  "Object o = new P(1, null); if (o instanceof P(int a, var b) p) System.out.println(a); ## record P(int x, P n) {}": {
+   "javac": "Main.java:9: error: ')' expected\n    Object o = new P(1, null); if (o instanceof P(int a, var b) p) System.out.println(a);\n                                                               ^\nMain.java:9: error: not a statement\n    Object o = new P(1, null); if (o instanceof P(int a, var b) p) System.out.println(a);\n                                                                ^\nMain.java:9: error: ';' expected\n    Object o = new P(1, null); if (o instanceof P(int a, var b) p) System.out.println(a);\n                                                                 ^\n3 errors"
+  },
+  "for (P(int a, var b) : List.of(new P(1, null))) System.out.println(a); ## record P(int x, P n) {}": {
+   "javac": "Main.java:9: error: '.class' expected\n    for (P(int a, var b) : List.of(new P(1, null))) System.out.println(a);\n               ^\nMain.java:9: error: ';' expected\n    for (P(int a, var b) : List.of(new P(1, null))) System.out.println(a);\n                ^\nMain.java:9: error: not a statement\n    for (P(int a, var b) : List.of(new P(1, null))) System.out.println(a);\n                  ^\nMain.java:9: error: ')' expected\n    for (P(int a, var b) : List.of(new P(1, null))) System.out.println(a);\n                     ^\nMain.java:9: error: not a statement\n    for (P(int a, var b) : List.of(new P(1, null))) System.out.println(a);\n                      ^\nMain.java:9: error: ';' expected\n    for (P(int a, var b) : List.of(new P(1, null))) System.out.println(a);\n                       ^\nMain.java:9: error: ';' expected\n    for (P(int a, var b) : List.of(new P(1, null))) System.out.println(a);\n                                                  ^\n7 errors"
+  },
+  "Object o = 3; switch (o) { case Number n -> System.out.println(\"n\"); case Integer i -> System.out.println(\"i\"); default -> {} }": {
+   "javac": "Main.java:9: error: this case label is dominated by a preceding case label\n    Object o = 3; switch (o) { case Number n -> System.out.println(\"n\"); case Integer i -> System.out.println(\"i\"); default -> {} }\n                                                                              ^\n1 error"
+  },
+  "Object o = 3; switch (o) { case Object x -> System.out.println(\"x\"); default -> System.out.println(\"d\"); }": {
+   "javac": "Main.java:9: error: switch has both an unconditional pattern and a default label\n    Object o = 3; switch (o) { case Object x -> System.out.println(\"x\"); default -> System.out.println(\"d\"); }\n                                                                         ^\n1 error"
+  },
+  "Object o = 3; switch (o) { default -> System.out.println(\"d\"); case Object x -> System.out.println(\"x\"); }": {
+   "javac": "Main.java:9: error: switch has both an unconditional pattern and a default label\n    Object o = 3; switch (o) { default -> System.out.println(\"d\"); case Object x -> System.out.println(\"x\"); }\n                                                                        ^\n1 error"
+  },
+  "Object o = 3; switch (o) { case Object x -> System.out.println(\"x\"); case Object y -> System.out.println(\"y\"); }": {
+   "javac": "Main.java:9: error: duplicate unconditional pattern\n    Object o = 3; switch (o) { case Object x -> System.out.println(\"x\"); case Object y -> System.out.println(\"y\"); }\n                                                                              ^\n1 error"
+  },
+  "Object o = 3; switch (o) { case Integer x -> System.out.println(\"x\"); case Integer y -> System.out.println(\"y\"); default -> {} }": {
+   "javac": "Main.java:9: error: this case label is dominated by a preceding case label\n    Object o = 3; switch (o) { case Integer x -> System.out.println(\"x\"); case Integer y -> System.out.println(\"y\"); default -> {} }\n                                                                               ^\n1 error"
+  },
+  "Integer o = 3; switch (o) { case Integer x -> System.out.println(\"x\"); case 3 -> System.out.println(\"three\"); }": {
+   "javac": "Main.java:9: error: this case label is dominated by a preceding case label\n    Integer o = 3; switch (o) { case Integer x -> System.out.println(\"x\"); case 3 -> System.out.println(\"three\"); }\n                                                                                ^\n1 error"
+  },
+  "String o = \"a\"; switch (o) { case String x -> System.out.println(\"x\"); case \"a\" -> System.out.println(\"three\"); }": {
+   "javac": "Main.java:9: error: this case label is dominated by a preceding case label\n    String o = \"a\"; switch (o) { case String x -> System.out.println(\"x\"); case \"a\" -> System.out.println(\"three\"); }\n                                                                                ^\n1 error"
+  },
+  "Object o = \"a\"; switch (o) { default -> System.out.println(\"d\"); case String x -> System.out.println(\"x\"); }": {
+   "javac": "Main.java:9: error: this case label is dominated by a preceding case label\n    Object o = \"a\"; switch (o) { default -> System.out.println(\"d\"); case String x -> System.out.println(\"x\"); }\n                                                                          ^\n1 error"
+  },
+  "Object o = \"a\"; switch (o) { case String x: System.out.println(\"x\"); case Integer y: System.out.println(\"y\"); default: System.out.println(\"d\"); }": {
+   "javac": "Main.java:9: error: illegal fall-through to a pattern\n    Object o = \"a\"; switch (o) { case String x: System.out.println(\"x\"); case Integer y: System.out.println(\"y\"); default: System.out.println(\"d\"); }\n                                                                              ^\n1 error"
+  },
+  "Object o = \"a\"; switch (o) { case Integer y: System.out.println(\"y\"); break; default: System.out.println(\"d\"); case String x: System.out.println(\"x\"); }": {
+   "javac": "Main.java:9: error: illegal fall-through to a pattern\n    Object o = \"a\"; switch (o) { case Integer y: System.out.println(\"y\"); break; default: System.out.println(\"d\"); case String x: System.out.println(\"x\"); }\n                                                                                                                        ^\n1 error"
+  },
+  "Object o = \"a\"; switch (o) { case String x when true -> System.out.println(\"x\"); case String y -> System.out.println(\"y\"); default -> {} }": {
+   "javac": "Main.java:9: error: this case label is dominated by a preceding case label\n    Object o = \"a\"; switch (o) { case String x when true -> System.out.println(\"x\"); case String y -> System.out.println(\"y\"); default -> {} }\n                                                                                          ^\n1 error"
+  },
+  "Object o = \"a\"; switch (o) { case String x when false -> System.out.println(\"x\"); default -> {} }": {
+   "javac": "Main.java:9: error: this case label has a guard that is a constant expression with value 'false'\n    Object o = \"a\"; switch (o) { case String x when false -> System.out.println(\"x\"); default -> {} }\n                                                    ^\n1 error"
+  },
+  "Object o = \"a\"; switch (o) { case \"a\" -> System.out.println(\"x\"); default -> {} }": {
+   "javac": "Main.java:9: error: constant label of type String is not compatible with switch selector type Object\n    Object o = \"a\"; switch (o) { case \"a\" -> System.out.println(\"x\"); default -> {} }\n                                      ^\n1 error"
+  },
+  "Object o = 1; switch (o) { case 1 -> System.out.println(\"x\"); default -> {} }": {
+   "javac": "Main.java:9: error: constant label of type int is not compatible with switch selector type Object\n    Object o = 1; switch (o) { case 1 -> System.out.println(\"x\"); default -> {} }\n                                    ^\n1 error"
+  },
+  "Number o = 1; switch (o) { case String s -> System.out.println(\"x\"); default -> {} }": {
+   "javac": "Main.java:9: error: incompatible types: Number cannot be converted to String\n    Number o = 1; switch (o) { case String s -> System.out.println(\"x\"); default -> {} }\n                                    ^\n1 error"
+  },
+  "int o = 1; switch (o) { case Integer s -> System.out.println(\"x\"); }": {
+   "javac": "Main.java:9: error: incompatible types: pattern of type Integer is not applicable at int\n    int o = 1; switch (o) { case Integer s -> System.out.println(\"x\"); }\n                                 ^\n1 error"
+  },
+  "int o = 1; switch (o) { case int s -> System.out.println(\"x\"); }": {
+   "javac": "Main.java:9: error: unexpected type\n    int o = 1; switch (o) { case int s -> System.out.println(\"x\"); }\n                                 ^\n  required: class or array\n  found:    int\n1 error"
+  },
+  "Object o = 1; switch (o) { case int s -> System.out.println(\"x\"); default -> {} }": {
+   "javac": "Main.java:9: error: unexpected type\n    Object o = 1; switch (o) { case int s -> System.out.println(\"x\"); default -> {} }\n                                    ^\n  required: class or array\n  found:    int\n1 error"
+  },
+  "Object o = List.of(\"a\"); switch (o) { case List<String> s -> System.out.println(\"x\"); default -> System.out.println(\"d\"); }": {
+   "javac": "Main.java:9: error: Object cannot be safely cast to List<String>\n    Object o = List.of(\"a\"); switch (o) { case List<String> s -> System.out.println(\"x\"); default -> System.out.println(\"d\"); }\n                                               ^\n1 error"
+  },
+  "Object o = \"a\"; switch (o) { case var s -> System.out.println(\"x\"); }": {
+   "javac": "Main.java:9: error: 'var' is not allowed here\n    Object o = \"a\"; switch (o) { case var s -> System.out.println(\"x\"); }\n                                      ^\n1 error"
+  },
+  "C o = C.G; switch (o) { case C c -> System.out.println(c); case R -> System.out.println(\"r\"); } ## enum C { R, G }": {
+   "javac": "Main.java:9: error: this case label is dominated by a preceding case label\n    C o = C.G; switch (o) { case C c -> System.out.println(c); case R -> System.out.println(\"r\"); }\n                                                                    ^\n1 error"
+  },
+  "C o = null; switch (o) { case null, default -> System.out.println(\"n\"); case R -> System.out.println(\"r\"); } ## enum C { R, G }": {
+   "javac": "Main.java:9: error: this case label is dominated by a preceding case label\n    C o = null; switch (o) { case null, default -> System.out.println(\"n\"); case R -> System.out.println(\"r\"); }\n                                                                                 ^\n1 error"
+  },
+  "C o = null; switch (o) { case null -> System.out.println(\"n\"); case R -> System.out.println(\"r\"); } ## enum C { R, G }": {
+   "javac": "Main.java:9: error: the switch statement does not cover all possible input values\n    C o = null; switch (o) { case null -> System.out.println(\"n\"); case R -> System.out.println(\"r\"); }\n                ^\n1 error"
+  },
+  "Object o = null; switch (o) { case null, String s -> System.out.println(\"n\"); case Object x -> System.out.println(\"r\"); }": {
+   "javac": "Main.java:9: error: invalid case label combination\n    Object o = null; switch (o) { case null, String s -> System.out.println(\"n\"); case Object x -> System.out.println(\"r\"); }\n                                             ^\n1 error"
+  },
+  "Object o = \"a\"; switch (o) { case String s, Integer i -> System.out.println(\"n\"); case Object x -> System.out.println(\"r\"); }": {
+   "javac": "Main.java:9: error: illegal fall-through from a pattern\n    Object o = \"a\"; switch (o) { case String s, Integer i -> System.out.println(\"n\"); case Object x -> System.out.println(\"r\"); }\n                                                ^\n1 error"
+  },
+  "int o = 7; switch (o) { case 1 -> System.out.println(\"a\"); case null -> System.out.println(\"b\"); default -> {} }": {
+   "javac": "Main.java:9: error: incompatible types: <null> cannot be converted to int\n    int o = 7; switch (o) { case 1 -> System.out.println(\"a\"); case null -> System.out.println(\"b\"); default -> {} }\n                                                                    ^\n1 error"
+  },
+  "Object o = 7; int k = 2; String r = switch (o) { case Integer i when i > k -> \"big\"; default -> \"?\"; }; k++; System.out.println(r);": {
+   "javac": "Main.java:9: error: local variables referenced from a guard must be final or effectively final\n    Object o = 7; int k = 2; String r = switch (o) { case Integer i when i > k -> \"big\"; default -> \"?\"; }; k++; System.out.println(r);\n                                                                             ^\n1 error"
+  },
+  "Object o = 7; String r = switch (o) { case Integer i when (i = 3) > 1 -> \"big\"; default -> \"?\"; }; System.out.println(r);": {
+   "javac": "Main.java:9: error: cannot assign to i, as it was not declared inside the guard\n    Object o = 7; String r = switch (o) { case Integer i when (i = 3) > 1 -> \"big\"; default -> \"?\"; }; System.out.println(r);\n                                                               ^\n1 error"
+  },
+  "int o = 7; String r = switch (o) { case 7 when o > 2 -> \"big\"; default -> \"?\"; }; System.out.println(r);": {
+   "javac": "Main.java:9: error: guards are only allowed for case with a pattern\n    int o = 7; String r = switch (o) { case 7 when o > 2 -> \"big\"; default -> \"?\"; }; System.out.println(r);\n                                              ^\n1 error"
+  },
+  "S s = new A(); System.out.println(switch (s) { case A a -> 1; }); ## sealed interface S permits A, B {} record A() implements S {} record B() implements S {}": {
+   "javac": "Main.java:9: error: the switch expression does not cover all possible input values\n    S s = new A(); System.out.println(switch (s) { case A a -> 1; });\n                                      ^\n1 error"
+  },
+  "S s = new A(); switch (s) { case A a -> System.out.println(1); } ## sealed interface S permits A, B {} record A() implements S {} record B() implements S {}": {
+   "javac": "Main.java:9: error: the switch statement does not cover all possible input values\n    S s = new A(); switch (s) { case A a -> System.out.println(1); }\n                   ^\n1 error"
+  },
+  "N w = new N(4); if (w instanceof N(Integer q)) System.out.println(q); if (w instanceof N(Number q)) System.out.println(q); if (w instanceof N(int q)) System.out.println(q); ## record N(Integer o) {}": {
+   "javac": "Main.java:9: error: incompatible types: pattern of type int is not applicable at Integer\n    N w = new N(4); if (w instanceof N(Integer q)) System.out.println(q); if (w instanceof N(Number q)) System.out.println(q); if (w instanceof N(int q)) System.out.println(q);\n                                                                                                                                                  ^\n1 error"
+  },
+  "Object o = \"abc\"; if (o instanceof String s || s.isEmpty()) System.out.println(\"x\");": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Object o = \"abc\"; if (o instanceof String s || s.isEmpty()) System.out.println(\"x\");\n                                                   ^\n  symbol:   variable s\n  location: class Main\n1 error"
+  },
+  "Object o = \"abc\"; if (!(o instanceof String s) && s.isEmpty()) System.out.println(\"x\");": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Object o = \"abc\"; if (!(o instanceof String s) && s.isEmpty()) System.out.println(\"x\");\n                                                      ^\n  symbol:   variable s\n  location: class Main\n1 error"
+  },
+  "Object o = \"abc\"; if (o instanceof String s) System.out.println(s); else System.out.println(s);": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Object o = \"abc\"; if (o instanceof String s) System.out.println(s); else System.out.println(s);\n                                                                                                ^\n  symbol:   variable s\n  location: class Main\n1 error"
+  },
+  "Object o = \"abc\"; if (!(o instanceof String s)) System.out.println(s);": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Object o = \"abc\"; if (!(o instanceof String s)) System.out.println(s);\n                                                                       ^\n  symbol:   variable s\n  location: class Main\n1 error"
+  },
+  "Object o = \"abc\"; if (o instanceof String s) { } System.out.println(s);": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Object o = \"abc\"; if (o instanceof String s) { } System.out.println(s);\n                                                                        ^\n  symbol:   variable s\n  location: class Main\n1 error"
+  },
+  "Object o = \"abc\"; System.out.println(o instanceof String s ? 0 : s.length());": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Object o = \"abc\"; System.out.println(o instanceof String s ? 0 : s.length());\n                                                                     ^\n  symbol:   variable s\n  location: class Main\n1 error"
+  },
+  "Object o = \"abc\"; boolean b = o instanceof String s && s.length() == 3; System.out.println(b + s);": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Object o = \"abc\"; boolean b = o instanceof String s && s.length() == 3; System.out.println(b + s);\n                                                                                                   ^\n  symbol:   variable s\n  location: class Main\n1 error"
+  },
+  "Object o = \"abc\", p = \"d\"; if (o instanceof String s && p instanceof String s) System.out.println(s);": {
+   "javac": "Main.java:9: error: illegal attempt to redefine an existing match binding\n    Object o = \"abc\", p = \"d\"; if (o instanceof String s && p instanceof String s) System.out.println(s);\n                                                                                ^\n1 error"
+  },
+  "Object o = \"abc\", p = \"d\"; if (o instanceof String s || p instanceof String s) System.out.println(\"either\");": {
+   "javac": "Main.java:9: error: illegal attempt to redefine an existing match binding\n    Object o = \"abc\", p = \"d\"; if (o instanceof String s || p instanceof String s) System.out.println(\"either\");\n                                                         ^\n1 error"
+  },
+  "Object o = \"abc\"; if (o instanceof String s) return; else System.out.println(\"n\"); System.out.println(s);": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Object o = \"abc\"; if (o instanceof String s) return; else System.out.println(\"n\"); System.out.println(s);\n                                                                                                          ^\n  symbol:   variable s\n  location: class Main\n1 error"
+  },
+  "Object o = 5; while (!(o instanceof String s)) { if (o.equals(6)) break; o = \"now\"; } System.out.println(s);": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Object o = 5; while (!(o instanceof String s)) { if (o.equals(6)) break; o = \"now\"; } System.out.println(s);\n                                                                                                             ^\n  symbol:   variable s\n  location: class Main\n1 error"
+  },
+  "String s = \"k\"; Object o = \"abc\"; if (o instanceof String s) System.out.println(s);": {
+   "javac": "Main.java:9: error: variable s is already defined in method main(String[])\n    String s = \"k\"; Object o = \"abc\"; if (o instanceof String s) System.out.println(s);\n                                                              ^\n1 error"
+  },
+  "Object o = \"abc\"; if (!(o instanceof String s)) return; String s = \"d\";": {
+   "javac": "Main.java:9: error: variable s is already defined in method main(String[])\n    Object o = \"abc\"; if (!(o instanceof String s)) return; String s = \"d\";\n                                                                   ^\n1 error"
+  },
+  "Object o = \"abc\"; if (!(o instanceof String s)) return; if (o instanceof String s) System.out.println(s);": {
+   "javac": "Main.java:9: error: variable s is already defined in method main(String[])\n    Object o = \"abc\"; if (!(o instanceof String s)) return; if (o instanceof String s) System.out.println(s);\n                                                                                    ^\n1 error"
+  },
+  "Object o = \"abc\"; if ((o instanceof String s) == true) System.out.println(s);": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Object o = \"abc\"; if ((o instanceof String s) == true) System.out.println(s);\n                                                                              ^\n  symbol:   variable s\n  location: class Main\n1 error"
+  },
+  "Object o = \"abc\"; boolean b; if (b = o instanceof String s) System.out.println(s);": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Object o = \"abc\"; boolean b; if (b = o instanceof String s) System.out.println(s);\n                                                                                   ^\n  symbol:   variable s\n  location: class Main\n1 error"
+  },
+  "Object o = \"abc\"; if (o instanceof final String s) { s = \"d\"; System.out.println(s); }": {
+   "javac": "Main.java:9: error: cannot assign a value to final variable s\n    Object o = \"abc\"; if (o instanceof final String s) { s = \"d\"; System.out.println(s); }\n                                                         ^\n1 error"
+  },
+  "Object o = \"s\"; { if (!(o instanceof String t)) return; } System.out.println(t);": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Object o = \"s\"; { if (!(o instanceof String t)) return; } System.out.println(t);\n                                                                                 ^\n  symbol:   variable t\n  location: class Main\n1 error"
+  },
+  "Object o = \"s\"; assert o instanceof String t; System.out.println(t);": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Object o = \"s\"; assert o instanceof String t; System.out.println(t);\n                                                                     ^\n  symbol:   variable t\n  location: class Main\n1 error"
+  },
+  "C c = new C(); System.out.println(c.hi()); ## ## interface A { static String hi() { return \"A\"; } } class C implements A {}": {
+   "javac": "Main.java:9: error: cannot find symbol\n    C c = new C(); System.out.println(c.hi());\n                                       ^\n  symbol:   method hi()\n  location: variable c of type C\n1 error"
+  },
+  "A c = new C(); System.out.println(c.hi()); ## ## interface A { static String hi() { return \"A\"; } } class C implements A {}": {
+   "javac": "Main.java:9: error: illegal static interface method call\n    A c = new C(); System.out.println(c.hi());\n                                          ^\n  the receiver expression should be replaced with the type qualifier 'A'\n1 error"
+  },
+  "System.out.println(C.hi()); ## ## interface A { static String hi() { return \"A\"; } } class C implements A {}": {
+   "javac": "Main.java:9: error: cannot find symbol\n    System.out.println(C.hi());\n                        ^\n  symbol:   method hi()\n  location: class C\n1 error"
+  },
+  "System.out.println(new C().go()); ## ## interface A { static String hi() { return \"A\"; } } class C implements A { String go() { return hi(); } }": {
+   "javac": "Main.java:5: error: cannot find symbol\ninterface A { static String hi() { return \"A\"; } } class C implements A { String go() { return hi(); } }\n                                                                                               ^\n  symbol:   method hi()\n  location: class C\n1 error"
+  },
+  "Comparator<String> c = Comparator.naturalOrder(); System.out.println(c.reverseOrder());": {
+   "javac": "Main.java:9: error: illegal static interface method call\n    Comparator<String> c = Comparator.naturalOrder(); System.out.println(c.reverseOrder());\n                                                                                       ^\n  the receiver expression should be replaced with the type qualifier 'Comparator<String>'\n1 error"
+  },
+  "List<Integer> l = new ArrayList<>(); System.out.println(l.of(1));": {
+   "javac": "Main.java:9: error: illegal static interface method call\n    List<Integer> l = new ArrayList<>(); System.out.println(l.of(1));\n                                                                ^\n  the receiver expression should be replaced with the type qualifier 'List<Integer>'\n1 error"
+  },
+  "new C().new D().go(); ## class C { class D { void go() {} } }": {
+   "javac": "Main.java:9: error: non-static variable this cannot be referenced from a static context\n    new C().new D().go();\n    ^\n1 error"
+  },
+  "Object q = nope.new D(); ## class C { class D { void go() {} } }": {
+   "javac": "Main.java:9: error: cannot find symbol\n    Object q = nope.new D();\n               ^\n  symbol:   variable nope\n  location: class Main\n1 error"
+  },
+  "System.out.println(new C().hi()); ## ## interface A { default String hi() { return \"A\"; } } static class C implements A { public String hi() { return A.super.hi() + \"C\"; } }": {
+   "javac": "Main.java:5: error: modifier static not allowed here\ninterface A { default String hi() { return \"A\"; } } static class C implements A { public String hi() { return A.super.hi() + \"C\"; } }\n                                                           ^\n1 error"
+  },
+  "System.out.println(new C().hi()); ## ## interface A { default String hi() { return \"A\" + n(); } int n(); } interface B { default String hi() { return \"B\"; } } static class C implements A, B { public int n() { return 7; } public String hi() { return A.super.hi() + B.super.hi(); } }": {
+   "javac": "Main.java:5: error: modifier static not allowed here\ninterface A { default String hi() { return \"A\" + n(); } int n(); } interface B { default String hi() { return \"B\"; } } static class C implements A, B { public int n() { return 7; } public String hi() { return A.super.hi() + B.super.hi(); } }\n                                                                                                                              ^\n1 error"
+  },
+  "System.out.println(new C().hi()); ## ## interface A { default String hi() { return \"A\"; } } interface B extends A { default String hi() { return A.super.hi() + \"B\"; } } static class C implements B { public String hi() { return B.super.hi() + \"C\"; } }": {
+   "javac": "Main.java:5: error: modifier static not allowed here\ninterface A { default String hi() { return \"A\"; } } interface B extends A { default String hi() { return A.super.hi() + \"B\"; } } static class C implements B { public String hi() { return B.super.hi() + \"C\"; } }\n                                                                                                                                        ^\n1 error"
+  },
+  "System.out.println(new C().hi()); ## ## interface A { default String hi() { return \"A\"; } } interface B extends A { } static class C implements B { public String hi() { return B.super.hi() + \"C\"; } }": {
+   "javac": "Main.java:5: error: modifier static not allowed here\ninterface A { default String hi() { return \"A\"; } } interface B extends A { } static class C implements B { public String hi() { return B.super.hi() + \"C\"; } }\n                                                                                     ^\n1 error"
+  },
+  "System.out.println(new C().hi()); ## ## interface A { default String hi() { return \"A\"; } } interface B extends A { default String hi() { return \"B\"; } } static class C implements B { public String hi() { return A.super.hi() + \"C\"; } }": {
+   "javac": "Main.java:5: error: modifier static not allowed here\ninterface A { default String hi() { return \"A\"; } } interface B extends A { default String hi() { return \"B\"; } } static class C implements B { public String hi() { return A.super.hi() + \"C\"; } }\n                                                                                                                         ^\nMain.java:5: error: not an enclosing class: A\ninterface A { default String hi() { return \"A\"; } } interface B extends A { default String hi() { return \"B\"; } } static class C implements B { public String hi() { return A.super.hi() + \"C\"; } }\n                                                                                                                                                                             ^\n2 errors"
+  },
+  "System.out.println(new C().hi()); ## ## interface A { default String hi() { return \"A\"; } } interface B extends A { default String hi() { return \"B\"; } } static class C implements A, B { public String hi() { return A.super.hi() + \"C\"; } }": {
+   "javac": "Main.java:5: error: modifier static not allowed here\ninterface A { default String hi() { return \"A\"; } } interface B extends A { default String hi() { return \"B\"; } } static class C implements A, B { public String hi() { return A.super.hi() + \"C\"; } }\n                                                                                                                         ^\nMain.java:5: error: bad type qualifier A in default super call\ninterface A { default String hi() { return \"A\"; } } interface B extends A { default String hi() { return \"B\"; } } static class C implements A, B { public String hi() { return A.super.hi() + \"C\"; } }\n                                                                                                                                                                                ^\n  redundant interface A is extended by B\n2 errors"
+  },
+  "System.out.println(new C().hi()); ## ## interface A { String hi(); } static class C implements A { public String hi() { return A.super.hi() + \"C\"; } }": {
+   "javac": "Main.java:5: error: modifier static not allowed here\ninterface A { String hi(); } static class C implements A { public String hi() { return A.super.hi() + \"C\"; } }\n                                    ^\nMain.java:5: error: abstract method hi() in A cannot be accessed directly\ninterface A { String hi(); } static class C implements A { public String hi() { return A.super.hi() + \"C\"; } }\n                                                                                              ^\n2 errors"
+  },
+  "System.out.println(new C().hi()); ## ## interface A { default String hi() { return \"A\"; } } static class C { public String hi() { return A.super.hi() + \"C\"; } }": {
+   "javac": "Main.java:5: error: modifier static not allowed here\ninterface A { default String hi() { return \"A\"; } } static class C { public String hi() { return A.super.hi() + \"C\"; } }\n                                                           ^\nMain.java:5: error: not an enclosing class: A\ninterface A { default String hi() { return \"A\"; } } static class C { public String hi() { return A.super.hi() + \"C\"; } }\n                                                                                                  ^\n2 errors"
+  },
+  "System.out.println(new C().hi()); ## ## interface A { default String hi() { return \"A\"; } } static class C implements A { public String hi() { return A.super.ho() + \"C\"; } }": {
+   "javac": "Main.java:5: error: modifier static not allowed here\ninterface A { default String hi() { return \"A\"; } } static class C implements A { public String hi() { return A.super.ho() + \"C\"; } }\n                                                           ^\nMain.java:5: error: cannot find symbol\ninterface A { default String hi() { return \"A\"; } } static class C implements A { public String hi() { return A.super.ho() + \"C\"; } }\n                                                                                                                     ^\n  symbol: method ho()\n2 errors"
+  },
+  "System.out.println(new C().hi()); ## ## interface A { static String hi() { return \"A\"; } } static class C implements A { public String hi() { return A.super.hi() + \"C\"; } }": {
+   "javac": "Main.java:5: error: modifier static not allowed here\ninterface A { static String hi() { return \"A\"; } } static class C implements A { public String hi() { return A.super.hi() + \"C\"; } }\n                                                          ^\nMain.java:5: error: illegal static interface method call\ninterface A { static String hi() { return \"A\"; } } static class C implements A { public String hi() { return A.super.hi() + \"C\"; } }\n                                                                                                                       ^\n  the receiver expression should be replaced with the type qualifier 'A'\n2 errors"
+  },
+  "new C().go(); ## ## interface A<T> { default T id(T t) { return t; } } static class C implements A<String> { void go() { String s = A.super.id(\"x\"); System.out.println(s.length()); } }": {
+   "javac": "Main.java:5: error: modifier static not allowed here\ninterface A<T> { default T id(T t) { return t; } } static class C implements A<String> { void go() { String s = A.super.id(\"x\"); System.out.println(s.length()); } }\n                                                          ^\n1 error"
+  },
+  "new C().go(); ## ## interface A { default void f() { System.out.println(\"f\"); } } static class C implements A { void go() { Runnable r = A.super::f; r.run(); } public void f() { System.out.println(\"C.f\"); } }": {
+   "javac": "Main.java:5: error: modifier static not allowed here\ninterface A { default void f() { System.out.println(\"f\"); } } static class C implements A { void go() { Runnable r = A.super::f; r.run(); } public void f() { System.out.println(\"C.f\"); } }\n                                                                     ^\n1 error"
+  },
+  "new C().new D().go(); ## class C extends B { String hi() { return \"C\"; } class D { void go() { System.out.println(C.super.hi() + C.this.hi() + C.super.toString().startsWith(\"Main$C\")); } } } static class B { String hi() { return \"B\"; } } ##": {
+   "javac": "Main.java:9: error: non-static variable this cannot be referenced from a static context\n    new C().new D().go();\n    ^\n1 error"
+  },
+  "A a = new C(); a.f(1); ## ## interface A { default void f(int x) { System.out.println(\"int \" + x); } default void f(Object x) { System.out.println(\"obj \" + x); } } static class C implements A { public void f(int x) { A.super.f(\"s\"); A.super.f(x + 1); } }": {
+   "javac": "Main.java:5: error: modifier static not allowed here\ninterface A { default void f(int x) { System.out.println(\"int \" + x); } default void f(Object x) { System.out.println(\"obj \" + x); } } static class C implements A { public void f(int x) { A.super.f(\"s\"); A.super.f(x + 1); } }\n                                                                                                                                              ^\n1 error"
+  },
+  "new C().go(); ## ## class B { int x = 3; } static class C extends B { int x = 4; class D { int g() { return C.super.x; } } void go() { System.out.println(new D().g()); } }": {
+   "javac": "Main.java:5: error: modifier static not allowed here\nclass B { int x = 3; } static class C extends B { int x = 4; class D { int g() { return C.super.x; } } void go() { System.out.println(new D().g()); } }\n                              ^\n1 error"
+  },
+  "static void f() { A.super.g(); } ## ## interface A { default void g() {} }": {
+   "javac": "Main.java:9: error: illegal start of expression\n    static void f() { A.super.g(); }\n    ^\nMain.java:11: error: class, interface, enum, or record expected\n}\n^\n2 errors"
+  },
+  "float f = 0x1p3; System.out.println(f);": {
+   "javac": "Main.java:9: error: incompatible types: possible lossy conversion from double to float\n    float f = 0x1p3; System.out.println(f);\n              ^\n1 error"
+  },
+  "double d = 0x1p2000; System.out.println(d);": {
+   "javac": "Main.java:9: error: floating-point number too large\n    double d = 0x1p2000; System.out.println(d);\n               ^\n1 error"
+  },
+  "double d = 0x1p-2000; System.out.println(d);": {
+   "javac": "Main.java:9: error: floating-point number too small\n    double d = 0x1p-2000; System.out.println(d);\n               ^\n1 error"
+  },
+  "float f = 0x1p200f; System.out.println(f);": {
+   "javac": "Main.java:9: error: floating-point number too large\n    float f = 0x1p200f; System.out.println(f);\n              ^\n1 error"
+  },
+  "double d = 0x1.8; System.out.println(d);": {
+   "javac": "Main.java:9: error: malformed floating-point literal\n    double d = 0x1.8; System.out.println(d);\n               ^\n1 error"
+  },
+  "double d = 0x1p; System.out.println(d);": {
+   "javac": "Main.java:9: error: malformed floating-point literal\n    double d = 0x1p; System.out.println(d);\n               ^\n1 error"
+  },
+  "System.out.println(new C().hi()); ## ## interface A { default String hi() { return \"A\"; } } class B implements A {} class C extends B implements A { public String hi() { return A.super.hi() + \"C\"; } }": {
+   "javac": "Main.java:5: error: bad type qualifier A in default super call\ninterface A { default String hi() { return \"A\"; } } class B implements A {} class C extends B implements A { public String hi() { return A.super.hi() + \"C\"; } }\n                                                                                                                                          ^\n  redundant interface A is extended by B\n1 error"
+  },
+  "System.out.println(new C().hi()); ## ## interface A { default String hi() { return \"A\"; } } class B implements A { public String hi() { return \"B\"; } } class C extends B implements A { public String hi() { return A.super.hi() + \"C\"; } }": {
+   "javac": "Main.java:5: error: bad type qualifier A in default super call\ninterface A { default String hi() { return \"A\"; } } class B implements A { public String hi() { return \"B\"; } } class C extends B implements A { public String hi() { return A.super.hi() + \"C\"; } }\n                                                                                                                                                                              ^\n  redundant interface A is extended by B\n1 error"
+  },
+  "System.out.println(new C().hi()); ## ## interface A { default String hi() { return \"A\"; } } class C implements A { static String x() { return A.super.hi(); } }": {
+   "javac": "Main.java:5: error: not an enclosing class: A\ninterface A { default String hi() { return \"A\"; } } class C implements A { static String x() { return A.super.hi(); } }\n                                                                                                       ^\n1 error"
   }
  },
  "programs": {
@@ -4079,6 +4379,266 @@
   },
   "Scanner in = new Scanner(\"a, b;c 😀,d\"); in.useDelimiter(\"[,;]\\\\s*\"); while (in.hasNext()) System.out.print(\"[\" + in.next() + \"]\"); System.out.println(new Scanner(\"ab12\").hasNext(\"[a-z]+\\\\d+\") + \" \" + new Scanner(\"x\").hasNext(\"(?i)X\"));": {
    "stdout": "[a][b][c 😀][d]true true"
+  },
+  "Object o = new P(1, new P(2, null)); if (o instanceof P(int a, P(int b, var c))) System.out.println(a + b + \" \" + c); ## record P(int x, P n) {}": {
+   "stdout": "3 null"
+  },
+  "Object o = new P(1, null); if (o instanceof P(int a, P(int b, var c))) System.out.println(a + b); else System.out.println(\"no\"); ## record P(int x, P n) {}": {
+   "stdout": "no"
+  },
+  "Object o = new P(1, null); if (o instanceof P(int a, P b)) System.out.println(a + \" \" + b); ## record P(int x, P n) {}": {
+   "stdout": "1 null"
+  },
+  "Object o = new P(1, null); if (o instanceof P(int a, var b)) System.out.println(a + \" \" + b); ## record P(int x, P n) {}": {
+   "stdout": "1 null"
+  },
+  "Object o = null; System.out.println(o instanceof P(int a, var b)); ## record P(int x, P n) {}": {
+   "stdout": "false"
+  },
+  "Object o = \"s\"; if (!(o instanceof P(int a, var b))) { System.out.println(\"not\"); return; } System.out.println(a); ## record P(int x, P n) {}": {
+   "stdout": "not"
+  },
+  "Object o = new P(5, null); if (!(o instanceof P(int a, var b))) { System.out.println(\"not\"); return; } System.out.println(a + 1); ## record P(int x, P n) {}": {
+   "stdout": "6"
+  },
+  "Shape s = new Circle(2); System.out.println(switch (s) { case Circle(double r) -> \"c\" + r; case Rect(int w, int h) -> \"r\" + w * h; }); ## sealed interface Shape permits Circle, Rect {} record Circle(double r) implements Shape {} record Rect(int w, int h) implements Shape {}": {
+   "stdout": "c2.0"
+  },
+  "Shape s = new Rect(2, 3); switch (s) { case Circle(double r): System.out.println(r); break; case Rect(int w, int h) when w > h: System.out.println(\"wide\"); break; case Rect(int w, int h): System.out.println(w + h); } ## sealed interface Shape permits Circle, Rect {} record Circle(double r) implements Shape {} record Rect(int w, int h) implements Shape {}": {
+   "stdout": "5"
+  },
+  "Pair<Shape> p = new Pair<>(new C(1), new S(2)); System.out.println(switch (p) { case Pair<Shape>(C a, C b) -> \"cc\"; case Pair<Shape>(C a, S b) -> \"cs\"; case Pair<Shape>(S a, C b) -> \"sc\"; case Pair<Shape>(S a, S b) -> \"ss\"; }); ## sealed interface Shape permits C, S {} record C(int r) implements Shape {} record S(int w) implements Shape {} record Pair<T>(T a, T b) {}": {
+   "stdout": "cs"
+  },
+  "Pair<Shape> p = new Pair<>(new C(1), new S(2)); System.out.println(switch (p) { case Pair(C a, var b) -> \"c\" + b; case Pair(S(int w), var b) -> \"s\" + w; }); ## sealed interface Shape permits C, S {} record C(int r) implements Shape {} record S(int w) implements Shape {} record Pair<T>(T a, T b) {}": {
+   "stdout": "cS[w=2]"
+  },
+  "Object o = new Box<>(\"hi\"); if (o instanceof Box<?>(var t)) System.out.println(t); if (o instanceof Box(String t)) System.out.println(t.length()); if (o instanceof Box<?>(Integer t)) System.out.println(\"int\"); else System.out.println(\"no\"); ## record Box<T>(T t) {}": {
+   "stdout": "hi\n2\nno"
+  },
+  "Box<String> o = new Box<>(\"hi\"); if (o instanceof Box<String>(var t)) System.out.println(t.length()); if (o instanceof Box(var t)) System.out.println(t.length()); ## record Box<T>(T t) {}": {
+   "stdout": "2\n2"
+  },
+  "Object o = new P(1, null); if (o instanceof P(int a, var b) && a > 0) System.out.println(a); while (!(o instanceof P(int z, var y))) { o = null; } System.out.println(z); ## record P(int x, P n) {}": {
+   "stdout": "1\n1"
+  },
+  "Object o = new A(new B(3), \"k\"); System.out.println(switch (o) { case A(B(int n), String k) when n > 5 -> \"big\"; case A(B(var n), var k) -> k + n; default -> \"other\"; }); ## record B(int n) {} record A(B b, String k) {}": {
+   "stdout": "k3"
+  },
+  "Object o = new P(1, null); System.out.println(switch (o) { case P(int a, var b) -> \"pp\"; case P p -> \"p\"; default -> \"d\"; }); ## record P(int x, P n) {}": {
+   "stdout": "pp"
+  },
+  "P o = new P(1, null); System.out.println(switch (o) { case P(int a, P b) -> \"pp\" + b; }); ## record P(int x, P n) {}": {
+   "stdout": "ppnull"
+  },
+  "P o = null; System.out.println(switch (o) { case P(int a, P b) -> \"pp\" + b; }); ## record P(int x, P n) {}": {
+   "stdout": "",
+   "exception": "java.lang.NullPointerException"
+  },
+  "P o = null; System.out.println(switch (o) { case null -> \"null\"; case P(int a, P b) -> \"pp\" + b; }); ## record P(int x, P n) {}": {
+   "stdout": "null"
+  },
+  "P o = new P(1, null); System.out.println(switch (o) { case P(int a, P(int c, var d)) -> \"pp\"; }); ## record P(int x, P n) {}": {
+   "stdout": "",
+   "exception": "java.lang.MatchException"
+  },
+  "Object o = new P(4); if (o instanceof P(var x)) System.out.println(x); ## record P(int x) { public int x() { System.out.println(\"read\"); return x * 10; } }": {
+   "stdout": "read\n40"
+  },
+  "Object o = new P(4); try { if (o instanceof P(var x)) System.out.println(x); } catch (Exception e) { System.out.println(e); } ## record P(int x) { public int x() { throw new IllegalStateException(\"bad\"); } }": {
+   "stdout": "java.lang.MatchException: java.lang.IllegalStateException: bad"
+  },
+  "Object o = new P(4); try { if (o instanceof P(var x)) System.out.println(x); } catch (MatchException e) { System.out.println(e.getMessage() + \" \" + e.getCause()); } ## record P(int x) { public int x() { throw new IllegalStateException(\"bad\"); } }": {
+   "stdout": "java.lang.IllegalStateException: bad java.lang.IllegalStateException: bad"
+  },
+  "Object o = new P(new int[]{1, 2}, 'c'); if (o instanceof P(int[] a, char c)) System.out.println(a[1] + c); ## record P(int[] a, char c) {}": {
+   "stdout": "101"
+  },
+  "Object o = new P(1, null); if (o instanceof P(final int a, var b)) System.out.println(a); ## record P(int x, P n) {}": {
+   "stdout": "1"
+  },
+  "Expr e = new Add(new Num(2), new Mul(new Num(3), new Num(4))); System.out.println(eval(e)); ## sealed interface Expr permits Num, Add, Mul {} record Num(int v) implements Expr {} record Add(Expr l, Expr r) implements Expr {} record Mul(Expr l, Expr r) implements Expr {} static int eval(Expr e) { return switch (e) { case Num(int v) -> v; case Add(Expr l, Expr r) -> eval(l) + eval(r); case Mul(var l, var r) -> eval(l) * eval(r); }; }": {
+   "stdout": "14"
+  },
+  "Object o = new Outer.In(3); if (o instanceof Outer.In(int k)) System.out.println(k); ## ## class Outer { record In(int k) {} }": {
+   "stdout": "3"
+  },
+  "Object o = 3; switch (o) { case Number n when n.intValue() > 5 -> System.out.println(\"n\"); case Integer i -> System.out.println(\"i\"); default -> {} }": {
+   "stdout": "i"
+  },
+  "Object o = 3; switch (o) { case Integer i -> System.out.println(\"i\"); case Number n -> System.out.println(\"n\"); default -> {} }": {
+   "stdout": "i"
+  },
+  "Integer o = 3; switch (o) { case Integer x when x > 5 -> System.out.println(\"x\"); case 3 -> System.out.println(\"three\"); case Integer y -> System.out.println(\"y\"); }": {
+   "stdout": "three"
+  },
+  "String o = \"a\"; switch (o) { case \"a\" -> System.out.println(\"three\"); case String x -> System.out.println(\"x\"); }": {
+   "stdout": "three"
+  },
+  "String o = \"a\"; switch (o) { case \"b\" -> System.out.println(\"b\"); case String x when x.length() == 1 -> System.out.println(\"one\"); case String x -> System.out.println(\"x\"); }": {
+   "stdout": "one"
+  },
+  "Object o = \"a\"; switch (o) { case String x: System.out.println(\"x\"); break; case Integer y: System.out.println(\"y\"); default: System.out.println(\"d\"); }": {
+   "stdout": "x"
+  },
+  "Object o = List.of(\"a\"); switch (o) { case List<?> s -> System.out.println(\"x\" + s); default -> System.out.println(\"d\"); }": {
+   "stdout": "x[a]"
+  },
+  "C o = C.R; switch (o) { case R -> System.out.println(\"r\"); case C c -> System.out.println(c); } ## enum C { R, G }": {
+   "stdout": "r"
+  },
+  "Object o = null; switch (o) { case null -> System.out.println(\"n\"); case Object x -> System.out.println(\"r\"); }": {
+   "stdout": "n"
+  },
+  "Object o = null; switch (o) { case String s -> System.out.println(\"n\"); case Object x -> System.out.println(\"r\"); }": {
+   "stdout": "",
+   "exception": "java.lang.NullPointerException"
+  },
+  "Object o = 7; String r = switch (o) { case Integer i when i > 10 -> \"big\"; case Integer i when i > 5 -> \"mid \" + i; case Integer i -> \"small\"; default -> \"?\"; }; System.out.println(r);": {
+   "stdout": "mid 7"
+  },
+  "Object o = 7; String r = switch (o) { case Integer i when i / 0 > 1 -> \"big\"; default -> \"?\"; }; System.out.println(r);": {
+   "stdout": "",
+   "exception": "java.lang.ArithmeticException"
+  },
+  "S<String> s = new A<>(\"x\"); System.out.println(switch (s) { case A<String>(var x) -> x.length(); case B<String> b -> 2; }); ## sealed interface S<T> permits A, B {} record A<T>(T t) implements S<T> {} record B<T>() implements S<T> {}": {
+   "stdout": "1"
+  },
+  "S<String> s = new A<>(\"x\"); System.out.println(switch (s) { case A(var x) -> x.length(); case B() -> 2; }); ## sealed interface S<T> permits A, B {} record A<T>(T t) implements S<T> {} record B<T>() implements S<T> {}": {
+   "stdout": "1"
+  },
+  "S<String> s = new A<>(\"x\"); System.out.println(switch (s) { case A(String x) -> x.length(); case B() -> 2; }); ## sealed interface S<T> permits A, B {} record A<T>(T t) implements S<T> {} record B<T>() implements S<T> {}": {
+   "stdout": "1"
+  },
+  "Object o = new P(1, \"a\"); System.out.println(switch (o) { case P(int a, String b) when a > 3 -> \"x\"; case P(int c, String d) -> \"y\" + c + d; default -> \"z\"; }); ## record P(int x, String n) {}": {
+   "stdout": "y1a"
+  },
+  "Object o = new P(1, \"a\"); if (o instanceof P p && p instanceof P(int a, String b)) System.out.println(a + b); ## record P(int x, String n) {}": {
+   "stdout": "1a"
+  },
+  "Object[] os = {new P(1, \"a\"), \"s\", new P(2, null)}; for (Object o : os) { if (o instanceof P(int a, String b)) System.out.println(a + b); else System.out.println(\"-\"); } ## record P(int x, String n) {}": {
+   "stdout": "1a\n-\n2null"
+  },
+  "P p = null; if (p instanceof P(int a, String b)) System.out.println(a + b); else System.out.println(\"null\"); ## record P(int x, String n) {}": {
+   "stdout": "null"
+  },
+  "W w = new W(new P(1, \"a\")); if (w instanceof W(P(int a, String b))) System.out.println(a + b); if (w instanceof W(Object q)) System.out.println(q); if (w instanceof W(String q)) System.out.println(q); else System.out.println(\"no\"); ## record P(int x, String n) {} record W(Object o) {}": {
+   "stdout": "1a\nP[x=1, n=a]\nno"
+  },
+  "Object o = \"abc\"; if (!(o instanceof String s) || s.isEmpty()) System.out.println(\"x\"); else System.out.println(s);": {
+   "stdout": "abc"
+  },
+  "Object o = \"abc\"; System.out.println(o instanceof String s ? s.length() : 0);": {
+   "stdout": "3"
+  },
+  "Object o = \"abc\"; System.out.println(!(o instanceof String s) ? 0 : s.length());": {
+   "stdout": "3"
+  },
+  "Object o = \"abc\"; boolean b = o instanceof String s && s.length() == 3; String s = \"k\"; System.out.println(b + s);": {
+   "stdout": "truek"
+  },
+  "Object o = \"abc\", p = \"d\"; if (o instanceof String s && p instanceof String t) System.out.println(s + t);": {
+   "stdout": "abcd"
+  },
+  "Object o = \"abc\", p = \"d\"; if (!(o instanceof String s && p instanceof String t)) return; System.out.println(s + t);": {
+   "stdout": "abcd"
+  },
+  "Object o = \"abc\", p = \"d\"; if (!(o instanceof String s) || !(p instanceof String t)) return; System.out.println(s + t);": {
+   "stdout": "abcd"
+  },
+  "Object o = 5; if (!(o instanceof String s)) throw new RuntimeException(\"no\"); System.out.println(s);": {
+   "stdout": "",
+   "exception": "java.lang.RuntimeException"
+  },
+  "Object o = \"abc\"; while (o instanceof String s && s.length() > 1) { o = s.substring(1); System.out.println(s); }": {
+   "stdout": "abc\nbc"
+  },
+  "Object o = 5; while (!(o instanceof String s)) { o = \"now\"; } System.out.println(s);": {
+   "stdout": "now"
+  },
+  "Object o = \"abcd\"; for (int i = 0; o instanceof String s && i < s.length(); i += s.length() / 2) System.out.println(s.charAt(i));": {
+   "stdout": "a\nc"
+  },
+  "Object o = 5; for (; !(o instanceof String s); ) o = \"k\"; System.out.println(s);": {
+   "stdout": "k"
+  },
+  "Object o = \"abc\"; if (o instanceof String s) System.out.println(s); if (o instanceof String s) System.out.println(s + s);": {
+   "stdout": "abc\nabcabc"
+  },
+  "Object o = \"abc\"; if (o instanceof String s) System.out.println(s); String s = \"z\"; System.out.println(s);": {
+   "stdout": "abc\nz"
+  },
+  "Object o = \"abc\"; if (o instanceof String length) System.out.println(length + size); ## static int size = 2;": {
+   "stdout": "abc2"
+  },
+  "Object o = \"abc\"; System.out.println(o instanceof String size || size > 1); ## static int size = 2;": {
+   "stdout": "true"
+  },
+  "Object o = \"abc\"; if (!(o instanceof String size)) return; System.out.println(size); ## static int size = 2;": {
+   "stdout": "abc"
+  },
+  "Object o = \"abc\"; if (!!(o instanceof String s)) System.out.println(s);": {
+   "stdout": "abc"
+  },
+  "Object o = \"abc\"; do { o = 1; } while (o instanceof String s); System.out.println(o);": {
+   "stdout": "1"
+  },
+  "Object o = 3; do { o = \"x\"; } while (!(o instanceof String s)); System.out.println(s);": {
+   "stdout": "x"
+  },
+  "Object o = \"abc\"; Runnable r = () -> { if (o instanceof String s) System.out.println(s); }; r.run();": {
+   "stdout": "abc"
+  },
+  "Object o = \"abc\"; if (o instanceof String s && s.length() > 2 && s.charAt(0) == 'a') { s = s.toUpperCase(); System.out.println(s); }": {
+   "stdout": "ABC"
+  },
+  "Object o = \"abc\"; Predicate<Object> p = q -> q instanceof String s && s.length() > 2; System.out.println(p.test(o));": {
+   "stdout": "true"
+  },
+  "System.out.println(f(\"ab\") + \" \" + f(3)); ## static boolean f(Object o) { return o instanceof String s && s.length() == 2; }": {
+   "stdout": "true false"
+  },
+  "System.out.println(f(\"ab\") + \" \" + f(3)); ## static int f(Object o) { if (!(o instanceof String s)) { return -1; } return s.length(); }": {
+   "stdout": "2 -1"
+  },
+  "P a = new P(1), b = new P(1); System.out.println(a.equals(b) + \" \" + a.equals(\"x\")); ## static class P { int x; P(int x) { this.x = x; } public boolean equals(Object o) { return o instanceof P p && p.x == x; } }": {
+   "stdout": "true false"
+  },
+  "P a = new P(1), b = new P(1); System.out.println(a.equals(b) + \" \" + a.equals(\"x\")); ## static class P { int x; P(int x) { this.x = x; } public boolean equals(Object o) { if (!(o instanceof P other)) return false; return x == other.x; } }": {
+   "stdout": "true false"
+  },
+  "Object o = \"s\"; for (int i = 0; i < 2; i++) { if (!(o instanceof String t)) continue; System.out.println(t); }": {
+   "stdout": "s\ns"
+  },
+  "Object o = \"s\"; switch (1) { case 1: if (!(o instanceof String t)) break; System.out.println(t); }": {
+   "stdout": "s"
+  },
+  "System.out.println(A.hi()); ## ## interface A { static String hi() { return \"A\"; } } class C implements A {}": {
+   "stdout": "A"
+  },
+  "System.out.println(new C().go()); ## ## interface A { static String hi() { return \"A\"; } default String go() { return hi() + \"!\"; } } class C implements A { }": {
+   "stdout": "A!"
+  },
+  "new Main().new C().new D().go(); ## class C { class D { void go() { System.out.println(\"went\"); } } }": {
+   "stdout": "went"
+  },
+  "new C().go(); ## ## class C implements Comparator<String> { public int compare(String a, String b) { return a.compareTo(b); } public Comparator<String> reversed() { System.out.println(\"rev\"); return Comparator.super.reversed(); } void go() { System.out.println(reversed().compare(\"a\", \"b\")); } }": {
+   "stdout": "rev\n1"
+  },
+  "System.out.println(0x1p3 + \" \" + 0x1.8p1 + \" \" + 0x.8p0 + \" \" + 0x1P-2f + \" \" + 0xA.Bp0d + \" \" + 0x1.fffffffffffffp1023 + \" \" + 0x1p-1074);": {
+   "stdout": "8.0 3.0 0.5 0.25 10.6875 1.7976931348623157E308 4.9E-324"
+  },
+  "final float F = 0x1.0p1f; int i = (int) F; System.out.println(i + 0x1p3f);": {
+   "stdout": "10.0"
+  },
+  "double d = Double.parseDouble(\"0x1.921fb54442d18p1\"); System.out.println(d); System.out.println(0x1.921fb54442d18p1 == Math.PI); System.out.println(0x0.000002p-126f + \" \" + 0x1.0000010000000000001p0f + \" \" + 0x1.00000100000000000p0f + \" \" + 0x1.000001p0f);": {
+   "stdout": "3.141592653589793\ntrue\n1.4E-45 1.0000001 1.0 1.0"
+  },
+  "System.out.println(new C().f().hi()); ## ## interface A { default String hi() { return \"A\"; } } class C { A f() { return new A() { public String hi() { return A.super.hi() + \"anon\"; } }; } }": {
+   "stdout": "Aanon"
+  },
+  "enum E implements A { X, Y { public String hi() { return \"Y\" + super.hi(); } }; public String hi() { return A.super.hi() + name(); } } System.out.println(E.X.hi() + E.Y.hi()); ## ## interface A { default String hi() { return \"A\"; } }": {
+   "stdout": "AXYAY"
   }
  }
 }

@@ -1,0 +1,8 @@
+{
+  "stdout": "How do you do? I am Ada.\nHOW DO YOU DO? I AM BO.!\nBaseOuterbase1\nBasebase2\n8.0 3.0 5.0 0.5 1.7976931348623157E308 4.9E-324 4.9E-324 \n0.1 3.4028235E38 true\n",
+  "stderr": "",
+  "exitCode": 0,
+  "exception": null,
+  "compileError": null,
+  "sourceSha256": "0b5cd0bfcdfc1f023aeeb8c181c2417a2bb425131ec3c89016028a455cf18b5f"
+}

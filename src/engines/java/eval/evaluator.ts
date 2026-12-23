@@ -1166,11 +1166,13 @@ export class Evaluator {
       case 'LocalDecl':
         this.stepAt(line);
         yield* this.localDecl(s);
+        if (s.patterns) this.dropPatterns(frame, s.patterns);
         return;
       case 'ExprStmt':
         this.stepAt(line);
         if (this.isPure(s.expr)) this.pv(s.expr);
         else yield* this.gv(s.expr);
+        if (s.patterns) this.dropPatterns(frame, s.patterns);
         return;
       case 'If': return yield* this.ifStmt(s);
       case 'While': {
@@ -1178,9 +1180,10 @@ export class Evaluator {
         for (let first = true; ; first = false) {
           frame.current = outer;
           this.stepAt(line, !first);
+          const condScope = s.patterns ? this.pushScope('while') : outer;
           if (!javaValueToBoolean(this.isPure(s.cond) ? this.pv(s.cond) : yield* this.gv(s.cond))) break;
           try {
-            yield* this.blockScoped(s.body, outer, 'while');
+            yield* this.blockScoped(s.body, condScope, 'while');
           } catch (e) {
             if (e instanceof BreakSignal && targets(e, labels)) break;
             if (e instanceof ContinueSignal && targets(e, labels)) continue;
@@ -1188,6 +1191,7 @@ export class Evaluator {
           }
         }
         frame.current = outer;
+        this.keepPatterns(frame, s.kept);
         return;
       }
       case 'DoWhile': {
@@ -1203,9 +1207,11 @@ export class Evaluator {
           }
           frame.current = outer;
           this.stepAt(s.cond.range.line);
+          if (s.patterns) this.pushScope('do-while');
           if (!javaValueToBoolean(this.isPure(s.cond) ? this.pv(s.cond) : yield* this.gv(s.cond))) break;
         }
         frame.current = outer;
+        this.keepPatterns(frame, s.kept);
         return;
       }
       case 'For': {
@@ -1235,6 +1241,7 @@ export class Evaluator {
         } finally {
           frame.current = outer;
         }
+        this.keepPatterns(frame, s.kept);
         return;
       }
       case 'ForEach': return yield* this.forEach(s, labels);
@@ -1322,19 +1329,31 @@ export class Evaluator {
     const outer = frame.current;
     this.stepAt(s.range.line);
     // A condition with a pattern (o instanceof String s) binds in a scope of its own, which the branches nest in.
-    const condScope = hasBinding(s.cond) ? this.pushScope('if') : outer;
+    const condScope = s.patterns ? this.pushScope('if') : outer;
     try {
       const cond = javaValueToBoolean(this.isPure(s.cond) ? this.pv(s.cond) : yield* this.gv(s.cond));
       const branch = cond ? s.then : s.else;
       if (branch) yield* this.blockScoped(branch, condScope, cond ? 'if' : 'else');
       frame.current = outer;
       // `if (!(o instanceof String s)) return;` leaves s in scope after the if.
-      if (condScope !== outer && !cond && !s.else && !canCompleteNormally(s.then)) {
-        for (const [name, slot] of condScope.vars) outer.vars.set(name, slot);
-      }
+      this.keepPatterns(frame, s.kept);
     } finally {
       frame.current = outer;
     }
+  }
+
+  /** The patterns' variables a statement leaves in scope after it. */
+  private keepPatterns(frame: Frame, kept: LocalSymbol[] | undefined): void {
+    for (const local of kept ?? []) {
+      const slot = frame.slots.get(local);
+      if (slot) frame.current.vars.set(local.name, slot);
+    }
+  }
+
+  /** The variables of the patterns in a statement's expression, gone after it. */
+  private dropPatterns(frame: Frame, patterns: LocalSymbol[]): void {
+    const { vars } = frame.current;
+    for (const { slot, name } of patterns.map(l => ({ slot: frame.slots.get(l), name: l.name }))) if (slot && vars.get(name) === slot) vars.delete(name);
   }
 
   private *forEach(s: B.BForEach, labels: readonly string[]): Gen<void> {
@@ -1518,16 +1537,26 @@ export class Evaluator {
         const c = sw.cases[i];
         for (const label of c.labels) {
           if (label.kind === 'default') { defaultIndex = i; continue; }
-          if (this.labelMatches(label, selector, scope, line)) {
-            if (c.guard && !javaValueToBoolean(this.isPure(c.guard) ? this.pv(c.guard) : yield* this.gv(c.guard))) continue;
-            match = i;
-            break search;
+          let matched: boolean;
+          const bindings: [LocalSymbol, JavaValue][] = [];
+          if (label.kind === 'pattern') {
+            matched = (selector.kind !== 'null') && (yield* this.matches(label.pattern, selector, bindings, line));
+            if (matched) for (const [local, v] of bindings) this.declare(frame, scope, local, v);
+          } else matched = this.labelMatches(label, selector, line);
+          if (!matched) continue;
+          if (c.guard && !javaValueToBoolean(this.isPure(c.guard) ? this.pv(c.guard) : yield* this.gv(c.guard))) {
+            // The next label's variables are others.
+            for (const [local] of bindings) scope.vars.delete(local.name);
+            continue;
           }
+          match = i;
+          break search;
         }
       }
       if (match < 0) match = defaultIndex;
       if (match < 0) {
-        if (asExpression) throw new InterpreterError('No case of the switch expression matched', line);
+        // Only a record with a null component can get past cases that cover every value.
+        if (sw.exhaustive) throw new JavaThrow(this.newThrowable('MatchException', null));
         return javaNull();
       }
       if (sw.arrow) {
@@ -1549,7 +1578,37 @@ export class Evaluator {
     }
   }
 
-  private labelMatches(label: B.BCaseLabel, selector: JavaValue, scope: Scope, line: number): boolean {
+  /**
+   * Does a value match a pattern (JLS §14.30.2)? What its variables get goes
+   * into `bindings`. A record's components are read by their accessors, in
+   * order as far as they match; an exception from one is a MatchException.
+   */
+  private *matches(p: B.BPattern, v: JavaValue, bindings: [LocalSymbol, JavaValue][], line: number): Gen<boolean> {
+    if (p.kind === 'any') return true;
+    if (p.kind === 'record') {
+      if (!this.instanceOf(v, p.type)) return false;
+      for (const { method, pattern } of p.parts) {
+        let part: JavaValue;
+        if (method.synthetic) part = this.synthetic(method, v, [], line);
+        else {
+          try {
+            part = (yield this.methodFrame(method, v, [], line)) ?? javaNull();
+          } catch (e) {
+            const cause = this.toExceptionValue(e);
+            if (!cause) throw e;
+            throw new JavaThrow(this.newThrowable('MatchException', this.stringify(cause), cause));
+          }
+        }
+        if (!(yield* this.matches(pattern, part, bindings, line))) return false;
+      }
+      return true;
+    }
+    if (!p.total && !this.instanceOf(v, p.type)) return false;
+    if (p.binding) bindings.push([p.binding, v]);
+    return true;
+  }
+
+  private labelMatches(label: B.BCaseLabel, selector: JavaValue, line: number): boolean {
     switch (label.kind) {
       case 'null': return selector.kind === 'null';
       case 'constant':
@@ -1558,12 +1617,7 @@ export class Evaluator {
         return false;
       case 'enum': {
         const obj = selector.kind === 'objectRef' ? (this.heap.get(selector.heapId) as JavaObject | undefined) : undefined;
-        return obj?.enumConstant?.name === label.name;
-      }
-      case 'pattern': {
-        if (!this.instanceOf(selector, label.type)) return false;
-        if (label.binding) this.declare(this.top(), scope, label.binding, selector);
-        return true;
+        return obj?.enumConstant?.name === label.name && (!label.owner || this.instanceOf(selector, classType(label.owner)));
       }
       case 'unsupported': throw new UnsupportedFeatureError(label.construct, line);
       default: return false;
@@ -1610,7 +1664,7 @@ export class Evaluator {
       case 'CompoundAssign': return this.isPure(e.target) && p(e.value) && !(e.concat && (this.mayPrintByProgram(e.target.type) || this.mayPrintByProgram(e.value.type)));
       case 'Conditional': return p(e.cond) && p(e.then) && p(e.else);
       case 'Convert': return p(e.expr);
-      case 'InstanceOf': return p(e.expr);
+      case 'InstanceOf': return !e.pattern && p(e.expr);
       case 'SwitchExpr': return false;
     }
   }
@@ -1859,7 +1913,15 @@ export class Evaluator {
         return this.isPure(branch) ? this.pv(branch) : yield* this.gv(branch);
       }
       case 'Convert': return this.convert(e, this.isPure(e.expr) ? this.pv(e.expr) : yield* this.gv(e.expr));
-      case 'InstanceOf': return this.instanceOfExpr(e, this.isPure(e.expr) ? this.pv(e.expr) : yield* this.gv(e.expr));
+      case 'InstanceOf': {
+        const value = this.isPure(e.expr) ? this.pv(e.expr) : yield* this.gv(e.expr);
+        if (!e.pattern) return this.instanceOfExpr(e, value);
+        const bindings: [LocalSymbol, JavaValue][] = [];
+        const ok = yield* this.matches(e.pattern, value, bindings, this.line(e));
+        const frame = this.top();
+        if (ok) for (const [local, v] of bindings) this.declare(frame, frame.current, local, v);
+        return javaBool(ok);
+      }
       case 'SwitchExpr': return yield* this.switch_(e.switch, true);
       case 'Lambda': return this.makeLambda(e, e.receiver ? yield* this.gv(e.receiver.value) : undefined);
       default: return this.pv(e);
@@ -3279,23 +3341,3 @@ function mentionsLocal(node: unknown, local: LocalSymbol): boolean {
   return visit(node);
 }
 
-/** Does an expression bind a pattern variable (o instanceof String s)? */
-function hasBinding(e: B.BExpr): boolean {
-  switch (e.kind) {
-    case 'InstanceOf': return e.binding !== undefined || hasBinding(e.expr);
-    case 'Logical': case 'Binary': return hasBinding(e.left) || hasBinding(e.right);
-    case 'Unary': return hasBinding(e.operand);
-    case 'Conditional': return hasBinding(e.cond) || hasBinding(e.then) || hasBinding(e.else);
-    default: return false;
-  }
-}
-
-/** Whether a statement can finish normally (JLS §14.22, roughly). */
-function canCompleteNormally(s: B.BStmt): boolean {
-  switch (s.kind) {
-    case 'Return': case 'Throw': case 'Break': case 'Continue': case 'Yield': return false;
-    case 'Block': return s.statements.length === 0 || canCompleteNormally(s.statements[s.statements.length - 1]);
-    case 'If': return !s.else || canCompleteNormally(s.then) || canCompleteNormally(s.else);
-    default: return true;
-  }
-}

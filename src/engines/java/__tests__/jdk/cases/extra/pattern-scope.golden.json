@@ -1,0 +1,8 @@
+{
+  "stdout": "true false true false\nab not both 7\nstarts with h, first 3, empty0, ?\ntrue another s\nABC\n3\ntrue\nabc bc c\nthree\ndone\ndn\nstring done\n",
+  "stderr": "",
+  "exitCode": 0,
+  "exception": null,
+  "compileError": null,
+  "sourceSha256": "9f99d9e7aed024fb5a863302e60dfe0427f96f7cfec61e8047143b58117ce357"
+}

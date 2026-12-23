@@ -45,13 +45,10 @@ describe('unsupported constructs stop the program with a clear message', () => {
     ['a lambda passed to a library method JavaTutor lacks', program('java.util.List<String> l = new java.util.ArrayList<>();\n    l.stream().mapMulti((s, sink) -> {});'), "Line 4: Stream.mapMulti() isn't supported in JavaTutor yet"],
     ['a lambda for a class JavaTutor lacks', program('java.util.concurrent.Callable<Integer> c = () -> 5;'), "Line 3: Lambda expressions for a class JavaTutor lacks aren't supported in JavaTutor yet"],
     ['an anonymous subclass of a collection class', program('Object o = new java.util.ArrayList<String>() { };'), "Line 3: Anonymous subclasses of library classes (ArrayList) aren't supported in JavaTutor yet"],
-    ['a record pattern', program('Object o = new P(1);\n    if (o instanceof P(int x)) System.out.println(x);', '  record P(int x) {}'), "Line 4: Record patterns aren't supported in JavaTutor yet"],
     ['extending a collection class', program('', '  static class Names extends java.util.ArrayList<String> {}'), "Line 5: Inheritance (class Names extends ArrayList) isn't supported in JavaTutor yet"],
-    ['a qualified super call', program('System.out.println(new C().hi());', '  interface G { default String hi() { return "hi"; } }\n  static class C implements G { public String hi() { return G.super.hi(); } }'), "Line 6: Qualified super (X.super.name) isn't supported in JavaTutor yet"],
     ['extending a library class', program('', '  static class Worker extends Thread {}'), "Line 5: Inheritance (class Worker extends Thread) isn't supported in JavaTutor yet"],
     ['an annotation type', program('') + '\n@interface Tag {}', "Line 7: Annotation types (@interface) aren't supported in JavaTutor yet"],
     ['a library class JavaTutor lacks', program('Thread t = new Thread();'), "Line 3: The Thread class isn't supported in JavaTutor yet"],
-    ['a hexadecimal floating-point literal', program('double d = 0x1.8p1;'), "Line 3: Hexadecimal floating-point literals aren't supported in JavaTutor yet"],
     ['two nested classes with one name', 'public class Main {\n  static class A { static class Node {} }\n  static class B { static class Node {} }\n  public static void main(String[] args) {}\n}', "Line 3: Two classes named Node aren't supported in JavaTutor yet"],
   ])('rejects %s', (_name, source, message) => {
     expect(execute(source).error).toBe(message);
@@ -64,14 +61,14 @@ describe('unsupported constructs stop the program with a clear message', () => {
   it('rejects a declaration before running anything, and an expression only when it is reached', () => {
     const declaration = execute(program('System.out.println("before");', '  @interface Tag {}'));
     expect(declaration.snapshots).toHaveLength(0);
-    const expression = execute(program('System.out.println("before");\n    double d = 0x1.8p1;'));
+    const expression = execute(program('System.out.println("before");\n    double d = Math.fma(1, 2, 3);'));
     expect(expression.stdout).toBe('before');
-    expect(expression.error).toContain('Line 4: Hexadecimal floating-point literals');
+    expect(expression.error).toContain("Line 4: Math.fma() isn't supported");
   });
 
   it("doesn't run finally blocks when the program stops on an unsupported construct", () => {
-    const result = execute(program('try {\n      double d = 0x1.8p1;\n    } finally {\n      System.out.println("finally");\n    }'));
-    expect(result.error).toContain('Hexadecimal floating-point literals');
+    const result = execute(program('try {\n      double d = Math.fma(1, 2, 3);\n    } finally {\n      System.out.println("finally");\n    }'));
+    expect(result.error).toContain('Math.fma()');
     expect(result.stdout).toBe('');
   });
 
@@ -91,6 +88,60 @@ describe('what the steps show', () => {
     System.out.println("after");`));
     expect(frames(stepsAt(result, 5)[0])).toBe('main(o) if(s)');
     expect(frames(stepsAt(result, 7)[0])).toBe('main(o)');
+  });
+
+  it("shows a record pattern's variables once the whole pattern matches (#118)", () => {
+    const result = execute(program(`Object o = new Line(new Point(1, 2), null);
+    if (o instanceof Line(Point(int x, int y), Point(int u, int v))) {
+      System.out.println("both");
+    } else if (o instanceof Line(Point(var x, var y), Point end)) {
+      System.out.println(x + y);
+    }
+    String s = switch (o) {
+      case Line(Point p, var q) when q != null -> "to " + q;
+      case Line(Point(int x, int y), var z) -> {
+        String t = "from " + x;
+        yield t;
+      }
+      default -> "?";
+    };
+    System.out.println(s);`, '  record Point(int x, int y) {}\n  record Line(Point a, Point b) {}'));
+    expect(result.error).toBeUndefined();
+    expect(result.stdout).toBe('3\nfrom 1');
+    // A record pattern that fails leaves nothing behind, whatever part of it matched.
+    expect(frames(stepsAt(result, 7)[0])).toBe('main(o) if(x,y,end)');
+    // Nor does a label whose guard is false.
+    expect(frames(stepsAt(result, 12)[0])).toBe('main(o) switch(x,y,z)');
+    expect(frames(stepsAt(result, 17)[0])).toBe('main(o,s)');
+  });
+
+  it('keeps a pattern variable where it has matched, and only there (JLS §6.3)', () => {
+    const result = execute(program(`Object a = "x", b = "y";
+    boolean both = a instanceof String s && b instanceof String t && s.equals(t);
+    System.out.println(both);
+    if (!(a instanceof String s) || !(b instanceof String t)) {
+      return;
+    }
+    System.out.println(s + t);
+    while (a instanceof String u && u.length() < 3) {
+      a = u + "x";
+    }
+    while (!(b instanceof Integer n)) {
+      b = 5;
+    }
+    System.out.println(a + " " + n);`));
+    expect(result.stdout).toBe('false\nxy\nxxx 5');
+    expect(frames(stepsAt(result, 5)[0])).toBe('main(a,b,both)');
+    expect(frames(stepsAt(result, 9)[0])).toBe('main(a,b,both,s,t)');
+    expect(frames(stepsAt(result, 11)[0])).toBe('main(a,b,both,s,t) while(u)');
+    expect(frames(stepsAt(result, 13)[0])).toBe('main(a,b,both,s,t)');
+    expect(frames(stepsAt(result, 16)[0])).toBe('main(a,b,both,s,t,n)');
+  });
+
+  it("runs an interface's default method through X.super in a frame named after it (#118)", () => {
+    const result = execute(program('System.out.println(new C().hi());', '  interface G { default String hi() {\n    return "hi"; } }\n  static class C implements G { public String hi() {\n    return G.super.hi() + "!"; } }'));
+    expect(result.stdout).toBe('hi!');
+    expect(frames(stepsAt(result, 6)[0])).toBe('main() hi(this) G.hi(this)');
   });
 
   it('keeps a negated pattern variable after an if whose branch returns', () => {

@@ -61,6 +61,7 @@ export const EXCEPTION_SUPER: Record<string, string> = {
   AssertionError: 'Error',
   LinkageError: 'Error',
   ExceptionInInitializerError: 'LinkageError',
+  MatchException: 'RuntimeException',
   NoClassDefFoundError: 'LinkageError',
   IOException: 'Exception',
   FileNotFoundException: 'IOException',

@@ -301,19 +301,6 @@ public class Main {
     expect(result.error).toBe('Line 3: cannot find symbol\n  symbol:   variable y\n  location: class Main'); // javac's error, before any step
     expect(result.stdout).toBe('');
   });
-
-  it.each([
-    ['qualified super', 'interface G { default String hi() { return "hi"; } }\nclass C implements G { public String hi() { return G.super.hi(); } }', 'System.out.println(new C().hi());', "Line 7: Qualified super (X.super.name) isn't supported in JavaTutor yet"],
-
-  ])('fails loudly on %s', (_name, classes, statement, message) => {
-    const result = run(`public class Main {
-  public static void main(String[] args) {
-    ${statement}
-  }
-}
-${classes}`);
-    expect(result.error).toContain(message);
-  });
 });
 
 // ── The reference module on its own ──

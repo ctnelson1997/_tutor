@@ -371,6 +371,36 @@ export function parseIntegerText(text: string, radix: number, type: 'int' | 'lon
 
 // ── Floating point ──
 
+/** `mantissa` × 2^`exponent`, rounded once to the type (half to even), as a hexadecimal floating-point number is. */
+function scaledBinary(mantissa: bigint, exponent: number, type: 'double' | 'float'): number {
+  if (mantissa === 0n) return 0;
+  const [precision, least] = type === 'double' ? [53, -1074] : [24, -149];
+  const bits = mantissa.toString(2).length;
+  if (bits + exponent > 1100) return Infinity;
+  // The exponent of the last bit the type keeps: a tiny value has fewer.
+  const last = Math.max(bits + exponent - precision, least);
+  const dropped = BigInt(last - exponent);
+  let kept = dropped > 0n ? mantissa >> dropped : mantissa << -dropped;
+  if (dropped > 0n) {
+    const rest = mantissa - (kept << dropped), half = 1n << (dropped - 1n);
+    if (rest > half || (rest === half && (kept & 1n))) kept++;
+  }
+  const value = Number(kept) * 2 ** last;
+  return type === 'double' ? value : Math.fround(value);
+}
+
+/**
+ * A hexadecimal floating-point number's magnitude (`0x1.8p3`), without its
+ * underscores and with or without a type suffix: undefined for a text of
+ * another shape, `zero` when its digits are all zero.
+ */
+export function hexFloatingValue(text: string, type: 'double' | 'float'): { value: number; zero: boolean } | undefined {
+  const hex = /^0[xX]([0-9a-fA-F]*)\.?([0-9a-fA-F]*)[pP]([+-]?\d+)[fFdD]?$/.exec(text);
+  if (!hex || !(hex[1] || hex[2])) return undefined;
+  const mantissa = BigInt(`0x${hex[1]}${hex[2]}`);
+  return { value: scaledBinary(mantissa, Number(hex[3]) - 4 * hex[2].length, type), zero: mantissa === 0n };
+}
+
 /**
  * Double.parseDouble / Float.parseFloat (#65), as FloatingDecimal reads a
  * string: trimmed (characters up to ' '), a sign, then `NaN`, `Infinity`,
@@ -387,16 +417,13 @@ export function parseFloatingText(text: string, type: 'double' | 'float'): numbe
   const trimmed = text.slice(start, end);
   if (trimmed === '') throw new JavaRuntimeError('NumberFormatException', 'empty String', 0);
   const decimal = /^([+-]?)(?:(NaN|Infinity)|((?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)[fFdD]?)$/.exec(trimmed);
-  const hex = decimal ? null : /^([+-]?)0[xX]([0-9a-fA-F]*)\.?([0-9a-fA-F]*)[pP]([+-]?\d+)[fFdD]?$/.exec(trimmed);
+  const hex = decimal ? undefined : hexFloatingValue(trimmed.replace(/^[+-]/, ''), type);
   let value: number;
   if (decimal) {
     value = Number(decimal[2] ?? decimal[3]);
     if (decimal[1] === '-') value = -value;
-  } else if (hex && (hex[2] || hex[3])) {
-    // The hex digits as an integer, scaled by the binary exponent less four bits per fraction digit.
-    const mantissa = BigInt('0x' + ((hex[2] + hex[3]) || '0'));
-    value = Number(mantissa) * 2 ** (Number(hex[4]) - 4 * hex[3].length);
-    if (hex[1] === '-') value = -value;
+  } else if (hex) {
+    value = trimmed[0] === '-' ? -hex.value : hex.value;
   } else {
     throw new JavaRuntimeError('NumberFormatException', `For input string: "${trimmed}"`, 0);
   }

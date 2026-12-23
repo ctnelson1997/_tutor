@@ -449,8 +449,8 @@ describe('constructs JavaTutor can\'t run yet', () => {
   });
 
   it('leaves unsupported expressions for when they are reached', () => {
-    const calls = shapes('double d = 0x1.8p1; Object o = new java.util.ArrayList<String>() {};');
-    expect(calls).toEqual(['d:double = (unsupported Hexadecimal floating-point literals)', 'o:Object = (unsupported Anonymous subclasses of library classes (ArrayList))']);
+    const calls = shapes('Object t = new Thread(); Object o = new java.util.ArrayList<String>() {};');
+    expect(calls).toEqual(['t:Object = (unsupported The Thread class)', 'o:Object = (unsupported Anonymous subclasses of library classes (ArrayList))']);
   });
 });
 

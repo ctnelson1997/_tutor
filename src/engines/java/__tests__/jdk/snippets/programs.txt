@@ -115,7 +115,7 @@ try { throw new Exception("a"); } catch (RuntimeException e) { } catch (Exceptio
 try (AutoCloseable a = () -> System.out.println("closed")) { System.out.println("in"); } catch (Exception e) { }
 int x = 5; x = -x; x = +x; x = - -x; System.out.println(x); System.out.println(- -5); boolean b = !!true; System.out.println(b);
 int $a = 1, _b = 2; System.out.println($a + _b); int été = 3; System.out.println(été);
-[#118] long l = 0xFFFFFFFFL; int i = 0b1111_0000; System.out.println(l + " " + i + " " + 1__0 + " " + 0x1p3 + " " + .5 + " " + 5. + " " + 1e2f + " " + 5d);
+long l = 0xFFFFFFFFL; int i = 0b1111_0000; System.out.println(l + " " + i + " " + 1__0 + " " + 0x1p3 + " " + .5 + " " + 5. + " " + 1e2f + " " + 5d);
 int[] a[] = {{1}}, b = {2}; System.out.println(a[0][0] + b[0]);
 for (int i = 0, j = 5; i < j; i++, j--) if (i == 1) continue; else System.out.println(i + j);
 E e = E.valueOf("A"); switch (e) { case A: System.out.println("a"); break; default: } System.out.println(E.values().length); ## enum E { A, B; }
@@ -172,8 +172,8 @@ Object lock = new Object(); synchronized (lock) { System.out.println("in"); }
 int x = 7; System.out.println(x > 5 && x < 10 ? "mid" : "out"); System.out.println(!(x > 5) || x == 7); System.out.println((x & 1) == 1);
 String day = "TUE"; int n = switch (day) { case "MON", "TUE" -> 1; default -> 0; }; System.out.println(n);
 Object o = 5; String s = o instanceof Integer i && i > 3 ? "big" + i : "no"; System.out.println(s); if (!(o instanceof String str)) System.out.println("not str"); else System.out.println(str.length());
-[#118] Object o = new P(1, new P(2, null)); if (o instanceof P(int a, P(int b, var c))) System.out.println(a + b); ## record P(int x, P n) {}
-[#118] System.out.println(new C().hi()); ## interface A { default String hi() { return "A"; } } static class C implements A { public String hi() { return A.super.hi() + "C"; } }
+Object o = new P(1, new P(2, null)); if (o instanceof P(int a, P(int b, var c))) System.out.println(a + b); ## record P(int x, P n) {}
+System.out.println(new C().hi()); ## interface A { default String hi() { return "A"; } } static class C implements A { public String hi() { return A.super.hi() + "C"; } }
 Shape s = new Sq(2); System.out.println(switch (s) { case Sq q -> q.a() * q.a(); case Ci c -> 3; }); ## sealed interface Shape permits Sq, Ci {} record Sq(int a) implements Shape {} record Ci(int r) implements Shape {}
 int[] f = new int[10]; f[0] = f[1] = 1; for (int i = 2; i < f.length; i++) f[i] = f[i - 1] + f[i - 2]; System.out.println(Arrays.stream(f).boxed().map(String::valueOf).collect(Collectors.joining(",")));
 System.out.println(ack(2, 3)); System.out.println(gcd(48, 18)); System.out.println(pow(2, 10)); ## static int ack(int m, int n) { return m == 0 ? n + 1 : n == 0 ? ack(m - 1, 1) : ack(m - 1, ack(m, n - 1)); } static int gcd(int a, int b) { return b == 0 ? a : gcd(b, a % b); } static double pow(double b, int e) { return e == 0 ? 1 : b * pow(b, e - 1); }
@@ -481,3 +481,88 @@ for (String r : new String[]{"a", "ab", "(a)(b)?", "(?<w>\\w+)"}) for (String s 
 System.out.println("a,b;c".split("[,;]").length + Arrays.toString("a1b22c".split("(?<=\\d)(?=[a-z])")) + Arrays.toString("camelCaseString".split("(?=[A-Z])")) + Arrays.toString(" a  b ".split(" ")) + Arrays.toString("2+3-4".split("(?<=[-+])|(?=[-+])")) + Arrays.toString("a|b".split("\\|")) + Arrays.toString("a.b.".split("\\.")) + Arrays.toString("TAB\tNL\n".split("$")) + Arrays.toString("a\nb\n".split("(?m)$")));
 System.out.println("john@x.com".matches("[\\w.+-]+@[\\w-]+\\.[a-z]{2,}") + " " + "555-1234".matches("\\d{3}-\\d{4}") + " " + "ab\n".matches("ab$") + " " + "ab\n".matches("ab\\s") + " " + "A1".matches("(?i)[a-z]\\d") + " " + "".matches("") + " " + "x".matches("") + " " + "😀".matches(".") + " " + "😀".matches("..") + " " + "é".matches("\\w"));
 Scanner in = new Scanner("a, b;c 😀,d"); in.useDelimiter("[,;]\\s*"); while (in.hasNext()) System.out.print("[" + in.next() + "]"); System.out.println(new Scanner("ab12").hasNext("[a-z]+\\d+") + " " + new Scanner("x").hasNext("(?i)X"));
+Object o = new P(1, new P(2, null)); if (o instanceof P(int a, P(int b, var c))) System.out.println(a + b + " " + c); ## record P(int x, P n) {}
+Object o = new P(1, null); if (o instanceof P(int a, P(int b, var c))) System.out.println(a + b); else System.out.println("no"); ## record P(int x, P n) {}
+Object o = new P(1, null); if (o instanceof P(int a, P b)) System.out.println(a + " " + b); ## record P(int x, P n) {}
+Object o = new P(1, null); if (o instanceof P(int a, var b)) System.out.println(a + " " + b); ## record P(int x, P n) {}
+Object o = null; System.out.println(o instanceof P(int a, var b)); ## record P(int x, P n) {}
+Object o = "s"; if (!(o instanceof P(int a, var b))) { System.out.println("not"); return; } System.out.println(a); ## record P(int x, P n) {}
+Object o = new P(5, null); if (!(o instanceof P(int a, var b))) { System.out.println("not"); return; } System.out.println(a + 1); ## record P(int x, P n) {}
+Shape s = new Circle(2); System.out.println(switch (s) { case Circle(double r) -> "c" + r; case Rect(int w, int h) -> "r" + w * h; }); ## sealed interface Shape permits Circle, Rect {} record Circle(double r) implements Shape {} record Rect(int w, int h) implements Shape {}
+Shape s = new Rect(2, 3); switch (s) { case Circle(double r): System.out.println(r); break; case Rect(int w, int h) when w > h: System.out.println("wide"); break; case Rect(int w, int h): System.out.println(w + h); } ## sealed interface Shape permits Circle, Rect {} record Circle(double r) implements Shape {} record Rect(int w, int h) implements Shape {}
+Pair<Shape> p = new Pair<>(new C(1), new S(2)); System.out.println(switch (p) { case Pair<Shape>(C a, C b) -> "cc"; case Pair<Shape>(C a, S b) -> "cs"; case Pair<Shape>(S a, C b) -> "sc"; case Pair<Shape>(S a, S b) -> "ss"; }); ## sealed interface Shape permits C, S {} record C(int r) implements Shape {} record S(int w) implements Shape {} record Pair<T>(T a, T b) {}
+Pair<Shape> p = new Pair<>(new C(1), new S(2)); System.out.println(switch (p) { case Pair(C a, var b) -> "c" + b; case Pair(S(int w), var b) -> "s" + w; }); ## sealed interface Shape permits C, S {} record C(int r) implements Shape {} record S(int w) implements Shape {} record Pair<T>(T a, T b) {}
+Object o = new Box<>("hi"); if (o instanceof Box<?>(var t)) System.out.println(t); if (o instanceof Box(String t)) System.out.println(t.length()); if (o instanceof Box<?>(Integer t)) System.out.println("int"); else System.out.println("no"); ## record Box<T>(T t) {}
+Box<String> o = new Box<>("hi"); if (o instanceof Box<String>(var t)) System.out.println(t.length()); if (o instanceof Box(var t)) System.out.println(t.length()); ## record Box<T>(T t) {}
+Object o = new P(1, null); if (o instanceof P(int a, var b) && a > 0) System.out.println(a); while (!(o instanceof P(int z, var y))) { o = null; } System.out.println(z); ## record P(int x, P n) {}
+Object o = new A(new B(3), "k"); System.out.println(switch (o) { case A(B(int n), String k) when n > 5 -> "big"; case A(B(var n), var k) -> k + n; default -> "other"; }); ## record B(int n) {} record A(B b, String k) {}
+Object o = new P(1, null); System.out.println(switch (o) { case P(int a, var b) -> "pp"; case P p -> "p"; default -> "d"; }); ## record P(int x, P n) {}
+P o = new P(1, null); System.out.println(switch (o) { case P(int a, P b) -> "pp" + b; }); ## record P(int x, P n) {}
+P o = null; System.out.println(switch (o) { case P(int a, P b) -> "pp" + b; }); ## record P(int x, P n) {}
+P o = null; System.out.println(switch (o) { case null -> "null"; case P(int a, P b) -> "pp" + b; }); ## record P(int x, P n) {}
+P o = new P(1, null); System.out.println(switch (o) { case P(int a, P(int c, var d)) -> "pp"; }); ## record P(int x, P n) {}
+Object o = new P(4); if (o instanceof P(var x)) System.out.println(x); ## record P(int x) { public int x() { System.out.println("read"); return x * 10; } }
+Object o = new P(4); try { if (o instanceof P(var x)) System.out.println(x); } catch (Exception e) { System.out.println(e); } ## record P(int x) { public int x() { throw new IllegalStateException("bad"); } }
+Object o = new P(4); try { if (o instanceof P(var x)) System.out.println(x); } catch (MatchException e) { System.out.println(e.getMessage() + " " + e.getCause()); } ## record P(int x) { public int x() { throw new IllegalStateException("bad"); } }
+Object o = new P(new int[]{1, 2}, 'c'); if (o instanceof P(int[] a, char c)) System.out.println(a[1] + c); ## record P(int[] a, char c) {}
+Object o = new P(1, null); if (o instanceof P(final int a, var b)) System.out.println(a); ## record P(int x, P n) {}
+Expr e = new Add(new Num(2), new Mul(new Num(3), new Num(4))); System.out.println(eval(e)); ## sealed interface Expr permits Num, Add, Mul {} record Num(int v) implements Expr {} record Add(Expr l, Expr r) implements Expr {} record Mul(Expr l, Expr r) implements Expr {} static int eval(Expr e) { return switch (e) { case Num(int v) -> v; case Add(Expr l, Expr r) -> eval(l) + eval(r); case Mul(var l, var r) -> eval(l) * eval(r); }; }
+Object o = new Outer.In(3); if (o instanceof Outer.In(int k)) System.out.println(k); ## ## class Outer { record In(int k) {} }
+Object o = 3; switch (o) { case Number n when n.intValue() > 5 -> System.out.println("n"); case Integer i -> System.out.println("i"); default -> {} }
+Object o = 3; switch (o) { case Integer i -> System.out.println("i"); case Number n -> System.out.println("n"); default -> {} }
+Integer o = 3; switch (o) { case Integer x when x > 5 -> System.out.println("x"); case 3 -> System.out.println("three"); case Integer y -> System.out.println("y"); }
+String o = "a"; switch (o) { case "a" -> System.out.println("three"); case String x -> System.out.println("x"); }
+String o = "a"; switch (o) { case "b" -> System.out.println("b"); case String x when x.length() == 1 -> System.out.println("one"); case String x -> System.out.println("x"); }
+Object o = "a"; switch (o) { case String x: System.out.println("x"); break; case Integer y: System.out.println("y"); default: System.out.println("d"); }
+Object o = List.of("a"); switch (o) { case List<?> s -> System.out.println("x" + s); default -> System.out.println("d"); }
+C o = C.R; switch (o) { case R -> System.out.println("r"); case C c -> System.out.println(c); } ## enum C { R, G }
+Object o = null; switch (o) { case null -> System.out.println("n"); case Object x -> System.out.println("r"); }
+Object o = null; switch (o) { case String s -> System.out.println("n"); case Object x -> System.out.println("r"); }
+Object o = 7; String r = switch (o) { case Integer i when i > 10 -> "big"; case Integer i when i > 5 -> "mid " + i; case Integer i -> "small"; default -> "?"; }; System.out.println(r);
+Object o = 7; String r = switch (o) { case Integer i when i / 0 > 1 -> "big"; default -> "?"; }; System.out.println(r);
+S<String> s = new A<>("x"); System.out.println(switch (s) { case A<String>(var x) -> x.length(); case B<String> b -> 2; }); ## sealed interface S<T> permits A, B {} record A<T>(T t) implements S<T> {} record B<T>() implements S<T> {}
+S<String> s = new A<>("x"); System.out.println(switch (s) { case A(var x) -> x.length(); case B() -> 2; }); ## sealed interface S<T> permits A, B {} record A<T>(T t) implements S<T> {} record B<T>() implements S<T> {}
+S<String> s = new A<>("x"); System.out.println(switch (s) { case A(String x) -> x.length(); case B() -> 2; }); ## sealed interface S<T> permits A, B {} record A<T>(T t) implements S<T> {} record B<T>() implements S<T> {}
+Object o = new P(1, "a"); System.out.println(switch (o) { case P(int a, String b) when a > 3 -> "x"; case P(int c, String d) -> "y" + c + d; default -> "z"; }); ## record P(int x, String n) {}
+Object o = new P(1, "a"); if (o instanceof P p && p instanceof P(int a, String b)) System.out.println(a + b); ## record P(int x, String n) {}
+Object[] os = {new P(1, "a"), "s", new P(2, null)}; for (Object o : os) { if (o instanceof P(int a, String b)) System.out.println(a + b); else System.out.println("-"); } ## record P(int x, String n) {}
+P p = null; if (p instanceof P(int a, String b)) System.out.println(a + b); else System.out.println("null"); ## record P(int x, String n) {}
+W w = new W(new P(1, "a")); if (w instanceof W(P(int a, String b))) System.out.println(a + b); if (w instanceof W(Object q)) System.out.println(q); if (w instanceof W(String q)) System.out.println(q); else System.out.println("no"); ## record P(int x, String n) {} record W(Object o) {}
+Object o = "abc"; if (!(o instanceof String s) || s.isEmpty()) System.out.println("x"); else System.out.println(s);
+Object o = "abc"; System.out.println(o instanceof String s ? s.length() : 0);
+Object o = "abc"; System.out.println(!(o instanceof String s) ? 0 : s.length());
+Object o = "abc"; boolean b = o instanceof String s && s.length() == 3; String s = "k"; System.out.println(b + s);
+Object o = "abc", p = "d"; if (o instanceof String s && p instanceof String t) System.out.println(s + t);
+Object o = "abc", p = "d"; if (!(o instanceof String s && p instanceof String t)) return; System.out.println(s + t);
+Object o = "abc", p = "d"; if (!(o instanceof String s) || !(p instanceof String t)) return; System.out.println(s + t);
+Object o = 5; if (!(o instanceof String s)) throw new RuntimeException("no"); System.out.println(s);
+Object o = "abc"; while (o instanceof String s && s.length() > 1) { o = s.substring(1); System.out.println(s); }
+Object o = 5; while (!(o instanceof String s)) { o = "now"; } System.out.println(s);
+Object o = "abcd"; for (int i = 0; o instanceof String s && i < s.length(); i += s.length() / 2) System.out.println(s.charAt(i));
+Object o = 5; for (; !(o instanceof String s); ) o = "k"; System.out.println(s);
+Object o = "abc"; if (o instanceof String s) System.out.println(s); if (o instanceof String s) System.out.println(s + s);
+Object o = "abc"; if (o instanceof String s) System.out.println(s); String s = "z"; System.out.println(s);
+Object o = "abc"; if (o instanceof String length) System.out.println(length + size); ## static int size = 2;
+Object o = "abc"; System.out.println(o instanceof String size || size > 1); ## static int size = 2;
+Object o = "abc"; if (!(o instanceof String size)) return; System.out.println(size); ## static int size = 2;
+Object o = "abc"; if (!!(o instanceof String s)) System.out.println(s);
+Object o = "abc"; do { o = 1; } while (o instanceof String s); System.out.println(o);
+Object o = 3; do { o = "x"; } while (!(o instanceof String s)); System.out.println(s);
+Object o = "abc"; Runnable r = () -> { if (o instanceof String s) System.out.println(s); }; r.run();
+Object o = "abc"; if (o instanceof String s && s.length() > 2 && s.charAt(0) == 'a') { s = s.toUpperCase(); System.out.println(s); }
+Object o = "abc"; Predicate<Object> p = q -> q instanceof String s && s.length() > 2; System.out.println(p.test(o));
+System.out.println(f("ab") + " " + f(3)); ## static boolean f(Object o) { return o instanceof String s && s.length() == 2; }
+System.out.println(f("ab") + " " + f(3)); ## static int f(Object o) { if (!(o instanceof String s)) { return -1; } return s.length(); }
+P a = new P(1), b = new P(1); System.out.println(a.equals(b) + " " + a.equals("x")); ## static class P { int x; P(int x) { this.x = x; } public boolean equals(Object o) { return o instanceof P p && p.x == x; } }
+P a = new P(1), b = new P(1); System.out.println(a.equals(b) + " " + a.equals("x")); ## static class P { int x; P(int x) { this.x = x; } public boolean equals(Object o) { if (!(o instanceof P other)) return false; return x == other.x; } }
+Object o = "s"; for (int i = 0; i < 2; i++) { if (!(o instanceof String t)) continue; System.out.println(t); }
+Object o = "s"; switch (1) { case 1: if (!(o instanceof String t)) break; System.out.println(t); }
+System.out.println(A.hi()); ## ## interface A { static String hi() { return "A"; } } class C implements A {}
+System.out.println(new C().go()); ## ## interface A { static String hi() { return "A"; } default String go() { return hi() + "!"; } } class C implements A { }
+new Main().new C().new D().go(); ## class C { class D { void go() { System.out.println("went"); } } }
+new C().go(); ## ## class C implements Comparator<String> { public int compare(String a, String b) { return a.compareTo(b); } public Comparator<String> reversed() { System.out.println("rev"); return Comparator.super.reversed(); } void go() { System.out.println(reversed().compare("a", "b")); } }
+System.out.println(0x1p3 + " " + 0x1.8p1 + " " + 0x.8p0 + " " + 0x1P-2f + " " + 0xA.Bp0d + " " + 0x1.fffffffffffffp1023 + " " + 0x1p-1074);
+final float F = 0x1.0p1f; int i = (int) F; System.out.println(i + 0x1p3f);
+double d = Double.parseDouble("0x1.921fb54442d18p1"); System.out.println(d); System.out.println(0x1.921fb54442d18p1 == Math.PI); System.out.println(0x0.000002p-126f + " " + 0x1.0000010000000000001p0f + " " + 0x1.00000100000000000p0f + " " + 0x1.000001p0f);
+System.out.println(new C().f().hi()); ## ## interface A { default String hi() { return "A"; } } class C { A f() { return new A() { public String hi() { return A.super.hi() + "anon"; } }; } }
+enum E implements A { X, Y { public String hi() { return "Y" + super.hi(); } }; public String hi() { return A.super.hi() + name(); } } System.out.println(E.X.hi() + E.Y.hi()); ## ## interface A { default String hi() { return "A"; } }
