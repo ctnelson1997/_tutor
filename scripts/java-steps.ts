@@ -45,15 +45,7 @@ interface JvmObject { k: 'arr' | 'seq' | 'map' | 'entry' | 'obj' | 'thr' | 'sb' 
 export interface JvmEvent { t: 'b' | 'e' | 'x' | 'cut'; f: JvmFrame[]; r?: JvmValue; s: [owner: string, name: string, value: JvmValue][]; h: Record<string, JvmObject> }
 
 /** What the tracker knows. Delete a line when its issue is fixed. */
-const KNOWN: { issue: number; difference: RegExp }[] = [
-  { issue: 158, difference: /for a java\.util\.(ImmutableCollections|Collections)\$/ },
-  { issue: 158, difference: /\(while java\.util\.(\w+\.(sort|parallelSort) |PriorityQueue|(Linked)?HashMap)/ },
-  { issue: 158, difference: /^(missing|extra)-field: .*\.this\$\d/ },
-  { issue: 158, difference: /^missing-variable: .* at the return/ },
-  { issue: 165, difference: /\((while|called by) java\.util\.Tree(Map|Set)\./ },
-  { issue: 166, difference: /^no-step: line \d+ \| (case|default)\b/ },
-  { issue: 167, difference: /^lambda-name: / },
-];
+const KNOWN: { issue: number; difference: RegExp }[] = [];
 
 /** Programs whose trace can't be followed. */
 const UNFOLLOWED: Record<string, string> = {
@@ -67,7 +59,13 @@ const WINDOW = 400;
 
 const simpleName = (c: string) => c.replace(/\[\]/g, '').split(/[.$]/).pop()! + (c.match(/\[\]/g) ?? []).join('');
 /** A class or a field of one as JavaTutor names it, `MyList.Node.made`, of the JVM's `Main$MyList$Node`: as much of the end of the name as is shown. */
-const isNamed = (jvm: string, shown: string) => `.${jvm.replace(/\$/g, '.')}`.endsWith(`.${shown}`) || simpleName(jvm).replace(/^\d+/, '') === shown.replace(/^.*\$\d*/, '');
+const isNamed = (jvm: string, shown: string) => `.${jvm.replace(/\$/g, '.')}`.endsWith(`.${shown}`) || simpleName(jvm).replace(/^\d+/, '') === shown.replace(/^.*\$\d*/, '') || CARD_NAMES.some(([card, cls]) => shown === card && cls.test(jvm));
+/** What a card says instead of the JDK's own class (#158). */
+const CARD_NAMES: readonly [string, RegExp][] = [
+  ['immutable', /\.(ImmutableCollections\$\w+|Collections\$(Empty|Singleton|Copies)\w+)$/],
+  ['unmodifiable view', /\.Collections\$Unmodifiable\w+$/], ['reversed view', /\.Reverse\w+View\w*$/],
+  ['Arrays.asList', /\.Arrays\$ArrayList$/], ['Map.Entry', /(\$(Entry|Node|TreeNode|Simple\w*Entry)|\.KeyValueHolder)$/],
+];
 const jvmText = ([kind, value]: JvmValue) => kind === 'n' ? 'null' : kind === 'c' ? charLiteral(value as number) : kind === 's' ? stringLiteral(value as string) : String(value);
 /** Text without what differs from one machine or run to the next: hash codes, a lambda's class, Windows' line ends. */
 const withoutHashes = (text: string) => text.replace(/@[0-9a-f]+/g, '@').replace(/\/0x[0-9a-f]+/g, '').replace(/\\r\\n/g, '\\n');
@@ -116,7 +114,7 @@ function compare(step: ExecutionSnapshot, leaving: boolean, frames: Frame[], eve
     const card = pairs.card.get(object), known = pairs.object.get(shown.heapId);
     if (card === undefined && known === undefined) { pairs.card.set(object, shown.heapId); pairs.object.set(shown.heapId, object); }
     // Java's BigInteger.add may give one of its operands back, and a map makes one object for each entry; the card says all there is to them
-    else if ((card !== shown.heapId || known !== object) && cards.get(shown.heapId)?.objectType !== 'value' && cards.get(shown.heapId)?.label !== 'MapEntry') report('identity', path, `${cards.get(shown.heapId)?.label}`);
+    else if ((card !== shown.heapId || known !== object) && cards.get(shown.heapId)?.objectType !== 'value' && cards.get(shown.heapId)?.label !== 'Map.Entry') report('identity', path, `${cards.get(shown.heapId)?.label}`);
     if (!met.has(object)) { met.add(object); todo.push({ object, card: shown.heapId, path }); }
   };
 
@@ -176,7 +174,7 @@ function compare(step: ExecutionSnapshot, leaving: boolean, frames: Frame[], eve
     const fields = () => {
       for (const [name, v, owner] of java.f ?? []) {
         const field = named.get(`${simpleName(owner)}.${name}`) ?? named.get(name);
-        if (/^this\$/.test(name) && (v[0] === 'n' || field)) continue; // not set yet, or JavaTutor's this$0 for this$1 (#158)
+        if (/^this\$/.test(name) && v[0] === 'n') continue; // not set yet
         if (field) value(v, field, `${path}.${name}`);
         else problems.push(`missing-field ${simpleName(java.c)}.${name}`);
       }

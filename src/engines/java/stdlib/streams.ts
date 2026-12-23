@@ -430,7 +430,9 @@ export function streamMethod(ref: JavaValue, method: string, args: JavaValue[], 
       // As reduce((a, b) -> cmp(a, b) <= 0 ? a : b) asks: the best so far first.
       let best: JavaValue | undefined;
       const it = run();
-      for (let r = it.next(); !r.done; r = it.next()) if (best === undefined || sign * cmp(best, r.value) > 0) best = r.value;
+      // (A double stream's is Math.min or max of them, so NaN if one is, #159.)
+      const isNaN = (v: JavaValue | undefined) => p.kind === 'double' && v !== undefined && Number.isNaN(javaValueToNumber(v));
+      for (let r = it.next(); !r.done; r = it.next()) if (best === undefined || (!isNaN(best) && (isNaN(r.value) || sign * cmp(best, r.value) > 0))) best = r.value;
       if (best?.kind === 'null') throw new StdlibError('NullPointerException');
       return optional(best);
     }

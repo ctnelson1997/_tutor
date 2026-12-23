@@ -25,6 +25,8 @@ const POOLS: Record<string, readonly (string | number)[]> = {
   index: [-1, 0, 1, 2, 3, 4, 5, 6, 7],
   near: [0, 1, 2, 3],
   wide: [-1, 0, 1, 2, 3, 4, 5, 6, 8, 11, 13],
+  bit: [-1, 0, 1, 2, 3, 7, 8, 31, 32, 63, 64, 65, 100, 127, 128, 130, 200],
+  bits: [0, 1, 10, 64, 65, 200, -1],
   tens: [0, 2, 5, 9, 10, 11, 14, 17, 20, 23, 28, 30],
   int: [0, 1, -1, 7, -13, 100, 2147483647, '-2147483648', 65, 31, 1000000, '0x7f', -999, 512],
   long: ['0L', '1L', '-1L', '9223372036854775807L', '-9223372036854775808L', '4294967296L', '1234567890123L', '-77L'],
@@ -82,6 +84,8 @@ const POOLS: Record<string, readonly (string | number)[]> = {
   dateText: ['2024-01-31', '2024-02-30', '1/5/2024', '01/05/2024', '20240105103000', '10:15', '10:15:30', '2:05 PM', '12:00 AM', '2024-01-05 10:15:30', '2024-01-05T10:15', 'Fri, 5 Jan 2024 2:05 PM', 'Mon, 5 Jan 2024 2:05 PM', '5 January 2024', '+12024-01-01', '-0044-03-15', '24:00', '25:61', '1/5/24', '{small}/{tens}/2024', '{tens}:{tens}', '2024-{small}-{tens}', '2023-02-29', '31 Dec 1999', '', 'x'],
   day: ['Day.MON', 'Day.TUE', 'Day.WED', 'Day.THU', 'Day.FRI', 'Day.SAT', 'Day.SUN'],
 
+  HashMap: ['HashMap', 'HashMap', 'ConcurrentHashMap'], // (not a LinkedHashMap: compute() puts a key at its bucket's head, which only equals() calls show)
+  HashSet: ['HashSet', 'LinkedHashSet'],
   order: ['', 'Collections.reverseOrder()', '(a, b) -> a % 5 - b % 5'],
   source: ['Stream.of(5, 3, 8, 3, 1)', 'List.of(4, 9, 2, 7).stream()', 'IntStream.range(1, 9).boxed()', 'Stream.iterate(1, q -> q * 3).limit(6)', 'Arrays.stream(new Integer[]{2, 2, 1})', 'new TreeSet<>(List.of(8, 3, 5)).stream()', 'new TreeSet<>(List.of(8, 3, 5)).descendingSet().stream()', 'new TreeMap<>(Map.of(4, "d", 1, "a", 9, "z")).keySet().stream()', 'new ArrayDeque<>(List.of(7, 1, 7)).stream()', 'new HashSet<>(List.of(17, 1, 33)).stream()', 'Stream.concat(Stream.of(6, 2), List.of(2, 5).stream())', '"hello".chars().boxed()', 'Stream.<Integer>empty()'],
   stage: ['', '', '.filter(q -> q % 2 != 0)', '.filter(q -> q % 3 != 0)', '.map(q -> q * 2)', '.map(q -> q * -1)', '.distinct()', '.sorted()', '.sorted(Comparator.reverseOrder())', '.skip({near})', '.limit({near})', '.peek(q -> System.out.print(q + ";"))', '.takeWhile(q -> q < {small})', '.dropWhile(q -> q > {near})', '.flatMap(q -> Stream.of(q, -q))', '.mapToInt(q -> q).boxed()'],
@@ -285,6 +289,16 @@ const KINDS: Record<string, Kind> = {
       'n = LocalDateTime.parse(n.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS")), DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS"));', 'd = LocalDate.parse(d.format(DateTimeFormatter.BASIC_ISO_DATE), DateTimeFormatter.BASIC_ISO_DATE);', 'n = LocalDateTime.parse(n.format(DateTimeFormatter.ISO_DATE_TIME));', 'System.out.println(DateTimeFormatter.ISO_ORDINAL_DATE.format(d) + DateTimeFormatter.ISO_LOCAL_TIME.format(t));',
     ],
   },
+  bitset: {
+    setup: 'BitSet b = new BitSet({bits}), c = new BitSet(); c.set({small}, {bit});',
+    state: 'b + " " + b.length() + " " + b.size() + " " + b.hashCode()',
+    statements: [
+      'b.set({bit});', 'b.set({bit});', 'c.set({bit});', 'b.set({bit}, {bit});', 'b.set({bit}, {near} > 1);', 'b.set({small}, {bit}, {near} > 0);', 'b.clear({bit});', 'b.clear({small}, {bit});', 'b.flip({bit});', 'b.flip({small}, {bit});',
+      'b.and(c);', 'b.or(c);', 'b.xor(c);', 'b.andNot(c);', 'System.out.println(b.intersects(c) + " " + b.equals(c) + " " + b.cardinality() + " " + b.isEmpty());',
+      'System.out.println(b.nextSetBit({bit}) + " " + b.nextClearBit({bit}));', 'System.out.println(b.previousSetBit({bit}) + " " + b.previousClearBit({bit}));', 'System.out.println(b.get({bit}) + " " + b.get({small}, {bit}));',
+      'System.out.println(Arrays.toString(b.toLongArray()) + " " + BitSet.valueOf(new long[]{{long}, {near}}));', 'System.out.println(b.stream().sum() + " " + b.clone());', 'c = BitSet.valueOf(b.toLongArray());', 'c.clear();',
+    ],
+  },
   tree: {
     setup: 'TreeMap<Integer, String> m = new TreeMap<>({order}); TreeSet<Integer> t = new TreeSet<>(); NavigableMap<Integer, String> mv = m.descendingMap(), mh = m.headMap(40, true); NavigableSet<Integer> tv = t.tailSet(30, true), td = tv.descendingSet();',
     state: 'm + " " + t + " " + mv + mh + tv + td',
@@ -293,6 +307,32 @@ const KINDS: Record<string, Kind> = {
       'System.out.println(m.headMap({tens}) + " " + m.tailMap({tens}) + " " + m.headMap({tens}, true));', 'System.out.println(m.subMap({tens}, {tens}));', 'System.out.println(t.subSet({tens}, true, {tens}, true));', 'System.out.println(m.firstKey() + " " + m.lastEntry());', 'System.out.println(t.pollFirst() + " " + t.pollLast());',
       'mh.put({tens}, "h");', 'System.out.println(tv.add({tens}) + " " + td.pollFirst());', 'System.out.println(mh.pollLastEntry() + " " + mv.firstEntry() + mh.size());', 'tv.removeIf(q -> q % 3 == {near});', 'mh.replaceAll((k, v) -> v + k % 7);', 'System.out.println(tv.headSet({tens}) + " " + td.ceiling({tens}) + mh.floorKey({tens}));', 'mh.keySet().remove({tens});', 'for (Iterator<Integer> it = td.iterator(); it.hasNext(); ) if (it.next() > {tens}) it.remove();', 'mh.tailMap({tens}).clear();',
       'System.out.println(m.pollFirstEntry());', 'System.out.println(m.descendingMap() + " " + t.descendingSet());', 'System.out.println(m.remove({tens}) + " " + t.remove({tens}));', 'System.out.println(t.first() + " " + t.last());',
+    ],
+  },
+  // The same with comparators and a compareTo that print each comparison (#165)
+  treecalls: {
+    members: 'static int cmp(Integer a, Integer b) { System.out.print(a + ":" + b + " "); return Integer.compare(a, b); } record K(int v) implements Comparable<K> { public int compareTo(K o) { System.out.print(v + "?" + o.v + " "); return v - o.v; } }',
+    setup: 'TreeMap<Integer, String> m = new TreeMap<>(Main::cmp); TreeSet<K> t = new TreeSet<>(); NavigableMap<Integer, String> mv = m.descendingMap(), mh = m.headMap(20, true), mm = m.subMap(5, false, 23, true); NavigableSet<K> tv = t.tailSet(new K(9), true), td = tv.descendingSet();',
+    state: 'm + " " + t + " " + mv + mh + mm + tv + td',
+    statements: [
+      'm.put({tens}, "v{small}"); t.add(new K({tens}));', 'm.put({tens}, "w"); System.out.println(t.add(new K({tens})));', 'm.put({tens}, "x"); m.put({tens}, "y"); m.put({tens}, "z");', 'System.out.println(m.floorKey({tens}) + " " + m.ceilingKey({tens}) + " " + m.lowerKey({tens}) + " " + m.higherEntry({tens}));',
+      'System.out.println(t.floor(new K({tens})) + " " + t.ceiling(new K({tens})) + " " + t.lower(new K({tens})) + " " + t.higher(new K({tens})));', 'System.out.println(m.headMap({tens}) + " " + m.tailMap({tens}, false));', 'System.out.println(m.get({tens}) + m.containsKey({tens}) + m.getOrDefault({tens}, "d"));',
+      'System.out.println(m.pollFirstEntry() + " " + t.pollLast());', 'System.out.println(m.remove({tens}) + " " + t.remove(new K({tens})));', 'System.out.println(m.remove({tens}) + " " + t.remove(new K({tens})));', 'm.merge({tens}, "+", String::concat); m.computeIfAbsent({tens}, z -> "n" + z); m.compute({tens}, (z, v) -> v == null ? "c" : null);', 'm.putIfAbsent({tens}, "p"); m.computeIfPresent({tens}, (z, v) -> null);',
+      'mh.put({tens}, "h");', 'mm.put({tens}, "h");', 'System.out.println(mm.get({tens}) + mm.containsKey({tens}) + mm.remove({tens}));', 'System.out.println(mm.firstKey() + " " + mm.lastEntry() + mm.size() + mm.isEmpty());', 'System.out.println(tv.add(new K({tens})) + " " + td.pollFirst());', 'System.out.println(td.first() + " " + td.last() + td.size());',
+      'System.out.println(mm.floorKey({tens}) + " " + mm.ceilingKey({tens}) + mm.lowerKey({tens}) + mm.higherKey({tens}));', 'System.out.println(td.floor(new K({tens})) + " " + td.ceiling(new K({tens})) + td.lower(new K({tens})) + td.higher(new K({tens})));', 'for (Integer q : mm.keySet()) System.out.print(q + ";"); System.out.println();', 'for (K q : td) System.out.print(q + ";"); System.out.println();',
+      'mm.keySet().remove({tens});', 'System.out.println(mm.headMap({tens}) + " " + td.headSet(new K({tens})));', 'm = new TreeMap<>(m); t = new TreeSet<>(t);', 'TreeMap<Integer, String> n = new TreeMap<>(Main::cmp); n.putAll(m); System.out.println(n.size() + " " + n.equals(m));', 'mm.clear();', 'System.out.println(mm.values() + " " + mm.entrySet());', 'System.out.println(mm.descendingMap() + " " + mh.reversed() + td.descendingSet() + mm.descendingKeySet());', 'for (Iterator<K> i = tv.descendingIterator(); i.hasNext();) if (i.next().v < 12) i.remove();',
+    ],
+  },
+  // A key whose hashCode() and equals() print (#165)
+  hashcalls: {
+    members: 'static class P { final int v; P(int v) { this.v = v; } public boolean equals(Object o) { System.out.print(v + "=" + (o instanceof P p ? p.v : "?") + " "); return o instanceof P p && p.v == v; } public int hashCode() { System.out.print("h" + v + " "); return v % 8; } public String toString() { return "P" + v; } }',
+    setup: 'Map<P, Integer> m = new {HashMap}<>(); Set<P> s = new {HashSet}<>(); List<P> l = new ArrayList<>();',
+    state: 'm + " " + s + " " + l',
+    statements: [
+      'm.put(new P({tens}), {small}); s.add(new P({tens})); l.add(new P({small}));', 'System.out.println(m.put(new P({tens}), {small}) + " " + s.add(new P({tens})));', 'System.out.println(m.merge(new P({tens}), {small}, Integer::sum));', 'System.out.println(m.merge(new P({tens}), {small}, (a, b) -> null));',
+      'System.out.println(m.computeIfAbsent(new P({tens}), z -> z.v));', 'System.out.println(m.computeIfPresent(new P({tens}), (z, v) -> v > 4 ? null : v + 1));', 'System.out.println(m.compute(new P({tens}), (z, v) -> v == null ? 1 : v > 4 ? null : v + 1));', 'System.out.println(m.putIfAbsent(new P({tens}), {small}));', 'System.out.println(m.get(new P({tens})) + " " + m.containsKey(new P({tens})) + m.getOrDefault(new P({tens}), -1));',
+      'System.out.println(m.remove(new P({tens})) + " " + s.remove(new P({tens})));', 'System.out.println(m.equals(new HashMap<>(m)) + " " + s.equals(new HashSet<>(s)));', 'System.out.println(s.contains(new P({tens})) + " " + l.contains(new P({small})) + l.indexOf(new P({small})));', 'System.out.println(l.stream().distinct().count());', 'System.out.println(l.stream().collect(Collectors.groupingBy(z -> z, Collectors.counting())));',
+      'l.removeAll(List.of(new P({small}), new P({small})));', 'l.retainAll(Set.of(new P({small})));', 's.removeAll(l);', 's.retainAll(l);', 'System.out.println(m.keySet().contains(new P({tens})) + " " + s.containsAll(l));', 'System.out.println(m.replace(new P({tens}), {small}));', 's.addAll(l);', 'System.out.println(m.hashCode() + " " + s.hashCode() + " " + l.hashCode());',
     ],
   },
   deque: {

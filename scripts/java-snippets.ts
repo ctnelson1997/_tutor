@@ -4,17 +4,44 @@
  *
  *   npm run test:java:snippets              # write goldens.json, then print each difference with its issue
  *   npm run test:java:snippets -- --check   # write nothing; exit 1 if goldens.json is stale
+ *   npx tsx scripts/java-snippets.ts --issue=n   # one issue's differences from the recorded answers (0: every untagged snippet's)
+ *   npx tsx scripts/java-snippets.ts --prune     # delete the tags of those that pass now
  *
- * Needs JDK 21 (JAVA_BIN); `npm test` doesn't. All the snippets compile and
- * run in one JVM (java-batch.ts), in about ten seconds.
+ * The first two need JDK 21 (JAVA_BIN); `npm test` doesn't. All the snippets
+ * compile and run in one JVM (java-batch.ts), in about ten seconds.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { comparable, loadSnippets, SNIPPET_FILES, SNIPPETS_DIR, tutorAnswer, type SnippetGolden } from '../src/engines/java/__tests__/jdk/snippets';
+import { comparable, loadSnippetGoldens, loadSnippets, SNIPPET_FILES, SNIPPETS_DIR, tutorAnswer, type Snippet, type SnippetGolden } from '../src/engines/java/__tests__/jdk/snippets';
 import { checkJdk21, runJavaBatch } from './java-batch';
 
-checkJdk21();
 const snippets = SNIPPET_FILES.flatMap(loadSnippets);
+/** Java's answer and JavaTutor's, as text to compare. */
+const answers = (s: Snippet, java: SnippetGolden) => [java, tutorAnswer(s)].map(answer => JSON.stringify(comparable(answer, s)));
+
+const issue = process.argv.find(a => a.startsWith('--issue='))?.slice('--issue='.length);
+const prune = process.argv.includes('--prune');
+if (issue !== undefined || prune) {
+  const recorded = loadSnippetGoldens();
+  const passing = new Set<string>();
+  const chosen = snippets.filter(s => (prune ? s.issue : (s.issue ?? 0) === Number(issue)));
+  for (const s of chosen) {
+    const [java, tutor] = answers(s, recorded[s.file][s.text]);
+    if (java === tutor) passing.add(`${s.file} ${s.text}`);
+    else if (!prune) console.log(`${s.text}\n    java:  ${java}\n    tutor: ${tutor}`);
+  }
+  if (prune) {
+    for (const file of SNIPPET_FILES) {
+      const path = join(SNIPPETS_DIR, `${file}.txt`);
+      const lines = readFileSync(path, 'utf8').split('\n');
+      writeFileSync(path, lines.map(l => { const bare = l.replace(/^\[#\d+\] /, ''); return bare !== l && passing.has(`${file} ${bare.trim()}`) ? bare : l; }).join('\n'));
+    }
+  }
+  console.log(prune ? `== ${passing.size} tags deleted, ${chosen.length - passing.size} left ==` : `== ${passing.size} of ${chosen.length} the same as real Java ==`);
+  process.exit(0);
+}
+
+checkJdk21();
 const results = runJavaBatch(snippets);
 const goldens: Record<string, Record<string, SnippetGolden>> = Object.fromEntries(SNIPPET_FILES.map(f => [f, {}]));
 const wrong: string[] = [];
@@ -44,7 +71,7 @@ writeFileSync(path, text);
 let differ = 0;
 const outOfDate: string[] = [];
 for (const s of snippets) {
-  const [java, tutor] = [goldens[s.file][s.text], tutorAnswer(s)].map(answer => JSON.stringify(comparable(answer, s)));
+  const [java, tutor] = answers(s, goldens[s.file][s.text]);
   if (java !== tutor) {
     differ++;
     console.log(`${s.issue ? `[#${s.issue}]` : '[NEW]'} ${s.text}\n    java:  ${java}\n    tutor: ${tutor}`);

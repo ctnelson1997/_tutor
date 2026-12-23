@@ -205,8 +205,8 @@ describe('no block variables are left behind', () => {
   it('after break and return', () => {
     expect(frames(stepsAt(snapshots, 24)[0])).toBe('main(xs)'); // after the while loop's break
     expect(frames(stepsAt(snapshots, 26)[0])).toBe('main(xs,at)'); // after find() returned from inside its loop
-    const returning = stepsAt(snapshots, 6).find(s => s.callStack.at(-1)!.name === 'find')!;
-    expect(frames(returning)).toBe('main(xs) find(xs,target,return ↵)');
+    const returning = stepsAt(snapshots, 6).find(s => s.callStack.some(f => f.variables.some(v => v.name === 'return ↵')))!;
+    expect(frames(returning)).toBe('main(xs) find(xs,target,return ↵) for(i) if(found)'); // still inside it as it returns (#158)
   });
 
   it('after a caught exception, which shows the try block where it happened', () => {
@@ -231,19 +231,19 @@ ${method}
     expect(entering('    public String toString() {\n      return "dog";\n    }')).toBe(3);
   });
 
-  it.fails('entering a method: the line of its name, not of an annotation above it (#166)', () => {
+  it('entering a method: the line of its name, not of an annotation above it (#166)', () => {
     expect(entering('    @Override\n    public String toString() {\n      return "dog";\n    }')).toBe(4);
   });
 
-  it.fails('evaluating a switch expression: the chosen case, as in a switch statement (#166)', () => {
+  it('evaluating a switch expression: the chosen case, as in a switch statement (#166)', () => {
     const snapshots = runClean(program('int d = 2;\n    String s = switch (d) {\n      case 1 -> "Mon";\n      case 2 -> "Tue";\n      default -> "?";\n    };'));
     expect(stepsAt(snapshots, 8)).toHaveLength(1);
   });
 });
 
 describe('the return step', () => {
-  // As a debugger shows it, and PyTutor and pythontutor.com do: 'after break and return' above says otherwise until then.
-  it.fails('keeps the variables of the blocks around the return (#158)', () => {
+  // As a debugger shows it, and PyTutor and pythontutor.com do.
+  it('keeps the variables of the blocks around the return (#158)', () => {
     const snapshots = runClean(`public class Main {
   static int find(int[] xs, int target) {
     for (int i = 0; i < xs.length; i++) {
@@ -377,7 +377,7 @@ describe('library objects are drawn with their state', () => {
 });
 
 describe("a library object's card", () => {
-  it.fails('names no class for another: a list that refuses add() is no ArrayList (#158)', () => {
+  it('names no class for another: a list that refuses add() is no ArrayList (#158)', () => {
     const last = runClean(program(`List<Integer> fixed = List.of(1, 2);
     List<Integer> view = Collections.unmodifiableList(new ArrayList<>(fixed));
     Set<Integer> set = Set.of(1);

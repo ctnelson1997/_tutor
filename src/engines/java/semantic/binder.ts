@@ -40,7 +40,7 @@ import {
   modifierProblem, annotationProblems, annotationNamed, sealedProblems, recordMemberProblems,
   type AnnotationTarget, type Place, type Problem,
 } from './declarationChecks';
-import { LIST_LIKE, SET_LIKE, MAP_LIKE } from '../stdlib/util';
+import { LIST_LIKE, SET_LIKE, MAP_LIKE } from '../stdlib/classNames';
 import { integerLiteralValue, floatingLiteralValue, stringLiteralValue, charLiteralValue, textBlockValue } from '../literals';
 import { binaryOperation, unaryOperation, castPrimitive, doubleToString, floatToString } from '../numeric';
 import type { JavaPrimitive, JavaPrimitiveType } from '../types';
@@ -493,9 +493,9 @@ class Declarer {
     if (decl.kind === 'EnumDecl' && !this.isLibrary) this.enumMembers(sym);
     if (decl.kind === 'RecordDecl') this.recordMembers(sym, components);
     // An inner class's objects hold their enclosing instance.
-    if (!this.isLibrary && sym.isInner && !sym.fields.has('this$0')) {
-      sym.outerField = new FieldSymbol('this$0', sym, classType(sym.outer!, sym.outer!.typeParams), false, true);
-      sym.fields.set('this$0', sym.outerField);
+    if (!this.isLibrary && sym.isInner && !sym.outerField) {
+      sym.outerField = new FieldSymbol(sym.outerFieldName, sym, classType(sym.outer!, sym.outer!.typeParams), false, true);
+      sym.fields.set(sym.outerField.name, sym.outerField);
     }
     for (const m of sym.memberTypes.values()) this.resolveMembers(m, where);
   }
@@ -1142,6 +1142,7 @@ class Binder {
     this.declarer.checkBounds();
     program.classes.push(...this.extraClasses);
     nameClasses(this.declarer.programClasses, this.declarer.libraryClassesNamed);
+    this.nameLambdas();
     for (const bc of program.classes) this.checkCyclicConstructors(bc);
     this.checkEffectivelyFinal();
     // javac's flow checks (#23): reachability, definite assignment, final variables, checked exceptions.
@@ -1336,16 +1337,12 @@ class Binder {
   // ── Enclosing instances and captured locals (#16) ──
 
   /** Does a class's object have an enclosing instance: an inner member class, or a local or anonymous class made where `this` exists? */
-  private hasEnclosingInstance(c: ClassSymbol): boolean {
-    if (c.isLocal || c.isAnonymous) return !c.staticContext;
-    return c.isInner;
-  }
 
   /** The field holding a class's enclosing instance (`this$0`), made the first time it is needed. */
   private outerFieldOf(c: ClassSymbol): FieldSymbol {
     if (!c.outerField) {
-      c.outerField = new FieldSymbol('this$0', c, this.thisType(c.outer!), false, true);
-      c.fields.set('this$0', c.outerField);
+      c.outerField = new FieldSymbol(c.outerFieldName, c, this.thisType(c.outer!), false, true);
+      c.fields.set(c.outerField.name, c.outerField);
     }
     return c.outerField;
   }
@@ -1366,7 +1363,7 @@ class Binder {
     if (isSubclassSym(c, target)) return { kind: 'This', cls: c, type: this.thisType(c), range };
     const path: ClassSymbol[] = [];
     while (c && !isSubclassSym(c, target)) {
-      if (!this.hasEnclosingInstance(c)) {
+      if (!c.hasEnclosingInstance) {
         this.error(`non-static ${what} cannot be referenced from a static context`, range);
         return undefined;
       }
@@ -2622,7 +2619,7 @@ class Binder {
           this.error(denied, this.selectRange(nameRange));
           return this.errorExpr(range);
         }
-        if (field.isStatic) return { kind: 'StaticField', field, type: field.type, range };
+        if (field.isStatic) return { kind: 'StaticField', field, ...through(target), type: field.type, range };
         return { kind: 'Field', target, field, type: this.memberType(t, field.owner, field.type), range };
       }
     } else if (isLoose(t)) {
@@ -2804,7 +2801,8 @@ class Binder {
       return this.errorExpr(range);
     }
     if (receiver) this.checkStaticReceiver(chosen.method, receiverType, range);
-    return this.callNode(chosen.method, chosen.method.isStatic ? undefined : receiver, chosen, range);
+    if (!chosen.method.isStatic) return this.callNode(chosen.method, receiver, chosen, range);
+    return Object.assign(this.callNode(chosen.method, undefined, chosen, range), through(receiver));
   }
 
   /**
@@ -3406,12 +3404,11 @@ class Binder {
 
   /** Is a lambda's expression a call without a result? It is bound to tell, and forgotten. */
   private givesNothing(ast: A.Lambda, target: JType): boolean {
-    const before = this.diagnostics.length, { lambdaCount } = this.ctx.cls, failed = this.failedCall;
+    const before = this.diagnostics.length, failed = this.failedCall;
     try {
       return this.bindFunctional(ast, target, true).bodyType?.tag === 'void';
     } finally {
       this.diagnostics.length = before;
-      this.ctx.cls.lambdaCount = lambdaCount;
       this.failedCall = failed;
     }
   }
@@ -3784,7 +3781,6 @@ class Binder {
     const resultType = inferReturn ? DYNAMIC : fn.returnType;
     this.scope = new Scope(saved.scope, boundary);
     this.ctx = { ...saved.ctx, returnType: resultType, lambdaReturns: inferReturn ? returns : undefined, inLambda: true };
-    const name = this.lambdaName();
     try {
       let differ = false;
       const params = ast.params.map((p, i) => {
@@ -3823,7 +3819,7 @@ class Binder {
       }
       const node: B.BLambda = {
         kind: 'Lambda', type: target, sam: fn.sam, params, body, captures: [...boundary.captures], usesThis: boundary.usesThis,
-        name, owner: this.ctx.cls, samReturn: fn.returnType, text: this.sourceText(ast.range), range: ast.range,
+        impl: this.numbered(ast.range), owner: this.ctx.cls, samReturn: fn.returnType, text: this.sourceText(ast.range), range: ast.range,
       };
       return { node, bodyType };
     } finally {
@@ -3876,6 +3872,7 @@ class Binder {
     if (ast.name === 'new') {
       const t = this.typeOfRefTarget(ast) ?? ERROR;
       if (t.tag === 'array') {
+        this.numbered(range);
         body = { kind: 'NewArray', type: t, dims: params.length === 1 ? [this.assignConvert(arg(0), INT, range, 'index')] : [], range };
       } else if (t.tag === 'class') {
         if (t.symbol.isAbstract) return invalid(`${classText(t.symbol)} is abstract; cannot be instantiated`);
@@ -3886,6 +3883,7 @@ class Binder {
         let outer: B.BExpr | undefined;
         if (t.symbol.isInner) outer = this.enclosingThis(t.symbol.outer!, range, 'variable this');
         usesThis = outer !== undefined;
+        if (t.symbol.isInner) this.numbered(range);
         body = { kind: 'New', cls: t.symbol, ctor: chosen.method, args: chosen.args, outer, type, range };
       }
     } else if (ast.target.kind === 'Super') {
@@ -3895,6 +3893,7 @@ class Binder {
       const methods = this.methodsOf((self.type as ClassT).symbol, ast.name).filter(m => !m.isStatic);
       const chosen = this.chooseQuietly(methods, params.map((_, i) => arg(i)), range, ast.name, self.type);
       if (!chosen) return unfit(methods, (self.type as ClassT).symbol, undefined, self.type);
+      this.numbered(range);
       body = { kind: 'Call', method: chosen.method, dispatch: 'special', target: self, args: chosen.args, type: chosen.returnType, range };
     } else if (this.refTargetIsType(ast)) {
       const type = this.typeOfRefTarget(ast)!;
@@ -3945,7 +3944,7 @@ class Binder {
       this.ctx.misfits?.push(...this.diagnostics.slice(before));
     }
     const node: B.BLambda = {
-      kind: 'Lambda', type: target, sam: fn.sam, params, body, captures: [], usesThis, name: '', owner: this.ctx.cls, samReturn: fn.returnType, text: this.sourceText(range), range,
+      kind: 'Lambda', type: target, sam: fn.sam, params, body, captures: [], usesThis, owner: this.ctx.cls, samReturn: fn.returnType, text: this.sourceText(range), range,
       methodRef: true, receiver,
     };
     if (usesThis) this.markThisUse();
@@ -3961,11 +3960,27 @@ class Binder {
     return chosen;
   }
 
-  /** As javac names a lambda's method: `lambda$main$0`, numbered in its class. */
-  private lambdaName(): string {
-    const m = this.ctx.method;
-    const where = m ? (m.isConstructor ? 'new' : m.name) : this.ctx.isStatic ? 'static' : 'new';
-    return `lambda$${where}$${this.ctx.cls.lambdaCount++}`;
+  /** The lambdas of each class by where they are in the source: a generic call binds its lambdas again with its target. */
+  private readonly lambdas = new Map<ClassSymbol, Map<string, { range: A.Range; where: string; impl: { name: string } }>>();
+
+  /** The method of a lambda, or of a method reference javac makes one of (its frame isn't shown), to be numbered in its class. */
+  private numbered(range: A.Range): { name: string } {
+    const { cls, method: m, isStatic } = this.ctx;
+    let known = this.lambdas.get(cls);
+    if (!known) this.lambdas.set(cls, known = new Map());
+    const key = `${range.start}-${range.end}`;
+    const where = m ? (m.isConstructor ? 'new' : m.name) : isStatic ? 'static' : 'new';
+    const lambda = known.get(key) ?? { range, where, impl: { name: '' } };
+    known.set(key, lambda);
+    return lambda.impl;
+  }
+
+  /** Name each lambda's method as javac does, `lambda$main$0`: numbered in its class once everything has a type, in the source's order, one inside another before it (#167). */
+  private nameLambdas(): void {
+    for (const known of this.lambdas.values()) {
+      const inOrder = [...known.values()].sort((a, b) => a.range.end - b.range.end || b.range.start - a.range.start);
+      inOrder.forEach(({ where, impl }, i) => { impl.name = `lambda$${where}$${i}`; });
+    }
   }
 
   /** A piece of the source on one line, for drawing a lambda. */
@@ -4317,6 +4332,9 @@ class Binder {
       return this.fold({ kind: 'Concat', left, right, type: this.stringType, range });
     }
     if (isLoose(lt) || isLoose(rt)) {
+      // Compared with null or an object, or of a class JavaTutor lacks: which object it is, nothing to unbox (#159).
+      const isObject = (t: JType) => t.tag === 'null' || (t.tag === 'dynamic' && t.gap !== undefined) || (isReference(t) && !isLoose(t) && !primitiveOf(t));
+      if ((op === '==' || op === '!=') && (isObject(lt) || isObject(rt))) return { kind: 'RefEquals', negate: op === '!=', left, right, type: BOOLEAN, range };
       const type = ['==', '!=', '<', '>', '<=', '>='].includes(op) ? BOOLEAN : DYNAMIC;
       return { kind: 'Binary', op, left, right, type, range };
     }
@@ -5099,12 +5117,17 @@ function canCompleteNormally(s: A.Stmt): boolean {
   }
 }
 
+/** The value a static member is reached through, kept for what evaluating it does: a variable does nothing (#150). */
+function through(value: B.BExpr | undefined): { through?: B.BExpr } {
+  return value && value.kind !== 'Local' && value.kind !== 'This' && value.kind !== 'OuterThis' ? { through: value } : {};
+}
+
 /** The constant value of a bound expression, if it is one: a folded constant, or a constant variable named by its simple name. */
 function constantOf(e: B.BExpr | undefined): ConstValue | undefined {
   if (!e) return undefined;
   if (e.kind === 'Const') return e.value === null ? undefined : e.value;
   if (e.kind === 'Local') return e.local.isFinal ? e.local.constant : undefined;
-  if (e.kind === 'StaticField') return e.field.isFinal ? e.field.constant : undefined;
+  if (e.kind === 'StaticField') return e.field.isFinal && !e.through ? e.field.constant : undefined;
   if (e.kind === 'Field') return instanceConstant(e);
   return undefined;
 }
@@ -5130,7 +5153,7 @@ function foldValue(e: B.BExpr): ConstValue | undefined {
   try {
     switch (e.kind) {
       case 'Local': return e.local.isFinal ? e.local.constant : undefined;
-      case 'StaticField': return e.field.isFinal && e.field.isStatic ? e.field.constant : undefined;
+      case 'StaticField': return e.field.isFinal && e.field.isStatic && !e.through ? e.field.constant : undefined;
       case 'Field': return instanceConstant(e);
       case 'Unary': {
         const p = prim(e.operand);

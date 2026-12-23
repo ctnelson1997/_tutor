@@ -17,7 +17,8 @@ export {
   scannerRemaining,
   tokenizerRemaining,
 } from './collections';
-export { LIST_LIKE, SET_LIKE, MAP_LIKE, VIEW_CLASSES, charArrayText, valuesEqual, libraryEquals, elementsOf } from './util';
+export { LIST_LIKE, SET_LIKE, MAP_LIKE, VIEW_CLASSES } from './classNames';
+export { charArrayText, valuesEqual, libraryEquals, elementsOf } from './util';
 export { hashCodeOf, libraryHashCode, identityHashCode, formatHooks } from './hashing';
 export { selfCalling, FILLED_BY } from './selfCalls';
 export { definedClass, enumValues } from './registry';

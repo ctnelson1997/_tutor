@@ -42,6 +42,36 @@ function firstElements(elements: readonly JavaValue[], heap: Heap): HeapObject['
 }
 
 /**
+ * What a library object's card is called. A collection that refuses changes
+ * says so, as it looks like one that doesn't (#158): the JDK's own names
+ * (`ImmutableCollections$ListN`) would say it less plainly.
+ */
+function cardName(obj: JavaObject): string {
+  if (obj.className === 'MapEntry') return 'Map.Entry';
+  if (obj.fields.has('__reversed__')) return 'reversed view';
+  if (obj.fields.has('__unmodifiable__')) return 'unmodifiable view';
+  switch (obj.state?.restriction) {
+    case 'immutable': return 'immutable';
+    case 'fixedSize': return 'Arrays.asList';
+  }
+  return obj.className;
+}
+
+const drawnStrings = new WeakMap<JavaValue, RuntimeValue>();
+/** How much of a string a step shows: more than the page does when asked for it all. */
+const MAX_TEXT = 100_000;
+
+function drawString(text: string): RuntimeValue {
+  if (text.length <= MAX_TEXT) {
+    const display = stringLiteral(text);
+    // Nothing escaped in a long one: the page writes the same literal from the value, which is posted once then.
+    return text.length > 1000 && display.length === text.length + 2 ? { type: 'string', value: text } : { type: 'string', value: text, display };
+  }
+  const start = text.slice(0, MAX_TEXT);
+  return { type: 'string', value: start, display: `${stringLiteral(start)} … (${text.length.toLocaleString('en-US')} characters in all)` };
+}
+
+/**
  * A value as a step shows it. Primitives and strings carry Java's own
  * rendering (`display`), so a char shows as 'B' (not like the String "B"),
  * a double as 5.0, a float as Java prints it (1.1, not 1.100000023841858),
@@ -61,8 +91,12 @@ export function javaToRuntime(val: JavaValue, heap: Heap): RuntimeValue {
           return { type: 'number', value: val.value as number, display: javaValueToString(val, heap) };
         default: return { type: 'number', value: val.value as number };
       }
-    case 'string':
-      return { type: 'string', value: val.value, display: stringLiteral(val.value) };
+    case 'string': {
+      // Drawn once (#154): a string never changes, and a long one is on every step.
+      let shown = drawnStrings.get(val);
+      if (!shown) drawnStrings.set(val, shown = drawString(val.value));
+      return shown;
+    }
     case 'null':
       return { type: 'null', value: null };
     case 'arrayRef':
@@ -138,7 +172,8 @@ export function serializeObject(id: string, entry: JavaObject, heap: Heap): Heap
   // A program's class that extends a collection (#118): its contents, then the fields its own classes declare, as `.name`.
   const own = entry.base ? fields().filter(p => !p.key.startsWith('__')).map(p => ({ ...p, key: `.${p.key}` })) : [];
   // One drawn in part is labeled with its size.
-  const sized = (size: number, max: number) => (size > max ? `${cls}, size ${size}` : cls);
+  const name = entry.base ? cls : cardName(entry);
+  const sized = (size: number, max: number) => (size > max ? `${name}, size ${size}` : name);
   const map = mapContents(entry, heap);
   if (map) {
     return { id, objectType: 'map', label: sized(map.keys.length, MAX_ENTRIES), properties: [...mapEntries(map.keys, map.values, heap), ...own] };
@@ -151,7 +186,7 @@ export function serializeObject(id: string, entry: JavaObject, heap: Heap): Heap
     };
   }
   const defined = definedClass(cls), draw = defined?.draw;
-  const label = defined?.label?.(entry) ?? cls;
+  const label = defined?.label?.(entry) ?? cardName(entry);
   // System.out is its name.
   if (defined?.label && !draw && label !== cls) return { id, objectType: 'value', label, properties: [] };
   if (defined?.value) return { id, objectType: 'value', label: `${cls} ${defined.text!(entry, { heap }, { kind: 'objectRef', heapId: id, className: cls })}`, properties: [] };

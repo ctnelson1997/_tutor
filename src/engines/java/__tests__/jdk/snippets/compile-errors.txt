@@ -1412,13 +1412,13 @@ throw foo();
 throw new Foo("a");
 Runnable r = () -> foo(); Runnable q = () -> { int z = "a"; }; Function<Integer, Integer> f = x -> x.foo(); Function<Integer, Integer> g = x -> foo(x);
 List.of(1, 2).forEach(x -> foo(x)); List.of(1).stream().map(x -> x.foo()).toList(); List.of(1).stream().filter(x -> x).count(); List.of(1).stream().map(x -> x + 1).foo();
-[#148] Double d = 3.7; int i = (int) d; System.out.println(i);
-[#148] Integer n = 65; char c = (char) n; System.out.println(c);
-[#148] Long l = 5L; int i = (int) l;
-[#148] Integer n = 5; byte b = (byte) n; short s = (short) n;
-[#148] Character c = 'a'; int i = (int) c; short s = (short) c;
-[#148] List<Double> l = List.of(1.5); int i = (int) l.get(0);
-[#148] Map<String, Double> m = Map.of("a", 1.5); int i = (int) m.get("a"); long r = Math.round(m.get("a"));
+Double d = 3.7; int i = (int) d; System.out.println(i);
+Integer n = 65; char c = (char) n; System.out.println(c);
+Long l = 5L; int i = (int) l;
+Integer n = 5; byte b = (byte) n; short s = (short) n;
+Character c = 'a'; int i = (int) c; short s = (short) c;
+List<Double> l = List.of(1.5); int i = (int) l.get(0);
+Map<String, Double> m = Map.of("a", 1.5); int i = (int) m.get("a"); long r = Math.round(m.get("a"));
 Double d = 5; Double e = 5.0f; Double f = (double) 5; Double g = 5d; Float h = 5.0; Float k = 5f;
 [#157] int x = 1; ## ## class C implements Iterator<String> { }
 int x = 1; ## ## class C implements Comparator<String> { }
@@ -1471,7 +1471,7 @@ Integer i = 1; if (i == "a") { }
 Integer i = 1; Long l = 1L; if (i == l) { }
 [#157] Character C = 'a'; short v = (C /= 2);
 Character C = 'a'; C /= 2; int w = C++;
-[#148] Integer n = 1; byte b = (byte) n;
+Integer n = 1; byte b = (byte) n;
 int x = 1; ## static class A { static int f; } int g() { return super.f; }
 int x = 1; ## static class B { } static class C extends B { static int h() { return super.hashCode(); } }
 if (!(1 instanceof Integer)) { }

@@ -290,12 +290,17 @@ export function assignable(s: JType, t: JType, b: Builtins, constant?: number | 
   return false;
 }
 
-/** Can `s` be cast to `t` (JLS §5.5), roughly: any primitive pair but boolean, boxing/unboxing, and related reference types. */
+/**
+ * Can `s` be cast to `t` (JLS §5.5), roughly: any primitive pair but boolean;
+ * a box to its own primitive or a wider one, and what a box can be in
+ * (Object, Number, Comparable) to that box's primitive (#148); related
+ * reference types.
+ */
 export function castable(s: JType, t: JType, b: Builtins): boolean {
   if (isLoose(s) || isLoose(t)) return true;
   if (s.tag === 'primitive' && t.tag === 'primitive') return (s.name === 'boolean') === (t.name === 'boolean');
   if (s.tag === 'primitive') return invocable(s, t, true, b);
-  if (t.tag === 'primitive') return invocable(s, t, true, b) || (s.tag === 'class' && s.symbol === b.object) || unboxedType(s) !== undefined;
+  if (t.tag === 'primitive') return invocable(s, t, true, b) || isSubtype(classType(b.box(t.name)), s.tag === 'typevar' ? s.bound : s, b);
   if (isSubtype(s, t, b) || isSubtype(t, s, b)) return true;
   if (s.tag === 'class' && s.symbol.intersection) return s.symbol.intersection.every(c => castable(c, t, b));
   // An interface can be cast to or from any class that isn't final.

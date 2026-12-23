@@ -50,6 +50,18 @@ export class ClassSymbol {
   staticContext = false;
   /** A local or anonymous class's copies of the enclosing locals it reads, as javac's `val$x` fields. */
   readonly captures = new Map<LocalSymbol, FieldSymbol>();
+  /** Its objects have an enclosing one: an inner class, or a local or anonymous one outside a static context. */
+  get hasEnclosingInstance(): boolean {
+    return this.isLocal || this.isAnonymous ? !this.staticContext : this.isInner;
+  }
+
+  /** What javac calls the field holding the enclosing instance: `this$0`, and `this$1` in an inner class of an inner class. */
+  get outerFieldName(): string {
+    let level = 0;
+    for (let c = this.outer; c?.hasEnclosingInstance; c = c.outer) level++;
+    return `this$${level}`;
+  }
+
   /** The field holding the enclosing instance (`this$0`) of an inner class, or of a local or anonymous class that uses it. */
   outerField?: FieldSymbol;
   /**
@@ -68,8 +80,7 @@ export class ClassSymbol {
   bodyRange?: A.Range;
   /** An anonymous class made with `<>`: each of its methods that isn't private must override one (#111). */
   fromDiamond = false;
-  /** For naming the lambdas and anonymous classes declared in this class. */
-  lambdaCount = 0;
+  /** For naming the anonymous classes declared in this class. */
   anonymousCount = 0;
   /** How many local classes of each name: `Main$1A`, `Main$1B`, then another method's `Main$2A`. */
   readonly localCounts = new Map<string, number>();

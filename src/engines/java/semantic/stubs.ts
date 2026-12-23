@@ -2151,6 +2151,40 @@ public final class StringJoiner {
   public StringJoiner merge(StringJoiner other);
   public int length();
 }
+public class BitSet implements Cloneable, java.io.Serializable {
+  public BitSet() {}
+  public BitSet(int nbits) {}
+  public static BitSet valueOf(long[] longs);
+  public static BitSet valueOf(byte[] bytes);
+  public void set(int bitIndex);
+  public void set(int bitIndex, boolean value);
+  public void set(int fromIndex, int toIndex);
+  public void set(int fromIndex, int toIndex, boolean value);
+  public void clear();
+  public void clear(int bitIndex);
+  public void clear(int fromIndex, int toIndex);
+  public void flip(int bitIndex);
+  public void flip(int fromIndex, int toIndex);
+  public boolean get(int bitIndex);
+  public BitSet get(int fromIndex, int toIndex);
+  public int nextSetBit(int fromIndex);
+  public int nextClearBit(int fromIndex);
+  public int previousSetBit(int fromIndex);
+  public int previousClearBit(int fromIndex);
+  public int length();
+  public int size();
+  public int cardinality();
+  public boolean isEmpty();
+  public boolean intersects(BitSet set);
+  public void and(BitSet set);
+  public void or(BitSet set);
+  public void xor(BitSet set);
+  public void andNot(BitSet set);
+  public long[] toLongArray();
+  public byte[] toByteArray();
+  public IntStream stream();
+  public Object clone();
+}
 public final class Arrays {
   private Arrays() {}
   public static String toString($any a);
