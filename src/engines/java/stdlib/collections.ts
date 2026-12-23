@@ -67,7 +67,7 @@ import { newRandom, randomMethod } from './random';
 import { LIST_LIKE, MAP_LIKE, SET_LIKE } from './classNames';
 import { type TreePlace, type TreeShape, balancedTree, descend, insertNode, removeNode, treeSize } from './redBlack';
 import { FUNCTION_CLASSES, applyFunction, functionalMethod, isOptionalClass, optionalMethod } from './functional';
-import { isStreamClass, streamMethod, streamStatic, collectionStream, streamOf } from './streams';
+import { isStreamClass, streamMethod, streamStatic, collectionStream, streamOf, newSpliterator } from './streams';
 
 /** The collections' methods that take functions (#16). */
 const FUNCTIONAL_METHODS = new Set(['forEach', 'removeIf', 'replaceAll', 'computeIfAbsent', 'computeIfPresent', 'compute', 'merge']);
@@ -421,6 +421,13 @@ export function callInstanceMethod(
   if (method === 'clone' && args.length === 0 && CLONEABLE.has(cls) && c.obj.fields.size > 0 && !state?.restriction && !state?.view) return cloneOf(c);
   if (cls === 'MapEntry') return entryMethod(c, method, args);
   if ((method === 'stream' || method === 'parallelStream') && args.length === 0 && collectionElements(c.obj, ctx.heap)) return collectionStream(ref, ctx, inNaturalOrder(c));
+  if (method === 'spliterator' && args.length === 0 && collectionElements(c.obj, ctx.heap)) {
+    let it: ReturnType<typeof forEachIterator>, given = 0;
+    return newSpliterator({
+      next: () => { it ??= forEachIterator(ref, ctx)!; if (!it.hasNext()) return undefined; given++; return it.next(); },
+      left: () => collectionElements(c.obj, ctx.heap)!.length - given,
+    }, ctx);
+  }
   if (FUNCTIONAL_METHODS.has(method)) {
     const r = collectionFunctional(ref, method, args, mapContents(c.obj, ctx.heap) !== undefined, ctx);
     if (r) return r;

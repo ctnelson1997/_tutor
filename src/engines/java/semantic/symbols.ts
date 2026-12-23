@@ -78,6 +78,10 @@ export class ClassSymbol {
   extendsGap = false;
   /** An anonymous class's body, at whose `{` javac points at the class. */
   bodyRange?: A.Range;
+  /** The type an anonymous class is made of, in its `new`. */
+  superRange?: A.Range;
+  /** What its declaration extends and can't: an enum, Enum or Record (#153). */
+  badSuper?: ClassSymbol;
   /** An anonymous class made with `<>`: each of its methods that isn't private must override one (#111). */
   fromDiamond = false;
   /** For naming the anonymous classes declared in this class. */
@@ -95,7 +99,9 @@ export class ClassSymbol {
   }
 
   get isInterface(): boolean { return this.kind === 'interface' || this.kind === 'annotation'; }
-  get isFinal(): boolean { return this.modifiers.has('final') || this.kind === 'enum' || this.kind === 'record'; }
+  get isFinal(): boolean { return this.modifiers.has('final') || (this.kind === 'enum' && !this.hasConstantBodies) || this.kind === 'record'; }
+  /** An enum some of whose constants have class bodies: they extend it. */
+  get hasConstantBodies(): boolean { return this.decl?.kind === 'EnumDecl' && this.decl.constants.some(c => c.body); }
   get isAbstract(): boolean { return this.modifiers.has('abstract') || this.isInterface; }
   /** A nested class that isn't static: its objects belong to an object of the enclosing class (an inner class). */
   get isInner(): boolean {

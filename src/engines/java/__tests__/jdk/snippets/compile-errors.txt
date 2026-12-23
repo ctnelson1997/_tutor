@@ -1243,36 +1243,36 @@ int x = 1; ## void f() { h(); class R { void g() { h(); } } try { } catch (java.
 int x = 1; ## void f() { h(); try { h(); } catch (Exception e) { } catch (RuntimeException q) { } } void h() throws Exception { }
 int x = 1; ## { h(); } Main() { try { } catch (java.io.IOException e) { } h(); } void h() throws Exception { }
 int x = 1; ## static class L { static class Bad extends Exception { } } static class T { static class Bad extends Exception { } } void f() { throw new L.Bad(); } void g() { try { throw new L.Bad(); } catch (T.Bad b) { } }
-[#153] int x = 1; ## ## interface I { String m(); } class A { String m() { return ""; } } class B extends A implements I { }
-[#153] int x = 1; ## ## interface I { String m(); } class A { public static String m() { return ""; } } class B extends A implements I { }
-[#153] int x = 1; ## ## interface I { String m(); } class A { public int m() { return 1; } } class B extends A implements I { }
-[#153] int x = 1; ## ## interface I { void m(); } class A { public void m() throws Exception { } } class B extends A implements I { }
-[#157] int x = 1; ## ## interface I { void a(); void b(); } class C implements I { }
-[#157] int x = 1; ## ## interface I { void a(); void b(int x); void b(String s); } class C implements I { public void a() { } }
-[#157] int x = 1; ## ## abstract class S { abstract void p(); abstract void q(); void r() { } } class C extends S { }
-[#157] int x = 1; ## ## interface I { void a(); } class C implements I { } class D extends C { }
-[#157] new C() { }; ## ## interface I { void a(); } class C implements I { }
-[#157] new C().a(); ## ## interface I { void a(); } class C implements I { }
-[#157] new C(1) { }; ## ## class C { C(String s) { } }
+int x = 1; ## ## interface I { String m(); } class A { String m() { return ""; } } class B extends A implements I { }
+int x = 1; ## ## interface I { String m(); } class A { public static String m() { return ""; } } class B extends A implements I { }
+int x = 1; ## ## interface I { String m(); } class A { public int m() { return 1; } } class B extends A implements I { }
+int x = 1; ## ## interface I { void m(); } class A { public void m() throws Exception { } } class B extends A implements I { }
+int x = 1; ## ## interface I { void a(); void b(); } class C implements I { }
+int x = 1; ## ## interface I { void a(); void b(int x); void b(String s); } class C implements I { public void a() { } }
+int x = 1; ## ## abstract class S { abstract void p(); abstract void q(); void r() { } } class C extends S { }
+int x = 1; ## ## interface I { void a(); } class C implements I { } class D extends C { }
+new C() { }; ## ## interface I { void a(); } class C implements I { }
+new C().a(); ## ## interface I { void a(); } class C implements I { }
+new C(1) { }; ## ## class C { C(String s) { } }
 new C(1, 2) { void f() { } }; ## ## class C { C(String s) { } C() { } }
 f((String) null, 2); ## static void f(int a, int b) { }
-[#157] f((Object) 1); ## static void f(String s) { }
-[#157] f((Number) 8, 1); ## static void f(boolean a, double b) { }
-[#157] f(new int[]{9}); ## static void f(int a) { }
+f((Object) 1); ## static void f(String s) { }
+f((Number) 8, 1); ## static void f(boolean a, double b) { }
+f(new int[]{9}); ## static void f(int a) { }
 f(new int[3]); ## static void f(int a) { }
-[#157] f(new int[]{9}, 1); ## static void f(int a, int b) { }
+f(new int[]{9}, 1); ## static void f(int a, int b) { }
 String s = new int[]{1};
-[#157] int k = Long.valueOf(3);
-[#157] short k = Integer.valueOf(3);
-[#157] f(Long.valueOf(1)); ## static void f(int a) { }
-[#157] f(Integer.valueOf(1)); ## static void f(short a) { }
-[#157] f(Double.valueOf(1)); ## static void f(int a) { }
-[#157] f(1, Long.valueOf(1)); ## static void f(int... a) { } static void f(String s) { }
-[#153] System.out.println(new C().f); ## ## interface I { int f = 1; } class B { int f = 2; } class C extends B implements I { }
-[#153] System.out.println(C.f); ## ## interface I { int f = 1; } interface J { int f = 2; } class C implements I, J { }
-[#153] int x = 1; ## ## interface I { int f = 1; } interface J { int f = 2; } class C implements I, J { int g() { return f; } }
+int k = Long.valueOf(3);
+short k = Integer.valueOf(3);
+f(Long.valueOf(1)); ## static void f(int a) { }
+f(Integer.valueOf(1)); ## static void f(short a) { }
+f(Double.valueOf(1)); ## static void f(int a) { }
+f(1, Long.valueOf(1)); ## static void f(int... a) { } static void f(String s) { }
+System.out.println(new C().f); ## ## interface I { int f = 1; } class B { int f = 2; } class C extends B implements I { }
+System.out.println(C.f); ## ## interface I { int f = 1; } interface J { int f = 2; } class C implements I, J { }
+int x = 1; ## ## interface I { int f = 1; } interface J { int f = 2; } class C implements I, J { int g() { return f; } }
 int x = 1; ## static class B { int g; } static class C extends B { static int h() { return super.g; } }
-[#157] int x = 1; ## static class B { } static class C extends B { static int h() { return super.g; } }
+int x = 1; ## static class B { } static class C extends B { static int h() { return super.g; } }
 int x = 1; ## static class B { int g() { return 1; } } static class C extends B { static int h() { return super.g(); } }
 C.m(); ## ## interface I { static void m() { } } class C implements I { }
 new C().m(1); ## ## interface I { static void m(int x) { } } class C implements I { void m(String s) { } void m(char c) { } }
@@ -1281,7 +1281,7 @@ f(null); ## static void f(String c) { } static void f(Integer c) { } static void
 [#149] int x = 1; ## void f(Comparable<?> c) { int y = c; } void g(java.util.List<?> l) { String s = l.get(0); }
 [#149] int x = 1; ## void g(java.util.List<? extends Number> l) { l.add(1); }
 int x = 1; ## ## class A { private int h; } class B extends A { int g() { return h; } } class C extends B { int k() { return this.h + super.h; } }
-[#157] int x = 1; ## ## class A { private static int h; } class B extends A { static int g() { return h; } static int k() { return super.h; } }
+int x = 1; ## ## class A { private static int h; } class B extends A { static int g() { return h; } static int k() { return super.h; } }
 int x = 1; ## ## abstract class A { abstract int f(); } class B extends A { int f() { return super.f(); } }
 int x = 1; ## ## abstract class A { abstract void f(long a); } class B extends A { void f(int a) { } }
 new A(); new I(); ## ## abstract class A { } interface I { void f(); }
@@ -1311,7 +1311,7 @@ this.toString(); super.toString(); foo(); int v = foo; Main.foo(); Main.bar = 1;
 int x = 1; ## static void g(List<Number> l) { } void f() { List<Integer> li = new ArrayList<>(); g(li); }
 int x = 1; ## static double sum(List<? extends Number> l) { return 0; } void f() { List<Object> o = new ArrayList<>(); sum(o); }
 int x = 1; ## static <T extends Comparable<T>> T max(List<T> l) { return l.get(0); } void f() { max(new ArrayList<Object>()); }
-[#157] int x = 1; ## static <T> void swap(T[] a, int i, int j) { } void f() { int[] a = {1}; swap(a, 0, 0); }
+int x = 1; ## static <T> void swap(T[] a, int i, int j) { } void f() { int[] a = {1}; swap(a, 0, 0); }
 Object o = new ArrayList<String>(); List<String> l = o;
 List<String> raw = new ArrayList(); raw.add(5);
 int[] a = new int[3]{1, 2, 3};
@@ -1355,7 +1355,7 @@ assert 1; assert true : foo(); synchronized (1) { } throw null;
 int x = 1; ## static int f(int a, String b) { return 1; } void g() { f("a", 1); f(1); f(1, "b", 2); f(); int y = f(1, 2); f(1, null); f(1.0, "s"); f('a', "s"); }
 int x = 1; ## static class A { A(int a) { } } static class B extends A { } static class C extends A { C() { } } static class D extends A { D() { int q = 1; super(q); } } void f() { new A(); new A("s"); new A(1, 2); }
 int x = 1; ## interface I { void f(); } class A implements I { void f() { } } class B extends I { } class C implements Object { } interface D extends Object { } interface E implements I { } class F extends String { } class G extends F, A { }
-[#153] System.out.println(null);
+System.out.println(null);
 int r = Math.max(y, 1);
 int r = Math.max(foo(), 1);
 String s = "a"; int r = Math.max(s.foo(), 1);
@@ -1364,7 +1364,7 @@ String s = "a"; s -= s.foo();
 int i = 1; i += -"s";
 int i = 1; i = i * foo();
 int i = 1; if (foo() && i > 0) { }
-[#157] int i = 1; if (i && foo()) { }
+int i = 1; if (i && foo()) { }
 int i = 1; if (!foo()) { }
 String s = "a"; System.out.println(s.length + 1);
 String s = "a"; System.out.println(s.size() * 2 + "x");
@@ -1377,14 +1377,14 @@ double d = Math.sqrt("4") * 2;
 double d = Math.sqroot(4) * 2;
 int n = Integer.parseInt(5) + 1;
 String s = String.valueOf(foo());
-[#157] f(foo()); ## static void f(int a) { } static void f(String a) { }
+f(foo()); ## static void f(int a) { } static void f(String a) { }
 f(foo(), 1); ## static void f(int a, int b) { }
 f(g()); ## static void f(int a) { } static void g() { }
 int x = f(1) + 1; ## static void f(int a) { }
 String s = "a" + f(1); ## static void f(int a) { }
 System.out.println(f(1)); ## static void f(int a) { }
-[#157] if (1 == true) { }
-[#157] if (1.5 == false) { }
+if (1 == true) { }
+if (1.5 == false) { }
 if ("a" == 1) { }
 if ("a" == 'a') { }
 String s = "a"; if (s == 1 || s != 2) { }
@@ -1420,25 +1420,25 @@ Character c = 'a'; int i = (int) c; short s = (short) c;
 List<Double> l = List.of(1.5); int i = (int) l.get(0);
 Map<String, Double> m = Map.of("a", 1.5); int i = (int) m.get("a"); long r = Math.round(m.get("a"));
 Double d = 5; Double e = 5.0f; Double f = (double) 5; Double g = 5d; Float h = 5.0; Float k = 5f;
-[#157] int x = 1; ## ## class C implements Iterator<String> { }
+int x = 1; ## ## class C implements Iterator<String> { }
 int x = 1; ## ## class C implements Comparator<String> { }
 int x = 1; ## ## class C implements Iterator<String> { public boolean hasNext() { return false; } }
-[#157] int x = 1; ## ## class C implements Map.Entry<String, Integer> { }
-[#157] int x = 1; ## ## class C implements CharSequence { }
-[#157] int x = 1; ## ## class C implements ListIterator<String> { }
-[#157] int x = 1; ## ## interface Shape { double area(); double perimeter(); } class Sq implements Shape { double s; }
+int x = 1; ## ## class C implements Map.Entry<String, Integer> { }
+int x = 1; ## ## class C implements CharSequence { }
+int x = 1; ## ## class C implements ListIterator<String> { }
+int x = 1; ## ## interface Shape { double area(); double perimeter(); } class Sq implements Shape { double s; }
 int x = 1; ## ## interface Shape { double area(); double perimeter(); } class Sq implements Shape { public double area() { return 1; } }
-[#157] int x = 1; ## ## abstract class A { abstract void a(); abstract void b(); abstract void c(); } class B extends A { void c() { } }
+int x = 1; ## ## abstract class A { abstract void a(); abstract void b(); abstract void c(); } class B extends A { void c() { } }
 Comparator<String> c = new Comparator<>() { }; Iterator<Integer> it = new Iterator<Integer>() { public Integer next() { return 1; } };
-[#157] interface P { void a(); void b(); } P p = new P() { };
+interface P { void a(); void b(); } P p = new P() { };
 int x = 1; ## ## class A { private final int v; A(int v) { this.v = v; } } class B extends A { int get() { return v; } }
 int x = 1; ## ## class T<K> { K key; } class U { T<String> t = new T<>(); int g() { return t.key; } void h() { t.key = 5; } }
 System.out.println(LocalDate.of(2024, 2, 28).plusDays(2));
 String a = "hello"; String b = "hel" + "lo"; String c = "hel"; String d = c + "lo"; System.out.println((a == b) + " " + (a == d) + " " + (a == d.intern()) + " " + a.equals(d) + " " + System.identityHashCode(a) == "x"); System.out.println("a".compareTo("b") + "abc".indexOf("") + "abc".lastIndexOf("") + "".compareTo("a") + "abcabc".indexOf("c", 3) + "x".equals(null) + "aXb".equalsIgnoreCase("AxB"));
-[#153] int x = 1; ## ## class A<T> extends Exception { }
-[#157] int x = 1; ## <T extends Exception> void f() { try { } catch (T e) { } }
-[#153] int x = 1; ## ## enum E { A, B } class G extends E { }
-[#153] int x = 1; ## ## enum E { A, B; E() { super(); } }
+int x = 1; ## ## class A<T> extends Exception { }
+int x = 1; ## <T extends Exception> void f() { try { } catch (T e) { } }
+int x = 1; ## ## enum E { A, B } class G extends E { }
+int x = 1; ## ## enum E { A, B; E() { super(); } }
 int x = 1; ## ## enum F { X; public F() { } }
 int x = 1; ## abstract class A { abstract int f() { return 1; } }
 int x = 1; ## abstract class A { int g(); }
@@ -1448,7 +1448,7 @@ int x = 1; ## abstract class A { abstract final void j(); }
 int x = 1; ## class B { abstract void k(); }
 int x = 1; ## void f() { try { g(); } catch (IOException e) { } } void g() { }
 int x = 1; ## void i() { try { } catch (Exception e) { } catch (RuntimeException e) { } }
-[#153] int x = 1; ## @SuppressWarnings void i() { }
+int x = 1; ## @SuppressWarnings void i() { }
 var c = {1};
 var a; var b = null;
 var e = 1, f = 2; var g[] = new int[1];
@@ -1458,25 +1458,123 @@ int x = 1; ## class A { A(String s) { this(s); } }
 int x = 1; ## class A { void f() { super(); } }
 int x = 1; ## void f() { a: for (;;) { b: { break c; } } }
 int x = 1; ## void g() { a: { continue a; } }
-[#153] int x = 1; ## void i() { a: a: for (;;) { } }
-[#153] int x = 1; ## void i() { a: for (;;) { a: for (;;) { } } }
+int x = 1; ## void i() { a: a: for (;;) { } }
+int x = 1; ## void i() { a: for (;;) { a: for (;;) { } } }
 f(1, 2); ## static void f(Integer... b) { } static void f(int... b) { }
 f(1, 2); ## static void f(Object... a) { } static void f(int... b) { }
-[#157] char c = 'a'; if (c == true) { }
+char c = 'a'; if (c == true) { }
 char c = 'a'; if (c == "a") { }
-[#157] boolean b = true; if (b == 1) { }
+boolean b = true; if (b == 1) { }
 boolean b = true; if (b == "true") { }
-[#157] Integer i = 1; if (i == true) { }
+Integer i = 1; if (i == true) { }
 Integer i = 1; if (i == "a") { }
 Integer i = 1; Long l = 1L; if (i == l) { }
-[#157] Character C = 'a'; short v = (C /= 2);
+Character C = 'a'; short v = (C /= 2);
 Character C = 'a'; C /= 2; int w = C++;
 Integer n = 1; byte b = (byte) n;
 int x = 1; ## static class A { static int f; } int g() { return super.f; }
 int x = 1; ## static class B { } static class C extends B { static int h() { return super.hashCode(); } }
 if (!(1 instanceof Integer)) { }
 int[] a = {1}; String s = a;
-[#157] int x = 1; ## static <T> void swap(T[] a) { } void f() { int[] a = {1}; swap(a); }
-[#157] f(1, 2); ## static void f(Object... a) { } static void f(Integer... b) { } static void f(int... b) { }
-[#157] int x = 1; ## abstract class A { abstract int f() { return 1; } abstract static void h(); }
-[#157] int x = 1; ## class A { A(String s) { this(s); } void f() { super(); } }
+int x = 1; ## static <T> void swap(T[] a) { } void f() { int[] a = {1}; swap(a); }
+f(1, 2); ## static void f(Object... a) { } static void f(Integer... b) { } static void f(int... b) { }
+int x = 1; ## abstract class A { abstract int f() { return 1; } abstract static void h(); }
+int x = 1; ## class A { A(String s) { this(s); } void f() { super(); } }
+int x = 1; ## ## interface I { String m(); } class B implements I { public int m() { return 1; } }
+int x = 1; ## ## interface I { String m(); } class B implements I { public static String m() { return ""; } }
+int x = 1; ## ## interface I { String m(); void n(); } class B implements I { String m() { return ""; } }
+int x = 1; ## ## abstract class I { abstract String m(); abstract void n(); } class B extends I { int m() { return 1; } void n() { } }
+int x = 1; ## ## interface I { String m(); void n(); } class A { String m() { return ""; } void n() { } } class B extends A implements I { }
+int x = 1; ## ## interface I { String m(); } class A { String m() { return ""; } } class B extends A implements I { void k() { int i = "s"; } }
+int x = 1; ## ## interface I { String m(); } class A { String m() { return ""; } } abstract class B extends A implements I { }
+int x = 1; ## ## interface I<T> { T m(T t); } class A { public Object m(Object t) { return ""; } } class B extends A implements I<String> { }
+int x = 1; ## ## interface I<T> { void m(T t); } class A { public void m(Object t) { } } class B extends A implements I<String> { }
+int x = 1; ## ## class A implements Comparable<A> { int compareTo(A a) { return 0; } }
+int x = 1; ## ## class T { boolean equals(T o) { return true; } } class A { protected void run() { } } class B extends A implements Runnable { }
+Runnable r = new B() { }; ## ## class B { void run() { } } interface I { void run(); } class C extends B implements I { }
+Object o = new A() { }; ## ## abstract class A implements I { void m() { } } interface I { void m(); }
+int x = 1; ## ## enum E implements I { A, B; void m() { } } interface I { void m(); }
+int x = 1; ## ## record R(int a) implements I { } interface I { String a(); }
+int x = 1; ## ## record R(int a) implements I { } interface I { int a(); int b(); }
+int x = 1; ## ## interface I { default void m() { } } class A { void m() { } } class B extends A implements I { }
+int x = 1; ## ## interface I { default int m() { return 1; } } class A { public String m() { return ""; } } class B extends A implements I { }
+int x = 1; ## ## interface I { int m(); } interface J { String m(); } abstract class B implements I, J { }
+int x = 1; ## ## interface I { int m(); } interface J { String m(); } interface K extends I, J { }
+int x = 1; ## ## interface I { int m(); } abstract class A { abstract String m(); } abstract class B extends A implements I { }
+int x = 1; ## ## interface I { Object m(); } interface J { String m(); } class B implements I, J { public Object m() { return 1; } }
+int x = 1; ## ## class G<T> { class In extends Exception { } static class S extends Exception { } }
+int x = 1; ## ## class G<T extends Number> extends RuntimeException { void f() { } }
+int x = 1; ## ## class G<T> { Exception f() { return new Exception() { }; } }
+int x = 1; ## ## class F<T> extends Throwable { } class H<T> extends F<T> { }
+System.out.println(null); System.out.print(null);
+StringBuilder sb = new StringBuilder(); sb.append(null); sb.insert(0, null);
+f(null); ## static void f(Object o) { } static void f(Integer i) { } static void f(String s) { }
+f(null); g(null); ## static void f(Object o) { } static void f(Integer i) { } static void g(int[] a) { } static void g(int... a) { } static void g(Object a) { }
+f(null, 1); ## static void f(String o, long k) { } static void f(Object i, int k) { }
+int x = 1; ## ## enum E { A { }, B } class G extends E { }
+int x = 1; ## ## class G extends Record { }
+Object o = new E() { }; ## ## enum E { A, B }
+int x = 1; ## ## enum E { A; E() { super("A", 1); } } enum F { B(1); F(int i) { this(); } F() { super(); } }
+int x = 1; ## ## enum E { A; E() { int y = 1; super(); } }
+int x = 1; ## @SuppressWarnings() void i() { } @SuppressWarnings("x") int j; @SuppressWarnings({"a", "b"}) int k; @SuppressWarnings(value = "x") int l;
+int x = 1; ## @Deprecated(since = "1") void i() { } @Deprecated("x") void j() { } @Override("x") public String toString() { return ""; }
+@SuppressWarnings int x = 1; for (@SuppressWarnings int i = 0; i < 1; i++) { }
+a: { a: { } } a: x(); b: for (;;) { Runnable r = () -> { b: for (;;) { break b; } }; break b; } ## static void x() { }
+System.out.println(new C().f + C.f); ## ## interface I { int f = 1; } interface J extends I { int f = 2; } class B implements I { } class C extends B implements J { }
+int x = 1; ## ## interface I { int f = 1; } interface J { int f = 2; } class C implements I, J { void g() { int k = this.f; f = 3; C.f++; String s = f; } }
+int x = 1; ## ## interface I { void a(); void b(int x); void b(); } abstract class A { abstract int z(); abstract int y(); } class C extends A implements I { }
+int x = 1; ## ## class C implements Iterator<Integer> { } class D implements Comparator<String> { } class E implements Runnable, Comparable<E> { }
+int x = 1; ## ## class C implements Collection<Integer> { } class D implements List<String> { } class M implements Map<String, Integer> { } class S implements Set<String> { }
+new C(1) { }; ## ## class C { C(String s) { } C(boolean b) { } }
+new C() { }; ## ## class C { C(String s) { } }
+new C("a", 2) { int x; }; ## ## class C { C(String s) { } }
+Object o = new C(1) { void f() { int i = "s"; } }; ## ## class C { C(String s) { } }
+new C(null) { }; new C(1 + 2.0) { }; ## ## class C { C(int s) { } }
+int x = (Object) 1; String s = (Object) "a"; int y = new int[]{1}; int[] z = new String[]{"a"}; String t = new int[2];
+int x = (int) 2.5 + "a"; String s = (int) 3; s = (char) 65; byte b = (int) 3L; b = (short) x;
+f((double) 1); f((Integer) 3, 1); ## static void f(int a) { } static void f(String s, int b) { }
+int x = 1; ## static <T extends Comparable<T>> void sort(T[] a) { } void f() { int[] a = {1}; sort(a); }
+int x = 1; ## static <T extends Comparable<T>> T max(T[] a, T b) { return b; } void f() { int[] a = {1}; int m = max(a, 1); }
+int x = 1; ## static <T> void sort(T[][] a) { } void f() { int[][] a = {{1}}; sort(a); double[] d = {}; sort(d); }
+int x = 1; ## static <T> void g(T[] a) { } static <T> void g(List<T> a) { } void f() { char[] a = {}; g(a); }
+int x = foo() + 1; x = 1 - foo(); boolean b = !foo(); b = foo() == null; x += foo(); String s = foo() + "a"; b = b && foo() || bar; x = -foo(); foo()++;
+int x = foo(1).length; g(foo()); g(foo(), 1); g(bar); g(bar.x); g(new Foo()); g(1, foo(2)); ## static void g(int a) { } static void g(String a) { } static void g(int a, String b) { }
+System.out.println(foo()); System.out.println(foo() + 1); String.valueOf(foo()); Math.max(foo(), 1); List.of(foo()); new ArrayList<Integer>(foo());
+boolean b = 1 == 'c' == true; b = "a" == 1; b = null == 1; b = true != null; b = 1 == null; b = "a" == true; b = new int[1] == 1;
+Integer i = 1; Boolean c = true; Character h = 'a'; boolean b = i == c; b = i == h; b = c == 1; b = i == 1.5; b = h == true; b = i == 1L; Long l = 1L; b = l == i;
+Object o = 1; boolean b = o == 1; b = o == true; b = o == 'c'; Number n = 2; b = n == 2; b = n == true; b = n == 'c'; Comparable<Integer> q = 1; b = q == 1; b = q == true;
+Integer i = 5; Long l = 6L; Double d = 1.0; int a = l; int b = d; long c = d; float f = d; char h = i; byte y = i; double e = i; long g = i; short s = y; l = i; d = i; i = l; d = 1; l = 1; Object o = a;
+Byte b = 1; Short s = b; int i = b; b = i; Character c = 1; c = i; char h = b; Integer j = b; j = 'c'; j = h; j = 1L; Float f = 1.0; Double d = 1.0f; d = f; float g = 1.0; float k = 5L; int n = 5L; long m = 1.5f;
+Integer i = 1; i += 1.5; i += "s"; Short s = 1; s += 1; s++; Byte b = 1; b += 1; Character c = 'a'; c += 1; c++; String t = "a"; t += 1; t -= 1; Object o = "a"; o += 1; o += "b"; Boolean q = true; q &= false; q += 1; Long l = 1L; l += 1; l <<= 2; int k = (l += 1);
+int x = 1; ## <T extends Exception> void f(T t) throws T { try { throw t; } catch (T | RuntimeException e) { } } <E> void g() { try { } catch (E e) { } }
+int x = 1; ## class A { A(String s) { this(s); } int f = "s"; class N { int k = "t"; } } class B { B() { this(1); } B(int i) { this(); } } int z = "u";
+int x = 1; ## interface I { void f() { } default void g(); static void h(); private void k(); } abstract class A { void f(); abstract void g() { } private abstract void h(); final abstract void i(); }
+int x = 1; ## class A { void f(); int g = "s"; private public void h() { } }
+new C().a(); new C().b(); new D().a(); new E().a(1); ## ## interface I { void a(); default void z() { } } interface J { void b(); } class C implements I, J { } class D implements I { public void a() { } } class E implements I { public void a() { } }
+new C().a(); new C().b(); ## ## interface I { void a(); } abstract class B implements I { abstract void b(); } class C extends B { }
+B b = null; b.a(); b.b(); new C().compareTo(null); new C().run(); ## ## interface I { void a(); } abstract class B implements I { } class C implements Comparable<C>, Runnable { }
+System.out.println(apply(1, x -> x + 1)); ## static <A, B> B apply(A a, Function<A, B> f) { return f.apply(a); }
+System.out.println(apply(1, String::valueOf)); ## static <A, B> B apply(A a, Function<A, B> f) { return f.apply(a); }
+show(apply(1, x -> x + 1)); ## static void show(int i) { } static void show(String s) { } static <A, B> B apply(A a, Function<A, B> f) { return f.apply(a); }
+StringBuilder sb = new StringBuilder(); sb.append(apply(1, x -> x)); String.valueOf(apply(1, x -> x)); ## static <A, B> B apply(A a, Function<A, B> f) { return f.apply(a); }
+int n = !5 + 1; boolean b = !(!3); b = !"a" == true; int k = -true + 1; k = ~2.5; k = -"a".length(); boolean[] z = {}; k = z[0] + 1; k = z[true]; k = z["a" + 1];
+int[] a = {1}; a["x"]++; a[1.5] = 2; int k = a[true ? 1 : "a"]; k = a[k > 0 ? 1L : 2]; k = (int) ("a"); k = (int) ("a" + 1); String s = (String) (k + 1); Integer i = (Integer) (2.0);
+System.out.println(f(String::length, "a")); System.out.println(f(List::size, List.of(1))); ## static <T, R> R f(Function<T, R> f, T t) { return f.apply(t); }
+System.out.println(f(new ArrayList<>(), List::size)); ## static <T, R> R f(T t, Function<T, R> f) { return f.apply(t); }
+System.out.println(g(List.of(), List::size)); System.out.println(g(List.of(1), List::size)); ## static <T, R> R g(List<T> t, Function<List<T>, R> f) { return f.apply(t); }
+System.out.printf("%s%n", f(1, x -> x + 1)); System.out.println(Objects.toString(f(1, x -> x + 1))); List<Object> l = new ArrayList<>(); l.add(f(1, x -> x)); l.remove(f(1, x -> (Object) x)); System.out.println(l); ## static <A, B> B f(A a, Function<A, B> f) { return f.apply(a); }
+int k = f(foo()); int j = f(1 + true); int i = f(g(true)); int h = f(-"a"); int n = f(new Foo()); ## static String f(int a) { return ""; } static int g(int a) { return 1; }
+int k = f(foo()).length() + "a"; f(foo()).bar(); int j = f(bar) * 2; boolean b = f(bar.x); ## static String f(int a) { return ""; }
+int k = "a".concat(1 - "b"); Integer nul = 1; nul += "a".concat(foo()); nul += "a".concat(1 - "b"); k = "a".concat(1);
+int k = id(foo()); int j = id("a" * 2); String s = id(1 - "a"); int m = Main.<String>id(foo()); ## static <T> T id(T t) { return t; }
+int k = new C(foo()).s; int j = new C(foo()); String s = new C(1 - "a"); new C(foo()).bar(); ## static class C { String s; C(int i) { } }
+Integer nul = null; System.out.println(switch (1) { case 3 -> 1; default -> nul; }); int c = 1; Object o = switch (c) { case 1 -> nul; default -> 2; }; System.out.println(o); Integer r = c > 0 ? nul : Integer.valueOf(1); System.out.println(r);
+Integer nul = null; byte b = 1; boolean Z = true; Integer I = 100; int i = 1; System.out.println(switch (2) { case 3 -> 1; default -> switch (i) { case 1 -> nul; default -> (Z ? I : b); }; });
+Integer nul = null; long l = 1; int i = 1; try { System.out.println(switch (i) { case 1 -> nul; default -> l; }); } catch (NullPointerException e) { System.out.println("npe"); } try { System.out.println(i == 1 ? nul : 2.0); } catch (NullPointerException e) { System.out.println("npe"); } System.out.println(switch (i) { case 1 -> nul; default -> "s"; }); String s = String.valueOf(switch (i) { case 1 -> 'a'; default -> 1; }); System.out.println(s);
+int x = 1; ## static class C1 { String m() { return "1"; } } static class C2 extends C1 implements I0 { } interface I0 { String m(); }
+int x = 1; ## interface I0 { default String m() { return ""; } } interface I1 extends I0 { String m(); } static class C2 implements I1 { }
+int x = 1; ## interface I0 { String m(); } static class C2 implements I0 { String m; private String m() { return ""; } }
+int x = 1; ## interface I0 { String m(); } static class C2 implements I0 { private String m() { return ""; } String m(int i) { return ""; } }
+int x = 1; ## interface I0 { String m(); } static class A { private String m() { return ""; } } static class C2 extends A implements I0 { }
+int x = 1; ## interface I0 { String m(int a, int... b); } static class C2 implements I0 { String m(int a, int[] b) { return ""; } }
+int k = 2; Map<String, Integer> m = Map.of("a", 1); System.out.println(switch (k) { case 1 -> m.get("a"); default -> 0; });

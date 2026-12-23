@@ -42,6 +42,7 @@ import {
 import { type StdlibContext, StdlibError } from './context';
 import { allocCollection, compareWith, valuesEqual } from './util';
 import { applyFunction, makeOptional } from './functional';
+import { defineClass, makeObject, objectOfClass } from './registry';
 import { timSort } from './timsort';
 import { callInstanceMethod, newBuiltin, libraryIterator, immutableList, immutableSet, immutableMap, valueOrPut, replaceValues } from './collections';
 
@@ -128,6 +129,51 @@ function takePipeline(stream: JavaValue | undefined, ctx: StdlibContext): { run:
 export function streamOf(kind: Kind, items: () => readonly JavaValue[], name: string, sourceRef: JavaValue | undefined, ctx: StdlibContext, { sized = true, sorted = false } = {}): JavaValue {
   return makeStream({ kind, source: () => fromArray(items()), stages: [], names: [name], sourceRef, sorted, ...(sized ? { size: () => items().length } : {}) }, ctx);
 }
+
+// ── Spliterator (#151): what gives StreamSupport.stream() the elements of a program's Iterable ──
+
+interface Remaining {
+  /** The next element; undefined when there is none. */
+  next(): JavaValue | undefined;
+  /** How many are left, where that is known. */
+  left?(): number;
+}
+
+/** An Iterable's spliterator(), over an iterator it was given. */
+export const newSpliterator = (remaining: Remaining, ctx: StdlibContext): JavaValue => makeObject('Spliterator', remaining, ctx);
+
+defineClass('Spliterator', {
+  package: 'java.util',
+  call({ obj }, method, args, ctx) {
+    const { next, left } = obj.native as Remaining;
+    switch (method) {
+      case 'tryAdvance': case 'forEachRemaining': {
+        if (args[0].kind === 'null') throw new StdlibError('NullPointerException');
+        let any = false;
+        for (let v = next(); v !== undefined; v = next()) {
+          any = true;
+          applyFunction(args[0], 'accept', [v], ctx);
+          if (method === 'tryAdvance') break;
+        }
+        return method === 'tryAdvance' ? javaBool(any) : javaNull();
+      }
+      case 'estimateSize': return javaLong(left ? BigInt(left()) : 2n ** 63n - 1n);
+    }
+    return undefined;
+  },
+});
+
+defineClass('StreamSupport', {
+  package: 'java.util.stream',
+  statics: {
+    stream([elements], ctx) {
+      const { next, left } = (objectOfClass(elements, 'Spliterator', ctx)?.native ?? {}) as Partial<Remaining>;
+      if (!next) throw new StdlibError('NullPointerException');
+      const source = function* () { for (let v = next(); v !== undefined; v = next()) yield v; };
+      return makeStream({ kind: 'ref', source, stages: [], names: ['StreamSupport.stream(…)'], sourceRef: elements, ...(left ? { size: left } : {}) }, ctx);
+    },
+  },
+});
 
 /** Collection.stream(): its elements when the terminal operation runs; `sorted` for a TreeSet's or a TreeMap's keys in natural order. */
 export function collectionStream(ref: JavaValue, ctx: StdlibContext, sorted = false): JavaValue {

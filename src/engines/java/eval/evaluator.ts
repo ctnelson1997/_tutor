@@ -114,7 +114,8 @@ import {
   MAP_LIKE,
 } from '../stdlib';
 import { javaToRuntime, HeapDrawing } from './display';
-import { functionalMethod, isOptionalClass, optionalText } from '../stdlib/functional';
+import { applyFunction, functionalMethod, isOptionalClass, optionalText } from '../stdlib/functional';
+import { newSpliterator } from '../stdlib/streams';
 
 // ── Limits ──
 
@@ -3098,6 +3099,25 @@ export class Evaluator {
     return this.instanceCall(target, name, args, line);
   }
 
+  /**
+   * The default methods Iterable and Iterator give a class (or a lambda) of
+   * the program's (#151), through its own iterator(), hasNext() and next();
+   * undefined for any other method.
+   */
+  private iterationDefault(target: JavaObjectRef, name: string, args: JavaValue[], line: number): JavaValue | undefined {
+    const next = (it: JavaValue) => () => (javaValueToBoolean(this.callNow(it, 'hasNext', [], line)) ? this.callNow(it, 'next', [], line) : undefined);
+    if (args.length === 0) {
+      if (name === 'spliterator') return newSpliterator({ next: next(this.callNow(target, 'iterator', [], line)) }, this.ctx);
+      if (name === 'remove') throw new JavaRuntimeError('UnsupportedOperationException', 'remove', line);
+      return undefined;
+    }
+    if (args.length !== 1 || (name !== 'forEach' && name !== 'forEachRemaining') || this.isSubclass(target.className, 'Map')) return undefined;
+    if (args[0].kind === 'null') throw nullPointer('', line);
+    const following = next(name === 'forEach' ? this.callNow(target, 'iterator', [], line) : target);
+    for (let v = following(); v !== undefined; v = following()) this.stdlib(line, () => applyFunction(args[0], 'accept', [v!], this.ctx));
+    return javaNull();
+  }
+
   /** clone() of an object whose class extends a collection: the collection's own clone(), with the fields of its class. */
   private cloneExtended(target: JavaObjectRef, obj: JavaObject, line: number): JavaValue {
     const copy = this.stdlib(line, () => callInstanceMethod(target, 'clone', [], this.ctx));
@@ -3223,6 +3243,8 @@ export class Evaluator {
         const r = this.stdlib(line, () => functionalMethod(target, name, args, this.ctx), changes);
         if (r) return r;
       }
+      const iterating = isLibraryObject(obj) ? undefined : this.iterationDefault(target, name, args, line);
+      if (iterating) return iterating;
       // An enum constant's methods from Enum (#16).
       const constant = (obj as JavaObject | undefined)?.enumConstant;
       if (constant) {

@@ -33,8 +33,10 @@ const arrayCopies = [...PRIMS, 'T'].map(t => {
 const printOverloads = (name: string) => ['boolean', 'char', 'int', 'long', 'float', 'double', 'char[]', 'String', 'Object']
   .map(t => `  public void ${name}(${t} x);`).join('\n');
 
-const appendOverloads = (cls: string) => ['Object', 'String', 'CharSequence', 'char[]', 'boolean', 'char', 'int', 'long', 'float', 'double']
-  .map(t => `  public ${cls} append(${t} x);\n  public ${cls} insert(int offset, ${t} x);`).join('\n');
+const appendOverloads = (cls: string) => [
+  ...['Object', 'String', 'CharSequence', 'char[]', 'boolean', 'char', 'int', 'long', 'float', 'double'].map(t => `  public ${cls} append(${t} x);`),
+  ...['Object', 'String', 'char[]', 'CharSequence', 'boolean', 'char', 'int', 'long', 'float', 'double'].map(t => `  public ${cls} insert(int offset, ${t} x);`),
+].join('\n');
 
 const stringBuilder = (cls: string) => `public final class ${cls} implements CharSequence, Comparable<${cls}>, Appendable {
   public ${cls}() {}
@@ -285,6 +287,7 @@ public interface CharSequence {
 public interface Iterable<T> {
   java.util.Iterator<T> iterator();
   default void forEach(java.util.function.Consumer<? super T> action) {}
+  default java.util.Spliterator<T> spliterator() {}
 }
 public interface AutoCloseable { void close() throws Exception; }
 public interface Cloneable {}
@@ -1710,6 +1713,11 @@ public interface Iterator<E> {
   default void remove() {}
   default void forEachRemaining(Consumer<? super E> action) {}
 }
+public interface Spliterator<T> {
+  boolean tryAdvance(Consumer<? super T> action);
+  default void forEachRemaining(Consumer<? super T> action) {}
+  long estimateSize();
+}
 public interface ListIterator<E> extends Iterator<E> {
   boolean hasPrevious();
   E previous();
@@ -1805,47 +1813,47 @@ public final class OptionalDouble {
   public void ifPresentOrElse(DoubleConsumer action, Runnable emptyAction);
 }
 public interface Collection<E> extends Iterable<E> {
-  int size();
-  boolean isEmpty();
-  boolean contains(Object o);
-  boolean add(E e);
-  boolean remove(Object o);
-  boolean addAll(Collection<? extends E> c);
-  boolean removeAll(Collection<?> c);
-  boolean retainAll(Collection<?> c);
-  boolean containsAll(Collection<?> c);
-  void clear();
-  Object[] toArray();
-  <T> T[] toArray(T[] a);
   default <T> T[] toArray(IntFunction<T[]> generator) {}
-  Iterator<E> iterator();
   default boolean removeIf(Predicate<? super E> filter) {}
   default java.util.stream.Stream<E> stream() {}
   default java.util.stream.Stream<E> parallelStream() {}
+  int size();
+  boolean isEmpty();
+  boolean contains(Object o);
+  Iterator<E> iterator();
+  Object[] toArray();
+  <T> T[] toArray(T[] a);
+  boolean add(E e);
+  boolean remove(Object o);
+  boolean containsAll(Collection<?> c);
+  boolean addAll(Collection<? extends E> c);
+  boolean removeAll(Collection<?> c);
+  boolean retainAll(Collection<?> c);
+  void clear();
 }
 public interface List<E> extends Collection<E> {
+  default void sort(Comparator<? super E> c) {}
+  default void replaceAll(UnaryOperator<E> op) {}
+  default E getFirst() {}
+  default E getLast() {}
+  default E removeFirst() {}
+  default E removeLast() {}
+  default void addFirst(E e) {}
+  default void addLast(E e) {}
+  default List<E> reversed() {}
+${elementsOf('List')}
+  static <E> List<E> of(E... elements);
+  static <E> List<E> copyOf(Collection<? extends E> c);
+  boolean addAll(int index, Collection<? extends E> c);
   E get(int index);
   E set(int index, E e);
   void add(int index, E e);
   E remove(int index);
   int indexOf(Object o);
   int lastIndexOf(Object o);
-  List<E> subList(int from, int to);
   ListIterator<E> listIterator();
   ListIterator<E> listIterator(int index);
-  void sort(Comparator<? super E> c);
-  default void replaceAll(UnaryOperator<E> op) {}
-  boolean addAll(int index, Collection<? extends E> c);
-  E getFirst();
-  E getLast();
-  E removeFirst();
-  E removeLast();
-  void addFirst(E e);
-  void addLast(E e);
-  default List<E> reversed() {}
-${elementsOf('List')}
-  static <E> List<E> of(E... elements);
-  static <E> List<E> copyOf(Collection<? extends E> c);
+  List<E> subList(int from, int to);
 }
 public class ArrayList<E> implements List<E> {
   public Object clone();
@@ -1887,10 +1895,10 @@ public class Stack<E> extends Vector<E> {
 }
 public interface Queue<E> extends Collection<E> {
   boolean offer(E e);
-  E poll();
-  E peek();
-  E element();
   E remove();
+  E poll();
+  E element();
+  E peek();
 }
 public interface Deque<E> extends Queue<E> {
   void addFirst(E e);
@@ -1905,12 +1913,12 @@ public interface Deque<E> extends Queue<E> {
   E getLast();
   E peekFirst();
   E peekLast();
-  void push(E e);
-  E pop();
   boolean removeFirstOccurrence(Object o);
   boolean removeLastOccurrence(Object o);
-  Iterator<E> descendingIterator();
   default Deque<E> reversed() {}
+  void push(E e);
+  E pop();
+  Iterator<E> descendingIterator();
 }
 public class LinkedList<E> implements List<E>, Deque<E> {
   public Object clone();
@@ -2002,16 +2010,16 @@ public interface Map<K, V> {
   V get(Object key);
   V put(K key, V value);
   V remove(Object key);
-  boolean remove(Object key, Object value);
+  default boolean remove(Object key, Object value) {}
   void putAll(Map<? extends K, ? extends V> m);
   void clear();
   Set<K> keySet();
   Collection<V> values();
   Set<Map.Entry<K, V>> entrySet();
-  V getOrDefault(Object key, V defaultValue);
-  V putIfAbsent(K key, V value);
-  V replace(K key, V value);
-  boolean replace(K key, V oldValue, V newValue);
+  default V getOrDefault(Object key, V defaultValue) {}
+  default V putIfAbsent(K key, V value) {}
+  default V replace(K key, V value) {}
+  default boolean replace(K key, V oldValue, V newValue) {}
   default void forEach(BiConsumer<? super K, ? super V> action) {}
   default V computeIfAbsent(K key, Function<? super K, ? extends V> f) {}
   default V computeIfPresent(K key, BiFunction<? super K, ? super V, ? extends V> f) {}
@@ -2558,6 +2566,9 @@ ${primitiveStream('Int', 'int', 'int')}
 ${primitiveStream('Long', 'long', 'long')}
 ${primitiveStream('Double', 'double', 'double')}
 public interface Collector<T, A, R> {}
+public final class StreamSupport {
+  public static <T> Stream<T> stream(Spliterator<T> elements, boolean parallel);
+}
 public final class Collectors {
   private Collectors() {}
   public static <T> Collector<T, ?, List<T>> toList();
