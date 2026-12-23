@@ -2257,6 +2257,12 @@ export class Evaluator {
     const method = libraryMethod ? this.overrideOf(value, libraryMethod) : this.userMethod(value, name, args.length);
     if (!method) return undefined;
     if (method.synthetic) return { value: this.synthetic(method, value, args, line) };
+    // The library calls compareTo(Object), which casts for the program's compareTo(Student).
+    method.params.forEach((p, i) => {
+      const arg = args[i], t = erasure(p.type);
+      if (!arg || arg.kind === 'null' || t.tag !== 'class' || this.instanceOf(arg, t)) return;
+      throw new JavaRuntimeError('ClassCastException', classCastMessage(this.runtimeClassName(arg), this.isProgramValue(arg), this.typeText(t), !t.symbol.isLibrary), line);
+    });
     return { frame: this.methodFrame(method, value, args, line) };
   }
 

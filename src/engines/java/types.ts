@@ -367,6 +367,12 @@ export function classCastMessage(from: string, fromProgram: boolean, to: string,
   return `class ${from} cannot be cast to class ${to} (${where})`;
 }
 
+/** Each primitive type's wrapper class. */
+export const BOXES: Record<string, string> = {
+  int: 'Integer', long: 'Long', short: 'Short', byte: 'Byte', char: 'Character',
+  float: 'Float', double: 'Double', boolean: 'Boolean',
+};
+
 const DESCRIPTORS: Record<string, string> = { int: 'I', long: 'J', double: 'D', float: 'F', char: 'C', byte: 'B', short: 'S', boolean: 'Z' };
 
 /**

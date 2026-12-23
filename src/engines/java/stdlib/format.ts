@@ -14,7 +14,7 @@
  * 0.2 (JavaScript's toFixed rounds the binary value and gives 0.1).
  */
 
-import { type JavaValue, type JavaHeapEntry, isJavaArray, javaValueToString, javaValueToNumber, arrayClassName, qualifiedLibraryName } from '../types';
+import { type JavaValue, type JavaHeapEntry, BOXES, isJavaArray, javaValueToString, javaValueToNumber, arrayClassName, qualifiedLibraryName } from '../types';
 import { shortestDouble } from '../numeric';
 import { StdlibError } from './context';
 import { UnsupportedFeatureError } from '../errors';
@@ -24,11 +24,6 @@ import { hexString } from './numbers';
 
 /** What follows a %: an argument index, flags (`<` is the previous argument again), width, precision, a t of the dates' conversions, and the conversion. */
 const SPEC = /%(\d+\$)?([-#+ 0,(<]*)(\d+)?(\.\d+)?([tT])?([a-zA-Z%])/y;
-
-export const BOXES: Record<string, string> = {
-  int: 'Integer', long: 'Long', short: 'Short', byte: 'Byte', char: 'Character',
-  float: 'Float', double: 'Double', boolean: 'Boolean',
-};
 
 /** How the formatter shows and names the program's values; by default, as the library does. */
 export interface FormatHooks {
