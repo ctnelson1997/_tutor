@@ -379,7 +379,7 @@ npm run build:java   # outputs to docs/  → javatutor.org
 npm run build:all    # build all three in turn (a check: docs/ ends with Java's)
 ```
 
-`docs/` is gitignored, and nothing in this repository deploys it: each site is deployed from a local build of its target. Each main build empties `docs/`, so build and deploy one target at a time. The CNAME file is generated at build time based on the target language. HashRouter is used so all routes resolve correctly without server rewrites.
+`docs/` is gitignored, and nothing in this repository deploys it: each site is deployed from a local build of its target. Each main build empties `docs/`, so build and deploy one target at a time. Each site has a repository of its own ([jstutor](https://github.com/ctnelson1997/jstutor), [pytutor](https://github.com/ctnelson1997/pytutor), [javatutor](https://github.com/ctnelson1997/javatutor)), served by GitHub Pages; open the built site and an exported file in a browser before pushing one. The CNAME file is generated at build time based on the target language. HashRouter is used so all routes resolve correctly without server rewrites.
 
 CI (`.github/workflows/ci.yml`) runs the linter, the type check, all six builds and every test suite on each push to `main` and each pull request.
 
