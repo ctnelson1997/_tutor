@@ -3,7 +3,7 @@ import { defineConfig, loadEnv } from 'vite'
 import type { PluginOption } from 'vite'
 import react from '@vitejs/plugin-react-swc'
 import { viteSingleFile } from 'vite-plugin-singlefile'
-import { existsSync, readFileSync, renameSync, unlinkSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, renameSync, unlinkSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 const LANGS = ['js', 'py', 'java'] as const;
@@ -20,6 +20,14 @@ function detectMode(mode: string): { lang: string; isViewer: boolean } {
     return { lang: mode, isViewer: false };
   }
   return { lang: 'js', isViewer: false };
+}
+
+// The project's folder as the disk spells it. From `c:\` (a VS Code terminal) Vite
+// would name some modules `c:/…` and others `C:/…`, and bundle React twice. A
+// mapped network drive keeps its letter, which is how Vite names its files.
+function projectRoot(): string {
+  const real = realpathSync.native(process.cwd());
+  return real.startsWith('\\\\') ? process.cwd() : real;
 }
 
 // https://vite.dev/config/
@@ -143,6 +151,7 @@ export default defineConfig(({ mode }) => {
   }
 
   return {
+    root: projectRoot(),
     plugins,
     base: '',
     define: {
