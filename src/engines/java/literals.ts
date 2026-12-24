@@ -140,6 +140,7 @@ const ESCAPES: Record<string, string> = {
  * of unescapeJava.
  */
 export function escapeJava(text: string): string {
+  if (!ESCAPED.test(text)) return text;
   let out = '';
   for (const c of text) {
     const code = c.charCodeAt(0);
@@ -147,6 +148,10 @@ export function escapeJava(text: string): string {
   }
   return out;
 }
+
+/** What a literal can't hold as it is. */
+// eslint-disable-next-line no-control-regex
+const ESCAPED = /[\\"\x00-\x1f\x7f]/;
 
 /** A string as a string literal: `"a\nb"`. */
 export function stringLiteral(text: string): string {

@@ -220,7 +220,7 @@ describe('drawing collections', () => {
     expect(drawn(last, 'keys')).toBe('KeySet set [a, b]');
     expect(drawn(last, 'vals')).toBe('Values list [1, 2]');
     expect(drawn(last, 'mid')).toBe('SubList list [20, 3]');
-    expect(drawn(last, 'ro')).toBe('ArrayList list [1, 20, 3, 4]');
+    expect(drawn(last, 'ro')).toBe('unmodifiable view list [1, 20, 3, 4]');
   });
 
   it('draws the entries of entrySet() with the values setValue() gave them', () => {
@@ -230,7 +230,7 @@ describe('drawing collections', () => {
     const set = target(last, variable(last, 'entries'))!;
     expect(set.objectType).toBe('set');
     const entry = target(last, set.properties[0].value)!;
-    expect(entry.label).toBe('MapEntry');
+    expect(entry.label).toBe('Map.Entry');
     expect(entry.properties.map(p => `${p.key}=${(p.value as { value: unknown }).value}`)).toEqual(['key=x', 'value=5']);
     expect(last.stdout).toEqual([]);
   });

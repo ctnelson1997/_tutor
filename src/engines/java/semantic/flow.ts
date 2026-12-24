@@ -159,7 +159,7 @@ class Flow {
   private cls(c: B.BClass): void {
     const sym = c.symbol;
     const blankFinals = (isStatic: boolean) => [...sym.fields.values()].filter(f => f.isFinal && f.isStatic === isStatic && f.constant === undefined
-      && f.enumOrdinal === undefined && !f.recordComponent && f.name !== 'this$0' && !f.name.startsWith('val$') && !sym.isInterface
+      && f.enumOrdinal === undefined && !f.recordComponent && !f.name.startsWith('this$') && !f.name.startsWith('val$') && !sym.isInterface
       && !c[isStatic ? 'staticInit' : 'instanceInit'].some(i => i.kind === 'field' && i.field === f));
     // Static initialization: static field initializers and static blocks; their checked exceptions can't be declared.
     this.initializing = { cls: sym, isStatic: true };
@@ -529,14 +529,16 @@ class Flow {
 
   private expr(e: B.BExpr, s: State): State {
     switch (e.kind) {
-      case 'Const': case 'This': case 'OuterThis': case 'ClassLiteral': case 'StaticField': return s;
+      case 'Const': case 'This': case 'OuterThis': case 'ClassLiteral': return s;
+      case 'StaticField': return e.through ? this.expr(e.through, s) : s;
       case 'Unsupported': this.throwsUnknown(); return s;
       case 'Local': this.read(e.local, s, e.range); return s;
       case 'Field': return this.readField(e, this.expr(e.target, s));
       case 'ArrayLength': return this.expr(e.array, s);
       case 'ArrayElement': return this.expr(e.index, this.expr(e.array, s));
       case 'Call': {
-        let cur = e.target ? this.expr(e.target, s) : s;
+        const target = e.target ?? e.through;
+        let cur = target ? this.expr(target, s) : s;
         for (const a of e.args) cur = this.expr(a, cur);
         this.calls(e.method, this.argumentsAt(e.range), e.throws);
         return cur;
@@ -596,7 +598,7 @@ class Flow {
       case 'Local':
         if (reads) this.read(t.local, s, t.range);
         return s;
-      case 'StaticField': return s;
+      case 'StaticField': return t.through ? this.expr(t.through, s) : s;
       case 'Field': return reads ? this.readField(t, this.expr(t.target, s)) : this.expr(t.target, s);
       case 'ArrayElement': return this.expr(t.index, this.expr(t.array, s));
     }
@@ -621,7 +623,7 @@ class Flow {
 
   private isBlankFinal(f: FieldSymbol): boolean {
     return f.isFinal && f.constant === undefined && f.enumOrdinal === undefined && f.decl?.init === undefined
-      && f.name !== 'this$0' && !f.name.startsWith('val$');
+      && !f.name.startsWith('this$') && !f.name.startsWith('val$');
   }
 
   /** Where javac points at the variable an assignment writes: a member's `.`, else its name. */
@@ -659,7 +661,7 @@ class Flow {
 
   /** An assignment to a field: a final one only in its own class's constructors and initializers, once. */
   private assignField(f: FieldSymbol, s: State, range: A.Range, throughThis: boolean): State {
-    if (f.isFinal && f.name !== 'this$0' && !f.name.startsWith('val$')) {
+    if (f.isFinal && !f.name.startsWith('this$') && !f.name.startsWith('val$')) {
       const allowed = this.initializing && this.initializing.cls === f.owner && this.initializing.isStatic === f.isStatic && throughThis && this.isBlankFinalOrInit(f) && !this.compact;
       if (!allowed) return s; // the binder's error
       if (s.pa.has(f)) this.error(`variable ${f.name} might already have been assigned`, range);

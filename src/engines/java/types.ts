@@ -7,7 +7,9 @@
 
 import { floatToString, doubleToString } from './numeric';
 import type { JavaPattern } from './stdlib/regex';
+import type { TreeShape } from './stdlib/redBlack';
 import { definedClass } from './stdlib/registry';
+import { MAX_ARRAY_LENGTH, MAX_STRING_LENGTH, outOfMemory } from './errors';
 
 export type JavaPrimitiveType = 'int' | 'double' | 'boolean' | 'char' | 'long' | 'float' | 'byte' | 'short';
 export type JavaType = JavaPrimitiveType | 'String' | 'void' | 'null' | string; // string for class names
@@ -133,6 +135,8 @@ export interface LibraryState {
   modCount?: number;
   /** A HashMap's or HashSet's table (and the linked variants'), see stdlib/hashing.ts. */
   table?: HashTable;
+  /** The shape of a TreeMap's or TreeSet's tree (#165), see stdlib/redBlack.ts. */
+  tree?: TreeShape;
   /** List.of, Collections.unmodifiableList, …: no change is allowed. Arrays.asList: no change of size. */
   restriction?: 'immutable' | 'fixedSize';
   /** new LinkedHashMap<>(n, f, true): get() and put() move the entry to the end. */
@@ -158,12 +162,21 @@ export interface LibraryState {
 
 /**
  * A view of a sorted tree: its elements between two bounds (in the tree's
- * order; none is the tree's end), or all of them `reversed`. It has arrays of
- * its own, filled again from the tree whenever that changed since `seen` (its
- * modification count); `start` and `end` are the tree's indices they are from.
+ * order; none is the tree's end), `reversed` or not. It has arrays of its
+ * own, filled again from the tree whenever that changed since `seen` (its
+ * modification count); `start` and `end` are the tree's indices they are
+ * from. Going through a view looks for its bounds again (`due`), as Java's
+ * does, changed or not (#165).
  */
 export interface TreeView {
+  /** The TreeSet or TreeMap itself, never another view. */
   tree: JavaObjectRef;
+  due?: boolean;
+  /** Its size(), as counted when the tree's modification count was `countedAt`. */
+  count?: number;
+  countedAt?: number;
+  /** Has its descending view been made? */
+  turned?: boolean;
   from?: { key: JavaValue; inclusive: boolean };
   to?: { key: JavaValue; inclusive: boolean };
   reversed?: boolean;
@@ -250,6 +263,16 @@ function unmodifiableTarget(obj: JavaObject, heap: Map<string, JavaHeapEntry>): 
   return entry && isJavaObject(entry) ? entry : undefined;
 }
 
+/** A program is about to go through a collection from its start (a print, a loop, a stream): a view of a tree looks for its bounds anew. */
+export function startReading(obj: JavaObject | undefined, heap: Map<string, JavaHeapEntry>): void {
+  for (let at = obj; at; ) {
+    if (at.state?.view) at.state.view.due = true;
+    const target = at.fields.get('__target__') ?? at.fields.get('__unmodifiable__');
+    const next = target?.kind === 'objectRef' ? heap.get(target.heapId) : undefined;
+    at = next && isJavaObject(next) ? next : undefined;
+  }
+}
+
 /**
  * The elements of a library list, set or queue, in iteration order: its
  * `__data__` array, an unmodifiable view's collection's, or for a subList()
@@ -298,6 +321,13 @@ export function mapContents(obj: JavaObject, heap: Map<string, JavaHeapEntry>): 
   }
   const keys = heap.get(k.heapId), values = heap.get(v.heapId);
   return keys && isJavaArray(keys) && values && isJavaArray(values) ? { keys: keys.elements, values: values.elements } : undefined;
+}
+
+/** A new array's elements: one default value in every place (values never change in place), so a big array costs its places only (#155). */
+export function defaultElements(type: JavaType, length: number): JavaValue[] {
+  if (length > 0x7ffffffd) throw outOfMemory('Requested array size exceeds VM limit');
+  if (length > MAX_ARRAY_LENGTH) throw outOfMemory();
+  return new Array<JavaValue>(length).fill(defaultValue(type));
 }
 
 export function defaultValue(type: JavaType): JavaValue {
@@ -467,6 +497,7 @@ const runtimeStrings = new WeakSet<JavaString>();
 
 /** A string created at run time: a new object for `==` (see runtimeStrings). */
 export function javaString(s: string): JavaString {
+  if (s.length > MAX_STRING_LENGTH) throw outOfMemory();
   const str: JavaString = { kind: 'string', value: s };
   runtimeStrings.add(str);
   return str;

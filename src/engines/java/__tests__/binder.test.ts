@@ -190,10 +190,10 @@ describe("#13's table, as binding decisions", () => {
       '  static class Ring<T> {\n    class Cursor { Cursor(int at) {} T next() { return null; } }\n    Cursor cursor() { return new Cursor(0); }\n  }');
     expect(shown.slice(1)).toEqual([
       'c:Ring<String>.Cursor = (new Ring<String>.Cursor Cursor(int) 1:int)',
-      's:String = (call Cursor.next() c)',
+      's:String = (checkcast:String (call Cursor.next() c))',
       'd:Ring<String>.Cursor = (new Ring<String>.Cursor Cursor(int) 0:int)',
-      't:String = (call Cursor.next() d)',
-      'u:String = (call Cursor.next() (call Ring.cursor() r))',
+      't:String = (checkcast:String (call Cursor.next() d))',
+      'u:String = (checkcast:String (call Cursor.next() (call Ring.cursor() r)))',
     ]);
   });
 
@@ -261,8 +261,43 @@ describe('generics through the library\'s signatures', () => {
     int first = m.get("a").get(0);
     for (Map.Entry<String, List<Integer>> e : m.entrySet()) { String k = e.getKey(); }`, '', 'class Student { String name; }');
     expect(calls[0]).toBe('xs:List<Student> = (widen:List<Student> (new ArrayList<Student> ArrayList()))');
-    expect(calls[1]).toBe('n:String = (. (call List.get(int) xs 0:int) name)');
-    expect(calls[3]).toBe('first:int = (unbox:int (call List.get(int) (call Map.get(Object) m (widen:Object "a")) 0:int))');
+    expect(calls[1]).toBe('n:String = (. (checkcast:Student (call List.get(int) xs 0:int)) name)');
+    expect(calls[3]).toBe('first:int = (unbox:int (checkcast:Integer (call List.get(int) (checkcast:List<Integer> (call Map.get(Object) m (widen:Object "a"))) 0:int)))');
+  });
+
+  it('casts what a type variable stood for only where that is needed (#156)', () => {
+    const shown = shapes(`List<Integer> li = new ArrayList<>();
+    Object o = li.get(0);
+    Number n = li.get(0);
+    String s = "" + li.get(0);
+    Box<String> b = new Box<>();
+    String t = b.v + b.v.length();`, '', 'class Box<T> { T v; }');
+    expect(shown[1]).toBe('o:Object = (widen:Object (call List.get(int) li 0:int))');
+    expect(shown[2]).toBe('n:Number = (widen:Number (checkcast:Number (call List.get(int) li 0:int)))');
+    expect(shown[3]).toBe('s:String = (concat "" (call List.get(int) li 0:int))');
+    expect(shown[5]).toBe('t:String = (concat (checkcast:String (. b v)) (call String.length() (checkcast:String (. b v))))');
+  });
+
+  it('captures wildcards where a value is used, and not in what `var` makes of one (#149)', () => {
+    const shown = shapes(`List<? extends Number> l = List.of(1, 2.5);
+    Number n = l.get(0);
+    var v = l.get(0);
+    var m = l;
+    l = new ArrayList<Integer>();
+    Map<String, ? extends List<? super Integer>> all = new HashMap<>();
+    var lists = all.values();
+    Class<?> c = "a".getClass();
+    boolean same = c == Integer.class;`);
+    expect(shown[1]).toBe('n:Number = (widen:Number (checkcast:CAP (call List.get(int) l 0:int)))');
+    expect(shown.map(s => s.split(' = ')[0])).toEqual([
+      'l:List<? extends Number>', 'n:Number', 'v:Number', 'm:List<? extends Number>', expect.stringContaining('l'),
+      'all:Map<String,? extends List<? super Integer>>', 'lists:Collection<? extends List<? super Integer>>', 'c:Class<?>', 'same:boolean',
+    ]);
+    const errors = (body: string) => bind(`import java.util.*;\nclass M { static void f(List<? extends Number> l, List<? super Integer> s) { ${body} } }`).diagnostics.map(d => d.message.split('\n')[0]);
+    expect(errors('l.add(null); s.add(1); s.add(null); Object o = s.get(0); Collections.swap(l, 0, 0); l.contains("s"); Collections.reverse(s);')).toEqual([]);
+    expect(errors('l.add(1); s.add(2.5); Integer i = s.get(0);')).toEqual([
+      'incompatible types: int cannot be converted to CAP#1', 'incompatible types: double cannot be converted to CAP#1', 'incompatible types: CAP#1 cannot be converted to Integer',
+    ]);
   });
 
   it('infers generic methods\' type arguments, and a diamond\'s from its arguments', () => {
@@ -272,7 +307,7 @@ describe('generics through the library\'s signatures', () => {
     List<String> none = Collections.emptyList();
     Comparator<String> desc = Comparator.<String>naturalOrder().reversed();`);
     expect(calls[0]).toBe('a:List<Integer> = (call Arrays.asList(T...) {(box:Integer 3:int) (box:Integer 1:int) (box:Integer 2:int)}:Integer[])');
-    expect(calls[1]).toBe('best:int = (unbox:int (call Collections.max(Collection<? extends T>) (widen:Collection<? extends Integer> a)))');
+    expect(calls[1]).toBe('best:int = (unbox:int (checkcast:Integer (call Collections.max(Collection<? extends T>) (widen:Collection<? extends Integer> a))))');
     expect(calls[2]).toMatch(/^copy:ArrayList<Integer> = \(new ArrayList<Integer> ArrayList\(Collection<\? extends E>\)/);
     expect(calls[3]).toBe('none:List<String> = (call Collections.emptyList())');
     expect(calls[4]).toBe('desc:Comparator<String> = (call Comparator.reversed() (call Comparator.naturalOrder()))');

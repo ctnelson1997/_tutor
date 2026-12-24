@@ -93,6 +93,37 @@ const TARGETS: Record<string, AnnotationTarget[]> = {
   Deprecated: ['type', 'field', 'method', 'param', 'constructor', 'local'],
 };
 
+/** The elements of java.lang's annotations: `value` must be given to a SuppressWarnings, the others have defaults. */
+const ELEMENTS: Record<string, string[]> = { SuppressWarnings: ['value'], Deprecated: ['since', 'forRemoval'] };
+
+/** What is wrong with what one of java.lang's annotations is given (#153): `@SuppressWarnings` with no warning named, `@Override("x")`. */
+function elementProblems(a: A.Annotation, name: string): Problem[] {
+  const open = a.source.indexOf('(');
+  const elements = ELEMENTS[name] ?? [];
+  const lines = (at: number) => a.source.slice(0, at).split('\n');
+  const rangeAt = (at: number): A.Range => {
+    const before = lines(at);
+    return { ...a.range, start: a.range.start + at, line: a.range.line + before.length - 1, column: before.length > 1 ? before[before.length - 1].length + 1 : a.range.column + at };
+  };
+  const out: Problem[] = [];
+  const given = new Set<string>();
+  // Each `name = value`, or a value alone, which is `value`'s.
+  for (const m of open < 0 ? [] : a.source.slice(0, -1).matchAll(/([(,]\s*)(?:([A-Za-z_$][\w$]*)\s*=(?!=)\s*)?((?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\{[^}]*\}|[^,])+)/g)) {
+    if (m.index < open) continue;
+    const element = m[2] ?? 'value', at = m.index + m[1].length;
+    if (!m[3].trim()) continue;
+    given.add(element);
+    if (!elements.includes(element)) {
+      out.push({ message: `cannot find symbol\n  symbol:   method ${element}()\n  location: @interface ${name}`, range: rangeAt(at) });
+    } else if (element === 'value') {
+      const wrong = /^(?:(\d+)|('.*')|(true|false))\s*$/.exec(m[3]);
+      if (wrong) out.push({ message: `incompatible types: ${wrong[1] ? 'int' : wrong[2] ? 'char' : 'boolean'} cannot be converted to String`, range: rangeAt(m.index + m[0].length - m[3].length) });
+    }
+  }
+  if (elements.includes('value') && !given.has('value')) out.push({ message: `annotation @${name} is missing a default value for the element 'value'`, range: a.range });
+  return out;
+}
+
 /** An annotation by its simple name (`java.lang.Override` is `Override`). */
 export function annotationNamed(modifiers: A.ModifierItem[], name: string): A.Annotation | undefined {
   return modifiers.find((m): m is A.Annotation => typeof m === 'object' && m.name.replace(/^java\.lang\./, '') === name);
@@ -107,6 +138,7 @@ export function annotationProblems(modifiers: A.ModifierItem[], target: Annotati
     const targets = Object.hasOwn(TARGETS, name) ? TARGETS[name] : undefined;
     if (targets) {
       if (!targets.includes(target)) out.push({ message: 'annotation interface not applicable to this kind of declaration', range: a.range });
+      out.push(...elementProblems(a, name));
     } else if (!known(a.name)) {
       // javac points at the name, after the @.
       const range = { ...a.range, start: a.range.start + 1, column: a.range.column + 1 };

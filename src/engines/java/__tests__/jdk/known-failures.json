@@ -5,8 +5,6 @@
     "\"issues\": what the failure is waiting on, main issue first. \"reason\": the symptom, in a few words.",
     "See the details of any case with: npx tsx scripts/java-diff.ts <case id>"
   ],
-  "output": {
-    "extra/class-initialization-order": { "issues": [144], "reason": "a superclass isn't initialized before its subclass" }
-  },
+  "output": {},
   "invariants": {}
 }

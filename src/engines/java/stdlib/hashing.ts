@@ -115,14 +115,16 @@ const bucket = (hash: number, capacity: number) => hash & (capacity - 1);
 
 /**
  * The index of `key` among `keys`, or -1: a key with the same hash that
- * `key.equals()`, as HashMap.getNode looks for it.
+ * `key.equals()`, as HashMap.getNode looks for it. `firstTwice`: a
+ * ConcurrentHashMap asks the first key of the bucket before it goes through it.
  */
-export function hashFind(table: HashTable, keys: JavaValue[], key: JavaValue, hash: number, ctx: StdlibContext): number {
-  for (let i = 0; i < keys.length; i++) {
-    if (table.hashes[i] !== hash) continue;
-    const k = keys[i];
-    if (key.kind === 'null' ? k.kind === 'null' : sameReference(k, key) || valuesEqual(key, k, ctx)) return i;
+export function hashFind(table: HashTable, keys: JavaValue[], key: JavaValue, hash: number, ctx: StdlibContext, firstTwice = false): number {
+  const isIt = (k: JavaValue) => (key.kind === 'null' ? k.kind === 'null' : sameReference(k, key) || valuesEqual(key, k, ctx));
+  if (firstTwice && table.concurrent && table.capacity) {
+    const first = table.hashes.findIndex(h => bucket(h, table.capacity) === bucket(hash, table.capacity));
+    if (table.hashes[first] === hash && isIt(keys[first])) return first;
   }
+  for (let i = 0; i < keys.length; i++) if (table.hashes[i] === hash && isIt(keys[i])) return i;
   return -1;
 }
 

@@ -35,9 +35,9 @@ import { javaReplace, javaMatches, javaSplit } from './regex';
 import { javaFormat } from './format';
 import { formatHooks } from './hashing';
 import { charsStream, codePointsStream, streamOf } from './streams';
-import { isJavaWhitespace, toLowerCaseChar, toUpperCaseChar } from './characters';
+import { codePointText, isJavaWhitespace, toLowerCaseChar, toUpperCaseChar } from './characters';
 import { applyFunction, makeOptional } from './functional';
-import { JavaRuntimeError } from '../errors';
+import { JavaRuntimeError, MAX_STRING_LENGTH, outOfMemory } from '../errors';
 
 // ── Shared ──
 
@@ -183,14 +183,22 @@ function trimJava(s: string): string {
 
 // ── String ──
 
+/** A text repeated, if a String can be that long (#155). */
+function repeated(text: string, count: number): string {
+  if (text.length * count > 0x7fffffff) throw outOfMemory('Required length exceeds implementation limit');
+  if (text.length * count > MAX_STRING_LENGTH) throw outOfMemory();
+  return text.repeat(count);
+}
+
 /** A method called on a String. */
 export function stringMethod(s: JavaString, method: string, args: JavaValue[], ctx: StdlibContext): JavaValue | undefined {
   const str = s.value;
   const int = (i: number) => javaValueToNumber(args[i]) | 0;
   /** The same string when the method leaves it unchanged (Java returns this), else a new one. */
   const result = (value: string) => (value === str ? s : javaString(value));
-  /** A search argument: a String, or a char (or int code point) as indexOf('n') takes. */
-  const needle = (v: JavaValue | undefined) => (v?.kind === 'primitive' ? String.fromCodePoint(javaValueToNumber(v)) : textOf(v, ctx));
+  /** A search argument: a String, or a char (or int code point) as indexOf('n') takes; an int that is no code point is found nowhere (#155). */
+  const needle = (v: JavaValue | undefined) => (v?.kind === 'primitive' ? codePointText(javaValueToNumber(v)) : textOf(v, ctx));
+  if (/^(last)?indexOf$/i.test(method) && args[0]?.kind === 'primitive' && (int(0) < 0 || int(0) > 0x10ffff)) return javaInt(-1);
   // A null argument where the JDK dereferences it: its NullPointerException, never "null" as text.
   const key = Object.hasOwn(NULL_ARGUMENT, `${method}/${args.length}`) ? `${method}/${args.length}` : method;
   const messages = Object.hasOwn(NULL_ARGUMENT, key) ? NULL_ARGUMENT[key] : undefined;
@@ -258,7 +266,7 @@ export function stringMethod(s: JavaString, method: string, args: JavaValue[], c
     case 'repeat': {
       const count = int(0);
       if (count < 0) throw new StdlibError(`IllegalArgumentException: count is negative: ${count}`);
-      return count === 1 ? s : count === 0 || str === '' ? internedString('') : javaString(str.repeat(count));
+      return count === 1 ? s : count === 0 || str === '' ? internedString('') : javaString(repeated(str, count));
     }
     case 'toCharArray':
       // Every UTF-16 code unit (an emoji is two chars, #66).
@@ -421,16 +429,15 @@ export function stringBuilderMethod(ref: JavaObjectRef, method: string, args: Ja
     case 'trimToSize': if (length < capacityOf(obj, length)) obj.fields.set('__capacity__', javaInt(length)); return javaNull();
     case 'appendCodePoint': {
       const cp = int(0);
-      if (cp < 0 || cp > 0x10ffff) throw new StdlibError(`IllegalArgumentException: Not a valid Unicode code point: 0x${(cp >>> 0).toString(16).toUpperCase()}`);
-      set(text + String.fromCodePoint(cp));
+      set(text + codePointText(cp));
       return ref;
     }
     case 'repeat': {
       // repeat(codePoint, count) for a char or int, repeat(CharSequence, count) (Java 21).
       const count = int(1);
       if (count < 0) throw new StdlibError(`IllegalArgumentException: count is negative: ${count}`);
-      const unit = args[0]?.kind === 'primitive' ? String.fromCodePoint(int(0)) : args[0]?.kind === 'null' ? 'null' : textOf(args[0], ctx);
-      set(text + unit.repeat(count));
+      const unit = args[0]?.kind === 'primitive' ? codePointText(int(0)) : args[0]?.kind === 'null' ? 'null' : textOf(args[0], ctx);
+      set(text + repeated(unit, count));
       return ref;
     }
     case 'codePointAt': return javaInt(text.codePointAt(index(int(0)))!);
@@ -457,7 +464,7 @@ export function stringBuilderMethod(ref: JavaObjectRef, method: string, args: Ja
     case 'setLength': {
       const n = int(0);
       if (n < 0) throw new StdlibError(`StringIndexOutOfBoundsException: String index out of range: ${n}`);
-      set(n <= length ? text.slice(0, n) : text + '\0'.repeat(n - length));
+      set(n <= length ? text.slice(0, n) : text + repeated('\0', n - length));
       return javaNull();
     }
     case 'substring': case 'subSequence': {

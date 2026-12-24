@@ -101,7 +101,7 @@ public class Main {
     expect(serialize(run(HEAVY_PROGRAMS['1,000 small objects in an ArrayList'])).length).toBeLessThan(15 * MB);
   });
 
-  it.fails('takes about as long over a long string as over a short one: it never changes (#154)', HEAVY, () => {
+  it('takes about as long over a long string as over a short one: it never changes (#154)', HEAVY, () => {
     const time = (length: number) => {
       const start = performance.now();
       run(`public class Main {

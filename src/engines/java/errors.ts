@@ -34,6 +34,18 @@ export class JavaRuntimeError extends InterpreterError {
 }
 
 /**
+ * The longest String and array a program can make here (#155), past which it
+ * gets Java's OutOfMemoryError, as a JVM with a small heap gives it: a value
+ * JavaScript couldn't hold would end the whole engine, and every step with it.
+ */
+export const MAX_STRING_LENGTH = 2 ** 27;
+export const MAX_ARRAY_LENGTH = 2 ** 25;
+
+export function outOfMemory(detail = 'Java heap space'): JavaRuntimeError {
+  return new JavaRuntimeError('OutOfMemoryError', detail, 0);
+}
+
+/**
  * A NullPointerException with a message in the style of Java's helpful NPE
  * messages, e.g. `Cannot read field "val" because "n.next" is null`.
  */

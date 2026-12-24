@@ -13,7 +13,7 @@ import {
   BOXES,
   type JavaValue,
   isJavaArray,
-  defaultValue,
+  defaultElements,
   javaValueToNumber,
   javaValueToBoolean,
   javaValueToString,
@@ -46,7 +46,7 @@ import {
   LONG_MIN,
   LONG_MAX,
 } from '../numeric';
-import { JavaRuntimeError } from '../errors';
+import { JavaRuntimeError, MAX_ARRAY_LENGTH, outOfMemory } from '../errors';
 import { assignmentConversion } from '../references';
 import { currentMillis, nanoTime } from './clock';
 import { type StdlibContext, HaltSignal, StdlibError } from './context';
@@ -62,7 +62,7 @@ import {
 } from './util';
 import { javaFormat } from './format';
 import { boxedHashCode, charRange, compareStrings } from './strings';
-import { CHARACTER_TESTS, toUpperCaseChar, toLowerCaseChar, numericValue as characterValue, digitValue } from './characters';
+import { CHARACTER_TESTS, codePointText, toUpperCaseChar, toLowerCaseChar, numericValue as characterValue, digitValue } from './characters';
 import { hashCodeOf, formatHooks, identityHashOf } from './hashing';
 import { applyFunction, comparing, functionStatic, optionalStatic } from './functional';
 import {
@@ -518,7 +518,7 @@ function characterWrapper(method: string, args: JavaValue[], ctx: StdlibContext)
     case 'toLowerCase': return sameKind(toLowerCaseChar(code));
     case 'getNumericValue': return javaInt(characterValue(code));
     case 'valueOf': return { ...javaChar(code), boxed: true };
-    case 'toString': return javaString(args[0]?.kind === 'primitive' && args[0].javaType === 'int' ? String.fromCodePoint(code) : ch);
+    case 'toString': return javaString(args[0]?.kind === 'primitive' && args[0].javaType === 'int' ? codePointText(code) : ch);
     case 'hashCode': return javaInt(code);
     case 'compare': return javaInt(code - Math.trunc(javaValueToNumber(args[1])));
     case 'digit': return javaInt(digitValue(code, javaValueToNumber(args[1]) | 0));
@@ -527,8 +527,7 @@ function characterWrapper(method: string, args: JavaValue[], ctx: StdlibContext)
       return javaChar(code >= radix || code < 0 || radix < 2 || radix > 36 ? 0 : code < 10 ? 48 + code : 87 + code);
     }
     case 'toChars': {
-      if (code < 0 || code > 0x10ffff) throw new StdlibError(`IllegalArgumentException: Not a valid Unicode code point: 0x${(code >>> 0).toString(16).toUpperCase()}`);
-      const s = String.fromCodePoint(code);
+      const s = codePointText(code);
       return { kind: 'arrayRef', heapId: ctx.allocArray('char', Array.from({ length: s.length }, (_, i) => javaChar(s.charCodeAt(i)))) };
     }
     case 'charCount': return javaInt(code >= 0x10000 ? 2 : 1);
@@ -716,7 +715,7 @@ function arraysMethod(method: string, args: JavaValue[], ctx: StdlibContext): Ja
       const to = method === 'copyOf' ? javaValueToNumber(args[1]) | 0 : javaValueToNumber(args[2]) | 0;
       if (method === 'copyOf' && to < 0) throw new StdlibError(`NegativeArraySizeException: ${to}`);
       if (from > to) throw new StdlibError(`IllegalArgumentException: ${from} > ${to}`);
-      const copy: JavaValue = { kind: 'arrayRef', heapId: ctx.allocArray(arr.elementType, Array.from({ length: to - from }, () => defaultValue(arr.elementType))) };
+      const copy: JavaValue = { kind: 'arrayRef', heapId: ctx.allocArray(arr.elementType, defaultElements(arr.elementType, to - from)) };
       arraycopy(args[0], from, copy, 0, Math.min(arr.elements.length - from, to - from), ctx);
       return copy;
     }
@@ -959,6 +958,7 @@ function collectionsMethod(method: string, args: JavaValue[], ctx: StdlibContext
     case 'nCopies': {
       const n = index(args[0]);
       if (n < 0) throw new StdlibError(`IllegalArgumentException: List length = ${n}`);
+      if (n > MAX_ARRAY_LENGTH) throw outOfMemory(); // (Java's keeps only the element and the count.)
       return immutableList(Array.from({ length: n }, () => args[1]), ctx, 'nCopies');
     }
     case 'emptyList': return immutableList([], ctx, 'emptyList');

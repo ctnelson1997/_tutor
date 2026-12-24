@@ -5,6 +5,7 @@
  */
 
 import type * as A from '../ast/ast';
+import type { BExpr } from './bound';
 import type { JType, ClassT, TypeVarT } from './types';
 
 export type ClassKind = 'class' | 'interface' | 'enum' | 'record' | 'annotation';
@@ -50,6 +51,18 @@ export class ClassSymbol {
   staticContext = false;
   /** A local or anonymous class's copies of the enclosing locals it reads, as javac's `val$x` fields. */
   readonly captures = new Map<LocalSymbol, FieldSymbol>();
+  /** Its objects have an enclosing one: an inner class, or a local or anonymous one outside a static context. */
+  get hasEnclosingInstance(): boolean {
+    return this.isLocal || this.isAnonymous ? !this.staticContext : this.isInner;
+  }
+
+  /** What javac calls the field holding the enclosing instance: `this$0`, and `this$1` in an inner class of an inner class. */
+  get outerFieldName(): string {
+    let level = 0;
+    for (let c = this.outer; c?.hasEnclosingInstance; c = c.outer) level++;
+    return `this$${level}`;
+  }
+
   /** The field holding the enclosing instance (`this$0`) of an inner class, or of a local or anonymous class that uses it. */
   outerField?: FieldSymbol;
   /**
@@ -66,10 +79,13 @@ export class ClassSymbol {
   extendsGap = false;
   /** An anonymous class's body, at whose `{` javac points at the class. */
   bodyRange?: A.Range;
+  /** The type an anonymous class is made of, in its `new`. */
+  superRange?: A.Range;
+  /** What its declaration extends and can't: an enum, Enum or Record (#153). */
+  badSuper?: ClassSymbol;
   /** An anonymous class made with `<>`: each of its methods that isn't private must override one (#111). */
   fromDiamond = false;
-  /** For naming the lambdas and anonymous classes declared in this class. */
-  lambdaCount = 0;
+  /** For naming the anonymous classes declared in this class. */
   anonymousCount = 0;
   /** How many local classes of each name: `Main$1A`, `Main$1B`, then another method's `Main$2A`. */
   readonly localCounts = new Map<string, number>();
@@ -84,7 +100,9 @@ export class ClassSymbol {
   }
 
   get isInterface(): boolean { return this.kind === 'interface' || this.kind === 'annotation'; }
-  get isFinal(): boolean { return this.modifiers.has('final') || this.kind === 'enum' || this.kind === 'record'; }
+  get isFinal(): boolean { return this.modifiers.has('final') || (this.kind === 'enum' && !this.hasConstantBodies) || this.kind === 'record'; }
+  /** An enum some of whose constants have class bodies: they extend it. */
+  get hasConstantBodies(): boolean { return this.decl?.kind === 'EnumDecl' && this.decl.constants.some(c => c.body); }
   get isAbstract(): boolean { return this.modifiers.has('abstract') || this.isInterface; }
   /** A nested class that isn't static: its objects belong to an object of the enclosing class (an inner class). */
   get isInner(): boolean {
@@ -220,6 +238,9 @@ export class LocalSymbol {
   introduced = false;
   /** Assignments to it after its declaration: a captured local must be effectively final (#16). */
   assignments = 0;
+
+  /** What a for-each loop takes its next element as, before the loop's variable has it: the array it is from, if it is one. */
+  elementOf?: { array?: BExpr };
 
   constructor(name: string, type: JType, kind: LocalKind, isFinal: boolean, range: A.Range) {
     this.name = name;

@@ -5,6 +5,7 @@
  * `__keys__` / `__values__` arrays; see collections.ts).
  */
 
+import { LIST_LIKE, MAP_LIKE, SET_LIKE } from './classNames';
 import {
   type JavaValue,
   type JavaArray,
@@ -31,19 +32,6 @@ import { type StdlibContext, StdlibError } from './context';
 import { definedClass, objectOfClass } from './registry';
 import { applyFunction } from './functional';
 
-/** Class names that store their contents in a `__data__` backing array. */
-export const LIST_LIKE = new Set([
-  'ArrayList', 'LinkedList', 'Vector', 'Stack', 'ArrayDeque', 'PriorityQueue',
-  'CopyOnWriteArrayList', 'ArrayBlockingQueue', 'LinkedBlockingQueue', 'ConcurrentLinkedQueue',
-]);
-export const SET_LIKE = new Set(['HashSet', 'LinkedHashSet', 'TreeSet', 'EnumSet']);
-export const MAP_LIKE = new Set(['HashMap', 'LinkedHashMap', 'TreeMap', 'EnumMap', 'Hashtable', 'ConcurrentHashMap']);
-/**
- * Views of another collection (#21): a map's keySet(), values() and
- * entrySet(), and a list's subList(). The collection they show is their
- * `__target__` field.
- */
-export const VIEW_CLASSES = new Set(['KeySet', 'Values', 'EntrySet', 'SubList']);
 
 /** Classes that are a java.util.List: their equals() compares elements in order. */
 const LIST_CLASSES = new Set(['ArrayList', 'LinkedList', 'Vector', 'Stack', 'SubList', 'CopyOnWriteArrayList']);
@@ -165,7 +153,7 @@ export function valuesEqual(a: JavaValue, b: JavaValue, ctx: StdlibContext): boo
     }
     if (isLibraryObject(obj)) {
       if (b.kind === 'objectRef' && b.heapId === a.heapId) return true;
-      const equal = collectionEquals(obj, b, ctx);
+      const equal = collectionEquals(a, obj, b, ctx);
       if (equal !== undefined) return equal;
     }
   }
@@ -176,7 +164,7 @@ export function valuesEqual(a: JavaValue, b: JavaValue, ctx: StdlibContext): boo
 export function libraryEquals(a: JavaObjectRef, b: JavaValue, ctx: StdlibContext): boolean {
   if (b.kind === 'objectRef' && b.heapId === a.heapId) return true;
   const obj = builtinObject(a, ctx);
-  return (obj && collectionEquals(obj, b, ctx)) ?? false;
+  return (obj && collectionEquals(a, obj, b, ctx)) ?? false;
 }
 
 /**
@@ -186,7 +174,7 @@ export function libraryEquals(a: JavaObjectRef, b: JavaValue, ctx: StdlibContext
  * mappings; and a Map.Entry with an equal key and value. Undefined for a
  * library object that isn't one (identity decides).
  */
-function collectionEquals(obj: JavaObject, other: JavaValue, ctx: StdlibContext): boolean | undefined {
+function collectionEquals(self: JavaValue, obj: JavaObject, other: JavaValue, ctx: StdlibContext): boolean | undefined {
   if (obj.className === 'MapEntry') {
     const o = builtinObject(other, ctx);
     if (o?.className !== 'MapEntry') return false;
@@ -204,16 +192,27 @@ function collectionEquals(obj: JavaObject, other: JavaValue, ctx: StdlibContext)
   if (kind === 'map') {
     const a = mapContents(obj, ctx.heap)!, b = mapContents(o!, ctx.heap)!;
     if (a.keys.length !== b.keys.length) return false;
-    return a.keys.every((k, i) => {
-      const j = b.keys.findIndex(key => valuesEqual(k, key, ctx));
-      return j >= 0 && (a.values[i].kind === 'null' ? b.values[j].kind === 'null' : valuesEqual(a.values[i], b.values[j], ctx));
-    });
+    const keys = [...a.keys], values = [...a.values];
+    // (A ConcurrentHashMap then asks itself for each of the other's keys.)
+    const both = obj.className === 'ConcurrentHashMap' ? [...b.keys] : [];
+    return keys.every((k, i) => {
+      const value = lookUp.key(other, k, ctx);
+      return value !== undefined && (values[i].kind === 'null' ? value.kind === 'null' : valuesEqual(values[i], value, ctx));
+    }) && both.every(k => lookUp.key(self, k, ctx) !== undefined);
   }
   const a = collectionElements(obj, ctx.heap)!, b = collectionElements(o!, ctx.heap)!;
   if (a.length !== b.length) return false;
   if (kind === 'list') return a.every((e, i) => valuesEqual(e, b[i], ctx));
-  return b.every(e => a.some(x => valuesEqual(e, x, ctx))); // AbstractSet.equals: containsAll
+  // AbstractSet.equals: containsAll
+  return [...b].every(e => lookUp.element(self, e, ctx));
 }
+
+/** How a map's get() and a set's contains() look for a key: collections.ts, which uses this module, says how. */
+export const lookUp: {
+  /** The key's value; undefined if the map lacks it. */
+  key(map: JavaValue, key: JavaValue, ctx: StdlibContext): JavaValue | undefined;
+  element(set: JavaValue, element: JavaValue, ctx: StdlibContext): boolean;
+} = { key: () => undefined, element: () => false };
 
 /** The class of a string or a boxed value. */
 const boxClass = (v: JavaValue): string | undefined => (v.kind === 'string' ? 'java.lang.String' : v.kind === 'primitive' ? `java.lang.${BOXES[v.javaType]}` : undefined);

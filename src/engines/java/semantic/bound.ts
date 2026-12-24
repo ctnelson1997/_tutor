@@ -45,6 +45,8 @@ export interface BLocal extends BTyped {
 export interface BStaticField extends BTyped {
   kind: 'StaticField';
   field: FieldSymbol;
+  /** The value it is reached through, `make().count`: evaluated first, and dropped (#150). */
+  through?: BExpr;
 }
 
 export interface BField extends BTyped {
@@ -98,8 +100,8 @@ export interface BLambda extends BTyped {
   body: BExpr | BBlock;
   captures: LocalSymbol[];
   usesThis: boolean;
-  /** As javac names its method: `lambda$main$0`. */
-  name: string;
+  /** Its method, with the name javac gives it, `lambda$main$0`, once its class is bound: an object, as copies of the node share it (#167). A method reference has none. */
+  impl?: { name: string };
   /** The class whose code it is in (its frame's class in a stack trace). */
   owner: ClassSymbol;
   /** The function type's result type: what a call returns, boxed or unboxed to fit. */
@@ -130,6 +132,8 @@ export interface BCall extends BTyped {
   method: MethodSymbol;
   dispatch: 'static' | 'virtual' | 'special';
   target?: BExpr;
+  /** The value a static method is called through, `make().count()`: evaluated first, and dropped (#150). */
+  through?: BExpr;
   args: BExpr[];
   /** What it throws, where the method's `throws` clause names a type variable. */
   throws?: JType[];
