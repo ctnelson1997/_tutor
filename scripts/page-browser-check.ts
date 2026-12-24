@@ -378,6 +378,18 @@ const CHECKS: Check[] = [
     },
   },
   {
+    name: "a JavaScript program's prompt reads the input panel (#163)", lang: 'js',
+    async problem(app) {
+      await app.setCode("const name = prompt('Your name?');\nalert('Hello ' + name);");
+      await app.click('.stdin-panel button');
+      await app.click('.stdin-panel textarea');
+      await app.type('Ann');
+      await app.run();
+      await app.lastStep();
+      return same('console', await app.console(), ['Your name? Ann', 'Hello Ann']);
+    },
+  },
+  {
     name: 'a frame card stays where it was dragged when a function is called', lang: 'js',
     async problem(app) {
       await app.run('let a = 1;\nfunction g(q) {\n  let z = q;\n  return z;\n}\nlet r = g(5);\nlet t = 3;');

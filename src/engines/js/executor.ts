@@ -7,6 +7,7 @@
 
 import { UnsupportedSyntaxError, instrument } from './instrumenter';
 import { getRuntimeCode } from './runtime';
+import type { EngineExecuteOptions } from '../../types/engine';
 import type { WorkerMessage } from '../../types/snapshot';
 import { receiveOutput, type PostedMessage } from '../postedOutput';
 
@@ -140,11 +141,11 @@ export interface SyntaxProblem {
 }
 
 /**
- * What the worker runs: the runtime and the instrumented source.
+ * What the worker runs: the runtime, with the stdin panel's text, and the instrumented source.
  * A program that doesn't parse gives its parser's (Acorn's) problem instead,
  * and syntax JSTutor can't show yet its error reply.
  */
-export function prepareProgram(source: string): PreparedProgram | { reply: WorkerMessage } | { syntax: SyntaxProblem } {
+export function prepareProgram(source: string, stdin = ''): PreparedProgram | { reply: WorkerMessage } | { syntax: SyntaxProblem } {
   let instrumentedCode: string;
   try {
     instrumentedCode = instrument(source);
@@ -155,7 +156,7 @@ export function prepareProgram(source: string): PreparedProgram | { reply: Worke
     const loc = (err as { loc?: { line?: number; column?: number } } | null)?.loc;
     return { syntax: { message: message.replace(/ \(\d+:\d+\)$/, ''), line: loc?.line ?? null, column: loc?.column ?? null } };
   }
-  return { runtime: getRuntimeCode(), program: instrumentedCode };
+  return { runtime: getRuntimeCode(stdin), program: instrumentedCode };
 }
 
 /** Asks the JavaScript engine itself what is wrong with a program that doesn't parse; null if it has nothing to say. */
@@ -227,6 +228,8 @@ export interface ExecuteOptions {
   makeWorker?: () => WorkerLike;
   checkScript?: ScriptChecker;
   timeoutMs?: number;
+  /** What prompt() and confirm() read, a line each (#163). */
+  stdin?: string;
 }
 
 /**
@@ -234,7 +237,7 @@ export interface ExecuteOptions {
  * program that doesn't parse is reported in the engine's own words.
  */
 export async function executeProgram(source: string, options: ExecuteOptions = {}): Promise<WorkerMessage> {
-  const program = prepareProgram(source);
+  const program = prepareProgram(source, options.stdin);
   if ('syntax' in program) {
     const engine = await (options.checkScript ?? checkScriptInWorker)(source).catch(() => null);
     return syntaxErrorReply(source, engine ?? program.syntax);
@@ -247,6 +250,6 @@ export async function executeProgram(source: string, options: ExecuteOptions = {
  * Execute user source code through the JS instrumentation pipeline.
  * Returns the raw WorkerMessage (snapshots or error).
  */
-export async function execute(source: string): Promise<WorkerMessage> {
-  return executeProgram(source);
+export async function execute(source: string, options: EngineExecuteOptions = {}): Promise<WorkerMessage> {
+  return executeProgram(source, { stdin: options.stdin });
 }

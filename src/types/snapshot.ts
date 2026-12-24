@@ -100,7 +100,7 @@ export interface ConsoleLine {
   stream: 'stdout' | 'stderr';
   /**
    * Character ranges `[start, end)` of `text` that echo what the program read
-   * from stdin (Python's input(), #32), as a terminal shows what was typed:
+   * from stdin (Python's input(), #32, JavaScript's prompt(), #163), as a terminal shows what was typed:
    * not the program's output. A line that ended with the input's newline (the
    * Enter that ended a typed line) ends with an empty range at its end.
    */

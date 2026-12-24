@@ -11,6 +11,8 @@
  *  - __popFrame__(value, line) — a return's step
  *  - the program's console (inspect.ts: Node's format, #43), writing
  *    stdout and stderr lines that each snapshot carries
+ *  - prompt(), confirm() and alert(), which a page has and a worker hasn't:
+ *    they read the stdin panel and write to the console (#163)
  *  - Serialization logic for primitives, objects, arrays, functions
  *
  * It runs in a closure of its own (#87): its state is local to it, its
@@ -31,9 +33,10 @@ import { SHARER_SOURCE } from './sharer';
 
 /**
  * The runtime: an expression whose value is `{ runResult, eventLoop }`, the
- * two functions the worker calls once the program's script has run.
+ * two functions the worker calls once the program's script has run. `stdin`
+ * is the stdin panel's text, which the program's prompt() and confirm() read.
  */
-export function getRuntimeCode(): string {
+export function getRuntimeCode(stdin = ''): string {
   // A self-contained JS string — no imports, no TypeScript, no backticks or dollar-brace.
   return String.raw`(function () {
 'use strict';
@@ -88,10 +91,11 @@ var hostNames = ObjectCreate(null);
 
 var snapshots = [];
 // The console, by line: stdout's lines, and every line with its stream (the
-// snapshot's console once the program has written to stderr).
+// snapshot's console once the program has written to stderr or opened a dialog).
 var stdout = [];
 var consoleLines = [];
 var stderrUsed = false;
+var dialogUsed = false;
 var outputChars = 0;
 var heapIds = new SafeWeakMap();      // object → heap id
 var heapRegistry = ObjectCreate(null); // heap id → its latest drawing
@@ -188,12 +192,22 @@ function runResult(err, kind) {
     } else {
       var text = uncaughtText(err);
       // A rejected promise nothing handled ends the run as Node ends it; the browser says "(in promise)".
-      msg.error = { kind: 'exception', message: text.message, stderr: (kind === 'promise' ? 'Uncaught (in promise) ' : 'Uncaught ') + text.trace };
+      msg.error = { kind: 'exception', message: text.message + missingGlobal(text.message), stderr: (kind === 'promise' ? 'Uncaught (in promise) ' : 'Uncaught ') + text.trace };
     }
     return msg;
   } finally {
     busy--;
   }
+}
+
+// What a program written for a web page or for Node.js finds missing (#163):
+// true in a worker, but it needn't be the program that is wrong.
+function missingGlobal(message) {
+  var m = $exec(/^ReferenceError: (?:Can't find variable: )?([$\w]+)(?: is not defined)?$/, message);
+  if (m === null) return '';
+  var where = $test(/^(?:document|window|localStorage|sessionStorage|HTMLElement|Image)$/, m[1]) ? 'without a web page'
+    : $test(/^(?:require|module|exports|process|Buffer|__dirname|__filename)$/, m[1]) ? 'as a browser does, not in Node.js' : null;
+  return where === null ? '' : '\nJSTutor runs your program ' + where + ', so there is no ' + m[1] + ' here.';
 }
 
 // An uncaught value's text (#94): an error as name: message, with its stack on
@@ -229,10 +243,10 @@ function finishOutput() {
   record(snap);
 }
 
-// A snapshot's console: stdout's lines, and once the program has used stderr, every line with its stream.
+// A snapshot's console: stdout's lines, and once the program has used stderr or a dialog, every line with its stream.
 function outputOf(snap) {
   snap.stdout = $slice(stdout, 0);
-  if (stderrUsed) snap.console = $slice(consoleLines, 0);
+  if (stderrUsed || dialogUsed) snap.console = $slice(consoleLines, 0);
   if (nextLabel) { snap.label = nextLabel; nextLabel = null; }
   return snap;
 }
@@ -1446,28 +1460,63 @@ function write(stream, text) {
   if (stopReason !== null) throw STOP;
   if (stream === 'stderr') stderrUsed = true;
   var lines = $split(String(text), '\n');
-  for (var i = 0; i < lines.length; i++) {
-    // Output past the cap is cut off there, and the run stops (as JavaTutor's and PyTutor's, #56).
-    if (consoleLines.length >= MAX_CONSOLE_LINES) stop('output');
-    var line = lines[i];
-    var room = MAX_CONSOLE_CHARS - outputChars;
-    if (line.length > room) {
-      if (room > 0) {
-        line = $slice(line, 0, room);
-        outputChars += room;
-        $push(consoleLines, { text: line, stream: stream });
-        if (stream === 'stdout') $push(stdout, line);
-      }
-      stop('outputChars');
-    }
-    outputChars += line.length;
-    $push(consoleLines, { text: line, stream: stream });
-    if (stream === 'stdout') $push(stdout, line);
+  for (var i = 0; i < lines.length; i++) writeLine(lines[i], stream, stream === 'stdout');
+}
+function writeLine(line, stream, printed, input) {
+  // Output past the cap is cut off there, and the run stops (as JavaTutor's and PyTutor's, #56).
+  if (consoleLines.length >= MAX_CONSOLE_LINES) stop('output');
+  var room = MAX_CONSOLE_CHARS - outputChars, fits = line.length <= room;
+  if (!fits) line = $slice(line, 0, room);
+  outputChars += line.length;
+  if (fits || room > 0) {
+    $push(consoleLines, input && fits ? { text: line, stream: stream, input: input } : { text: line, stream: stream });
+    if (printed) $push(stdout, line);
   }
+  if (!fits) stop('outputChars');
 }
 var programConsole = __makeConsole__(write);
 $forEach(ObjectKeys(programConsole), function (name) { if (typeof programConsole[name] === 'function') nativeLooking(programConsole[name]); });
 define(global, 'console', programConsole);
+
+// ── Dialogs (#163) ──
+
+// prompt(), confirm() and alert() as a page has them, on the console: a
+// dialog's text, then what the program gets, the next line of the stdin panel
+// (as input, #32). None of it is console output, so none is in stdout. With
+// no line left, prompt() and confirm() are cancelled.
+var typedLines = $split($replace(${JSON.stringify(stdin)}, /\r\n?/g, '\n'), '\n');
+if (typedLines[typedLines.length - 1] === '') $pop(typedLines);
+var nextTyped = 0;
+var CANCELLED = '(no input left: cancelled)';
+function dialog(text, reads) {
+  if (stopReason !== null) throw STOP;
+  dialogUsed = true;
+  var answer = !reads ? null : nextTyped < typedLines.length ? typedLines[nextTyped++] : null;
+  var lines = $split(text, '\n');
+  for (var i = 0; i < lines.length; i++) {
+    var line = lines[i];
+    if (line !== '' && line[line.length - 1] === '\r') line = $slice(line, 0, -1);
+    if (!reads || i < lines.length - 1) { writeLine(line, 'stdout', false); continue; }
+    if (line !== '' && !$test(/\s$/, line)) line += ' ';
+    var typed = answer === null ? CANCELLED : answer;
+    writeLine(line + typed, 'stdout', false, [[line.length, line.length + typed.length]]);
+  }
+  return answer;
+}
+// (As a string argument is converted: toString() is called, and a symbol refused.)
+var textOf = function (value) { return $concat('', value); };
+defineGlobal('alert', function alert() { dialog(arguments.length ? textOf(arguments[0]) : '', false); });
+defineGlobal('prompt', function prompt() {
+  var text = arguments[0] === undefined ? '' : textOf(arguments[0]);
+  var otherwise = arguments[1] === undefined ? '' : textOf(arguments[1]);
+  var answer = dialog(text, true);
+  // An empty line is Enter alone, which takes what the dialog starts with.
+  return answer === '' ? otherwise : answer;
+});
+defineGlobal('confirm', function confirm() {
+  var answer = dialog(arguments[0] === undefined ? '' : textOf(arguments[0]), true);
+  return answer !== null && !$test(/^\s*(?:n|no|false|cancel)\s*$/i, answer);
+});
 
 // ── The functions the instrumented program calls ──
 
