@@ -339,7 +339,7 @@ def _chain(frame, event, arg, result):
 # docstring or annotations; the warnings module's registry).
 _MODULE_BOOKKEEPING = frozenset({'__name__', '__builtins__', '__doc__', '__annotations__', '__package__', '__spec__', '__loader__', '__file__', '__cached__', '__warningregistry__'})
 # A class body's and a class's own (pythontutor.com hides these too).
-_CLASS_BOOKKEEPING = frozenset({'__module__', '__qualname__', '__dict__', '__weakref__', '__doc__', '__annotations__', '__classcell__', '__firstlineno__', '__static_attributes__', '__type_params__'})
+_CLASS_BOOKKEEPING = frozenset({'__module__', '__qualname__', '__dict__', '__weakref__', '__doc__', '__annotations__', '__classcell__', '__firstlineno__', '__static_attributes__', '__type_params__', '__classdict__', '__classdictcell__'})
 # A method's implicit cell for super() (and 3.12's for type parameters).
 _FUNCTION_BOOKKEEPING = frozenset({'__class__', '__classdict__'})
 
@@ -1187,6 +1187,10 @@ def _is_plain(v, depth=2):
         return all(_is_plain(x, depth - 1) for x in v)
     return t is dict and all(_is_plain(k, depth - 1) and _is_plain(x, depth - 1) for k, x in v.items())
 
+def _held(obj, t):
+    # What the program gave an object of _HOLDING_TYPES: of Annotated[int, x], the x.
+    return object.__getattribute__(obj, '__metadata__') if _type_module(t) == 'typing' else _referents(obj)
+
 def _key_text(k):
     # What tells a dict's entry, or a set's element, from the others, and the
     # same one from step to step: a value's text as Python writes it, so 1 and
@@ -1365,18 +1369,23 @@ _VALUE_TYPES = frozenset({
     ('types', 'GenericAlias'), ('types', 'UnionType'), ('typing', 'TypeVar'), ('typing', 'ParamSpec'),
     ('typing', '_GenericAlias'), ('typing', '_UnionGenericAlias'), ('typing', '_CallableGenericAlias'), ('typing', '_LiteralGenericAlias'),
     ('typing', '_SpecialGenericAlias'), ('typing', '_SpecialForm'), ('typing', 'NewType'),
+    # What a program with type hints imports, and the hints it makes of it (#164). A type alias is its name: what it
+    # stands for is worked out when it is first asked for, by the program's code.
+    ('typing', '_LiteralSpecialForm'), ('typing', '_TypedCacheSpecialForm'), ('typing', '_CallableType'), ('typing', '_TupleType'),
+    ('typing', '_DeprecatedGenericAlias'), ('typing', '_ConcatenateGenericAlias'), ('typing', '_UnpackGenericAlias'),
+    ('typing', 'TypeVarTuple'), ('typing', 'ParamSpecArgs'), ('typing', 'ParamSpecKwargs'), ('typing', 'ForwardRef'), ('typing', 'TypeAliasType'),
 })
 # Those that hold what the program gave them: by their repr only while that is
 # plain (slice(1, 5, None), itemgetter(1), count(5)).
 _HOLDING_TYPES = frozenset({
     ('builtins', 'slice'), ('operator', 'itemgetter'), ('operator', 'attrgetter'), ('operator', 'methodcaller'),
-    ('itertools', 'count'), ('itertools', 'repeat'),
+    ('itertools', 'count'), ('itertools', 'repeat'), ('typing', '_AnnotatedAlias'),
 })
 # Library objects drawn with these attributes, under these names, where the
 # object has no __dict__ to read or keeps much else in it (#61).
 _LIBRARY_FIELDS = {
     ('builtins', 'slice'): ('start', 'stop', 'step'), ('builtins', 'cell'): ('cell_contents',),
-    ('functools', 'partial'): ('func', 'args', 'keywords'),
+    ('functools', 'partial'): ('func', 'args', 'keywords'), ('typing', '_AnnotatedAlias'): ('__origin__', '__metadata__'),
     ('queue', 'Queue'): ('maxsize', 'queue'), ('asyncio.queues', 'Queue'): ('_maxsize', '_queue'),
     ('asyncio.locks', 'Lock'): ('_locked',), ('asyncio.locks', 'Event'): ('_value',), ('asyncio.locks', 'Semaphore'): ('_value',),
     ('_asyncio', 'Future'): ('_state', '_result', '_exception'), ('_asyncio', 'Task'): ('_state', '_coro', '_result', '_exception'),
@@ -1659,7 +1668,7 @@ def _heap_read(obj, t, kind):
         elif len(reduced) == 3:
             return [_type_name(t), rest, reduced[2]], ("over", "next index")
         return [_type_name(t)], ()
-    if kind == "value" or kind == "holding" and all(x is t or _is_plain(x) for x in _referents(obj)):
+    if kind == "value" or kind == "holding" and all(x is t or _is_plain(x) for x in _held(obj, t)):
         text = next(_type_dict(c)['__repr__'] for c in _type_mro(t) if '__repr__' in _type_dict(c))(obj)
         return [_without_addresses('', text) if type(text) is str else _type_name(t)], "value"
     if kind == "fields" or kind == "holding":
@@ -1673,7 +1682,7 @@ def _heap_read(obj, t, kind):
                 continue   # a cell with nothing in it yet
             if (name == 'args' or name == 'keywords' or name == '_result' or name == '_exception') and (v is None or v == () or type(v) is dict and not v):
                 continue
-            keys.append(name.lstrip('_'))
+            keys.append(name.strip('_'))
             seq.append(v)
         return seq, tuple(keys)
     if kind == "array":
@@ -2087,6 +2096,12 @@ def _capture_snapshot(line, return_value=None, has_return=False, return_name=Non
     if _step_counter >= _MAX_SNAPSHOTS:
         return
     _check_budgets()
+
+    if line is None:
+        # CPython gives what comes after an except* that ends its function no line: the last one it was at (#164).
+        line = _call_stack[-1].get("line", 1)
+    else:
+        _call_stack[-1]["line"] = line
 
     visited = set()
     pending = []

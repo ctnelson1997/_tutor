@@ -391,7 +391,7 @@ function checkTraceback(golden: PyGolden, reply: WorkerMessage): string[] {
 // ── Steps against the reference trace ──
 
 /** A class body's bookkeeping, which PyTutor hides. */
-const HIDDEN_CLASS_NAMES = new Set(['__classcell__', '__class__', '__module__', '__qualname__', '__doc__', '__firstlineno__', '__static_attributes__', '__annotations__', '__type_params__']);
+const HIDDEN_CLASS_NAMES = new Set(['__classcell__', '__class__', '__module__', '__qualname__', '__doc__', '__firstlineno__', '__static_attributes__', '__annotations__', '__type_params__', '__classdict__', '__classdictcell__']);
 /**
  * PyTutor's frame for a list, set or dict comprehension, its own as before
  * 3.12 (#33), where CPython 3.12 runs the comprehension inlined in the frame
@@ -439,9 +439,19 @@ interface StepComparison {
   identity: string[];
 }
 
-/** The reference events steps are matched against: all but the module's `call` event at line 0, their stacks written out. */
-export function referenceEvents(golden: PyGolden): GoldenEvent[] {
-  return golden.events.filter(isStepEvent).map(e => ({ ...e, stack: expandStack(e.stack) }));
+/**
+ * The reference events steps are matched against: all but the module's `call`
+ * event at line 0, their stacks written out. One without a line, the return
+ * after an except* that ends its function, has the last its frame was at (#164).
+ */
+export function referenceEvents(golden: PyGolden): (GoldenEvent & { line: number })[] {
+  const lastLine: number[] = [];
+  return golden.events.filter(isStepEvent).map(e => {
+    const stack = expandStack(e.stack);
+    const line = e.line ?? lastLine[stack.length];
+    lastLine[stack.length] = line;
+    return { ...e, stack, line };
+  });
 }
 
 const isStepEvent = (e: GoldenEvent) => !(e.event === 'call' && e.line === 0);

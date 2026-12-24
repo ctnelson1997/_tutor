@@ -612,6 +612,39 @@ describe('library objects, class members and large objects (#61)', () => {
     expect(shown(at(s, 'cell'))).toEqual(['object', 'cell', 'cell_contents=7']);
   });
 
+  it('draws type hints by their text, and a type alias by its name (#164)', () => {
+    const s = last([
+      'from typing import Annotated, Callable, ForwardRef, Literal, Optional, ParamSpec, Tuple, TypeVarTuple, List',
+      'P = ParamSpec("P")', 'args = P.args', 'Ts = TypeVarTuple("Ts")', 'Side = Literal["left"]', 'Test = Callable[[int], bool]', 'later = ForwardRef("Node")',
+      'Score = Annotated[int, "0 to 10", 3]',
+      'class Loud:', '    def __repr__(self): print("repr ran"); return "L"',
+      'Odd = Annotated[int, Loud()]',
+      'type Ids[T] = list[Missing]',
+    ].join('\n'));
+    expect(s.stdout).toEqual([]);
+    const text = (name: string) => shown(at(s, name));
+    expect(['Annotated', 'Callable', 'Literal', 'Optional', 'Tuple', 'List'].map(text).filter(x => x[0] === 'object' && x.length < 3)).toEqual([]);
+    expect(['Callable', 'Literal', 'Optional', 'Tuple', 'List'].map(name => text(name))).toEqual(['Callable', 'Literal', 'Optional', 'Tuple', 'List'].map(n => ['value', `typing.${n}`]));
+    expect(['args', 'Ts', 'Side', 'Test', 'later', 'Score'].map(name => text(name)[1])).toEqual(['P.args', 'Ts', "typing.Literal['left']", 'typing.Callable[[int], bool]', "ForwardRef('Node')", "typing.Annotated[int, '0 to 10', 3]"]);
+    // With an object of the program's in it, by what it holds.
+    expect(text('Odd')).toEqual(['object', '_AnnotatedAlias', 'origin=ref', 'metadata=ref']);
+    // Missing is nowhere: what the alias stands for isn't asked.
+    expect(text('Ids')).toEqual(['value', 'Ids']);
+  });
+
+  it("hides what Python keeps in a generic class's body (#164)", () => {
+    const all = steps('class Box[T]:\n    size = 1\n    def put(self, x: T): return x\nb = Box()');
+    const names = new Set(all.flatMap(s => s.callStack.filter(f => f.name === 'Box').flatMap(f => f.variables.map(v => v.name))));
+    expect([...names]).toEqual(['size', 'put']);
+  });
+
+  it('gives a return after an except* the line the frame was last at (#164)', () => {
+    const all = steps('def f():\n    try:\n        raise ExceptionGroup("g", [ValueError(1)])\n    except* ValueError as e:\n        n = 1\nf()\ntry:\n    f()\nexcept* TypeError:\n    pass');
+    expect(all.every(s => Number.isInteger(s.line))).toBe(true);
+    const returning = all.filter(s => s.callStack.at(-1)!.variables.some(v => v.name === 'return ↵'));
+    expect(returning.map(s => s.line)).toEqual([5, 5]);
+  });
+
   it("shows no repr that would run the program's code", () => {
     const reply = runProgram(py, [
       'import operator, itertools, functools',
